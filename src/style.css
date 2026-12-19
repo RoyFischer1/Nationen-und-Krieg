@@ -1,0 +1,107 @@
+:root {
+  --bg: rgba(24, 26, 22, 0.92);
+  --bg2: rgba(40, 43, 36, 0.95);
+  --line: #4b5040;
+  --text: #e8e4d4;
+  --muted: #a7a38f;
+  --accent: #d9b44a;
+  --de: #8a9bb0;
+  --pl: #c2b56e;
+  --bad: #e0634a;
+  font-family: "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #1c1e1a; color: var(--text); }
+canvas#game { position: fixed; inset: 0; display: block; }
+#ui { position: fixed; inset: 0; pointer-events: none; }
+#ui > * { pointer-events: auto; }
+button {
+  font: inherit; color: var(--text); background: var(--bg2); border: 1px solid var(--line);
+  padding: 6px 12px; border-radius: 3px; cursor: pointer;
+}
+button:hover:not(:disabled) { border-color: var(--accent); }
+button:disabled { opacity: 0.4; cursor: default; }
+button.primary { background: #5b4a1c; border-color: var(--accent); }
+button.on { border-color: var(--accent); color: var(--accent); }
+
+/* ------------------------------------------------ Menü */
+.menu {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  background: radial-gradient(ellipse at center, rgba(40,42,34,0.85), rgba(12,13,11,0.97));
+}
+.menu .box { width: min(860px, 94vw); }
+.menu h1 { font-size: 46px; margin: 0; letter-spacing: 3px; font-weight: 700; color: var(--accent); }
+.menu .sub { color: var(--muted); margin: 4px 0 28px; }
+.menu h2 { font-size: 14px; text-transform: uppercase; letter-spacing: 2px; color: var(--muted); margin: 22px 0 10px; }
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.card {
+  background: var(--bg2); border: 1px solid var(--line); padding: 14px; border-radius: 4px; cursor: pointer;
+}
+.card.sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.card.locked { opacity: 0.45; cursor: default; }
+.card b { display: block; font-size: 17px; margin-bottom: 4px; }
+.card span { color: var(--muted); font-size: 13px; }
+.menu .actions { margin-top: 26px; display: flex; gap: 10px; }
+
+/* ------------------------------------------------ Kopfzeile */
+.top {
+  position: absolute; top: 0; left: 0; right: 0; height: 44px; display: flex; align-items: center; gap: 18px;
+  padding: 0 14px; background: var(--bg); border-bottom: 1px solid var(--line); font-size: 14px;
+}
+.top .title { font-weight: 700; color: var(--accent); letter-spacing: 1px; }
+.top .grow { flex: 1; }
+.top .pts b { color: var(--accent); font-size: 16px; }
+.score { display: flex; align-items: center; gap: 8px; }
+.score .bar { width: 220px; height: 10px; background: #333; position: relative; border-radius: 2px; overflow: hidden; }
+.score .bar i { position: absolute; top: 0; bottom: 0; }
+.speed button { padding: 3px 9px; }
+
+/* ------------------------------------------------ Kaufmenü */
+.buy {
+  position: absolute; top: 52px; left: 8px; width: 250px; max-height: calc(100% - 60px); overflow-y: auto;
+  background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 8px;
+}
+.buy h3 { margin: 6px 2px; font-size: 12px; text-transform: uppercase; letter-spacing: 1.5px; color: var(--muted); }
+.unitbtn {
+  display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; margin-bottom: 4px; padding: 5px 7px;
+}
+.unitbtn img { width: 34px; height: auto; flex: none; }
+.unitbtn .n { flex: 1; font-size: 13px; line-height: 1.15; }
+.unitbtn .c { color: var(--accent); font-weight: 700; }
+.unitbtn.active { border-color: var(--accent); background: #3c3520; }
+.buy .hint { color: var(--muted); font-size: 12px; margin: 6px 2px; line-height: 1.35; }
+.buy .start { width: 100%; margin: 8px 0 4px; padding: 10px; font-weight: 700; }
+
+/* ------------------------------------------------ Einheiteninfo */
+.info {
+  position: absolute; bottom: 8px; left: 266px; width: 460px; background: var(--bg); border: 1px solid var(--line);
+  border-radius: 4px; padding: 10px 12px; font-size: 13px;
+}
+.info h4 { margin: 0 0 4px; font-size: 16px; }
+.info .note { color: var(--muted); font-style: italic; margin: 4px 0 8px; line-height: 1.35; }
+.info table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.info td, .info th { padding: 2px 4px; text-align: left; border-bottom: 1px solid #333; }
+.info th { color: var(--muted); font-weight: 400; }
+.info .row { display: flex; gap: 14px; flex-wrap: wrap; margin-bottom: 6px; }
+.info .row span b { color: var(--accent); }
+.info .btns { display: flex; gap: 6px; margin-top: 8px; }
+
+/* ------------------------------------------------ Meldungen */
+.log {
+  position: absolute; top: 52px; right: 8px; width: 300px; max-height: 40%; overflow: hidden; font-size: 12px;
+  display: flex; flex-direction: column; gap: 3px;
+}
+.log div { background: var(--bg); padding: 4px 8px; border-left: 3px solid var(--line); border-radius: 2px; }
+.log div.de { border-left-color: var(--de); }
+.log div.pl { border-left-color: var(--pl); }
+
+.help {
+  position: absolute; bottom: 8px; right: 8px; width: 300px; background: var(--bg); border: 1px solid var(--line);
+  border-radius: 4px; padding: 10px 12px; font-size: 12px; line-height: 1.5;
+}
+.help kbd { background: #333; border: 1px solid #555; border-radius: 3px; padding: 0 4px; font-size: 11px; }
+.paused {
+  position: absolute; top: 60px; left: 50%; transform: translateX(-50%); background: var(--bg); padding: 6px 18px;
+  border: 1px solid var(--accent); color: var(--accent); font-weight: 700; letter-spacing: 3px; pointer-events: none;
+}
+.loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 18px; background: #1c1e1a; }

@@ -1,0 +1,505 @@
+// Steuert eine laufende Partie: Spielschleife, Kamera, Maus und Tastatur, Benutzeroberfläche.
+
+import type { Category, Nation, UnitDef } from "../data/types";
+import { unitById } from "../data/units1939";
+import { Renderer, type Overlay, type View } from "../render/renderer";
+import { NATION_COLOR, NATION_NAME, symbolDataUrl } from "../render/symbols";
+import { AI } from "../sim/ai";
+import { TERRAIN_NAME, terrainAt, type Point } from "../sim/map";
+import { RULES, World, enemyOf, type Unit } from "../sim/world";
+import type { GameConfig } from "./menu";
+
+const TICK = 0.05;
+
+const CAT_NAME: Record<Category, string> = {
+  inf: "Infanterie",
+  sup: "Unterstützung",
+  at: "Panzerabwehr",
+  recon: "Aufklärung",
+  tank: "Panzer",
+  art: "Artillerie",
+};
+const CAT_ORDER: Category[] = ["inf", "sup", "at", "recon", "tank", "art"];
+
+const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+
+export class Game {
+  world: World;
+  private renderer: Renderer;
+  view: View;
+  private ov: Overlay = { selected: new Set(), box: null, hoverWorld: null, placing: null, fireMode: false, showRanges: false };
+  private ais: AI[] = [];
+  private speed = 1;
+  private paused = false;
+  private last = performance.now();
+  private acc = 0;
+  private raf = 0;
+  private keys = new Set<string>();
+  private drag: { mode: "box" | "pan"; sx: number; sy: number; vx: number; vy: number } | null = null;
+  private els: Record<string, HTMLElement> = {};
+  private buyButtons = new Map<string, HTMLButtonElement>();
+  private hudTimer = 0;
+  private infoKey = "";
+  private ended = false;
+  private disposers: (() => void)[] = [];
+
+  constructor(private canvas: HTMLCanvasElement, private root: HTMLElement, cfg: GameConfig, private onMenu: () => void) {
+    this.world = new World({ seed: cfg.seed, player: cfg.player });
+    for (const s of ["DE", "PL"] as Nation[]) if (this.world.sides[s].ai) this.ais.push(new AI(this.world, s));
+    this.ais.forEach((a) => a.deploy());
+    if (!cfg.player) this.world.startBattle();
+
+    this.resize();
+    this.renderer = new Renderer(canvas, this.world);
+    const m = this.world.map;
+    const zoom = 0.6;
+    // Aufstellungszone rechts neben dem Kaufmenü bzw. am rechten Rand zeigen
+    const x = cfg.player === "PL" ? m.width - (canvas.width - 40) / zoom : cfg.player === "DE" ? -270 / zoom : m.width / 2 - canvas.width / zoom / 2;
+    this.view = { zoom, x, y: m.height / 2 - canvas.height / zoom / 2 };
+    this.clampView();
+    (window as unknown as { nuk: Game }).nuk = this; // für automatische Tests
+
+    this.buildUI();
+    this.bindInput();
+    this.loop();
+  }
+
+  destroy() {
+    cancelAnimationFrame(this.raf);
+    this.disposers.forEach((d) => d());
+    this.root.innerHTML = "";
+  }
+
+  private get player(): Nation | null {
+    return this.world.player;
+  }
+
+  // ------------------------------------------------------------ Schleife
+
+  private loop = () => {
+    const now = performance.now();
+    const dt = Math.min(0.1, (now - this.last) / 1000);
+    this.last = now;
+    this.panKeys(dt);
+    if (!this.paused && this.world.phase === "battle") {
+      this.acc += dt * this.speed;
+      while (this.acc >= TICK) {
+        this.acc -= TICK;
+        this.ais.forEach((a) => a.tick(TICK));
+        this.world.step(TICK);
+      }
+    }
+    // tote Einheiten aus der Auswahl entfernen
+    for (const id of this.ov.selected) if (!this.world.get(id)) this.ov.selected.delete(id);
+    this.renderer.draw(this.view, this.ov);
+    this.hudTimer -= dt;
+    if (this.hudTimer <= 0) {
+      this.hudTimer = 0.2;
+      this.updateUI();
+    }
+    if (this.world.phase === "ended" && !this.ended) {
+      this.ended = true;
+      this.showEnd();
+    }
+    this.raf = requestAnimationFrame(this.loop);
+  };
+
+  private resize() {
+    this.canvas.width = window.innerWidth;
+    this.canvas.height = window.innerHeight;
+  }
+
+  private clampView() {
+    const m = this.world.map, v = this.view;
+    const vw = this.canvas.width / v.zoom, vh = this.canvas.height / v.zoom;
+    v.x = Math.max(-300 / v.zoom, Math.min(m.width - vw + 200, v.x));
+    v.y = Math.max(-100 / v.zoom, Math.min(m.height - vh + 100, v.y));
+  }
+
+  private toWorld(sx: number, sy: number): Point {
+    return { x: this.view.x + sx / this.view.zoom, y: this.view.y + sy / this.view.zoom };
+  }
+
+  private panKeys(dt: number) {
+    const sp = (900 / this.view.zoom) * dt * 0.6;
+    let moved = false;
+    if (this.keys.has("a") || this.keys.has("arrowleft")) (this.view.x -= sp), (moved = true);
+    if (this.keys.has("d") || this.keys.has("arrowright")) (this.view.x += sp), (moved = true);
+    if (this.keys.has("w") || this.keys.has("arrowup")) (this.view.y -= sp), (moved = true);
+    if (this.keys.has("s") || this.keys.has("arrowdown")) (this.view.y += sp), (moved = true);
+    if (moved) this.clampView();
+  }
+
+  // ------------------------------------------------------------ Eingabe
+
+  private on<K extends keyof WindowEventMap>(t: Window, ev: K, fn: (e: WindowEventMap[K]) => void): void;
+  private on<K extends keyof HTMLElementEventMap>(t: HTMLElement, ev: K, fn: (e: HTMLElementEventMap[K]) => void): void;
+  private on(t: Window | HTMLElement, ev: string, fn: (e: Event) => void) {
+    t.addEventListener(ev, fn);
+    this.disposers.push(() => t.removeEventListener(ev, fn));
+  }
+
+  private unitAt(sx: number, sy: number, filter: (u: Unit) => boolean): Unit | null {
+    const p = this.toWorld(sx, sy);
+    const r = 16 / this.view.zoom;
+    let best: Unit | null = null, bd = r;
+    for (const u of this.world.units) {
+      if (!filter(u) || !this.renderer.isShown(u)) continue;
+      const d = Math.hypot(u.x - p.x, u.y - p.y);
+      if (d < bd) {
+        bd = d;
+        best = u;
+      }
+    }
+    return best;
+  }
+
+  private isOwn = (u: Unit) => !this.player || u.side === this.player;
+  private isEnemy = (u: Unit) => !!this.player && u.side !== this.player;
+
+  private selectedUnits(): Unit[] {
+    return [...this.ov.selected].map((id) => this.world.get(id)).filter((u): u is Unit => !!u);
+  }
+
+  private bindInput() {
+    const c = this.canvas;
+    this.on(window, "resize", () => {
+      this.resize();
+      this.clampView();
+    });
+    this.on(c, "contextmenu", (e) => e.preventDefault());
+    this.on(c, "wheel", (e) => {
+      e.preventDefault();
+      const before = this.toWorld(e.offsetX, e.offsetY);
+      const f = e.deltaY < 0 ? 1.15 : 1 / 1.15;
+      this.view.zoom = Math.max(0.2, Math.min(3, this.view.zoom * f));
+      this.view.x = before.x - e.offsetX / this.view.zoom;
+      this.view.y = before.y - e.offsetY / this.view.zoom;
+      this.clampView();
+    });
+    this.on(c, "mousedown", (e) => {
+      if (e.button === 1) {
+        e.preventDefault();
+        this.drag = { mode: "pan", sx: e.offsetX, sy: e.offsetY, vx: this.view.x, vy: this.view.y };
+      } else if (e.button === 0) {
+        this.drag = { mode: "box", sx: e.offsetX, sy: e.offsetY, vx: 0, vy: 0 };
+      } else if (e.button === 2) {
+        this.command(e.offsetX, e.offsetY);
+      }
+    });
+    this.on(window, "mousemove", (e) => {
+      const r = c.getBoundingClientRect();
+      const sx = e.clientX - r.left, sy = e.clientY - r.top;
+      this.ov.hoverWorld = this.toWorld(sx, sy);
+      if (!this.drag) return;
+      if (this.drag.mode === "pan") {
+        this.view.x = this.drag.vx - (sx - this.drag.sx) / this.view.zoom;
+        this.view.y = this.drag.vy - (sy - this.drag.sy) / this.view.zoom;
+        this.clampView();
+      } else if (Math.hypot(sx - this.drag.sx, sy - this.drag.sy) > 5 && !this.ov.placing && !this.ov.fireMode) {
+        this.ov.box = { x0: this.drag.sx, y0: this.drag.sy, x1: sx, y1: sy };
+      }
+    });
+    this.on(window, "mouseup", (e) => {
+      if (!this.drag) return;
+      const d = this.drag;
+      this.drag = null;
+      if (d.mode !== "box" || e.button !== 0) return;
+      const r = c.getBoundingClientRect();
+      const sx = e.clientX - r.left, sy = e.clientY - r.top;
+      if (this.ov.box) {
+        const a = this.toWorld(Math.min(d.sx, sx), Math.min(d.sy, sy));
+        const b = this.toWorld(Math.max(d.sx, sx), Math.max(d.sy, sy));
+        if (!e.shiftKey) this.ov.selected.clear();
+        for (const u of this.world.units) if (this.isOwn(u) && u.x >= a.x && u.x <= b.x && u.y >= a.y && u.y <= b.y) this.ov.selected.add(u.id);
+        this.ov.box = null;
+        return;
+      }
+      this.click(sx, sy, e.shiftKey);
+    });
+    this.on(c, "dblclick", (e) => {
+      const u = this.unitAt(e.offsetX, e.offsetY, this.isOwn);
+      if (!u) return;
+      const a = this.toWorld(0, 0), b = this.toWorld(c.width, c.height);
+      for (const v of this.world.units) if (this.isOwn(v) && v.def.id === u.def.id && v.x >= a.x && v.x <= b.x && v.y >= a.y && v.y <= b.y) this.ov.selected.add(v.id);
+    });
+    this.on(window, "keydown", (e) => {
+      if ((e.target as HTMLElement)?.tagName === "INPUT") return;
+      const k = e.key.toLowerCase();
+      this.keys.add(k);
+      const sel = this.selectedUnits();
+      if (k === " ") {
+        e.preventDefault();
+        this.paused = !this.paused;
+      } else if (k === "1" || k === "2" || k === "3") this.speed = k === "1" ? 1 : k === "2" ? 2 : 4;
+      else if (k === "escape") {
+        if (this.ov.placing || this.ov.fireMode) {
+          this.ov.placing = null;
+          this.ov.fireMode = false;
+        } else this.ov.selected.clear();
+      } else if (k === "s" && !e.shiftKey) this.world.orderStop(sel);
+      else if (k === "h") this.world.setHoldFire(sel, !sel.every((u) => u.holdFire));
+      else if (k === "f") this.ov.fireMode = sel.some((u) => u.def.weapons.some((w) => w.indirect));
+      else if (k === "r") this.ov.showRanges = !this.ov.showRanges;
+      else if (k === "+" || k === "=") this.view.zoom = Math.min(3, this.view.zoom * 1.2);
+      else if (k === "-") this.view.zoom = Math.max(0.2, this.view.zoom / 1.2);
+      this.updateUI(true);
+    });
+    this.on(window, "keyup", (e) => this.keys.delete(e.key.toLowerCase()));
+    this.on(window, "blur", () => this.keys.clear());
+  }
+
+  private click(sx: number, sy: number, shift: boolean) {
+    const w = this.world;
+    const p = this.toWorld(sx, sy);
+    if (this.ov.placing && this.player && w.phase === "setup") {
+      const u = w.buy(this.player, this.ov.placing, p.x, p.y);
+      if (u && !shift) this.ov.selected = new Set([u.id]);
+      if (w.sides[this.player].points < unitById(this.ov.placing).cost) this.ov.placing = null;
+      this.updateUI(true);
+      return;
+    }
+    if (this.ov.fireMode) {
+      w.orderFire(this.selectedUnits(), p);
+      this.ov.fireMode = false;
+      return;
+    }
+    const u = this.unitAt(sx, sy, this.isOwn);
+    if (!shift) this.ov.selected.clear();
+    if (u) {
+      if (shift && this.ov.selected.has(u.id)) this.ov.selected.delete(u.id);
+      else this.ov.selected.add(u.id);
+    }
+    this.updateUI(true);
+  }
+
+  /** Rechtsklick: bewegen, angreifen, Feuerauftrag; in der Aufstellung umstellen oder zurückgeben */
+  private command(sx: number, sy: number) {
+    const w = this.world;
+    const p = this.toWorld(sx, sy);
+    if (this.ov.placing) {
+      this.ov.placing = null;
+      this.updateUI(true);
+      return;
+    }
+    if (!this.player) return;
+    const sel = this.selectedUnits();
+    if (w.phase === "setup") {
+      const own = this.unitAt(sx, sy, this.isOwn);
+      if (own && !sel.length) {
+        w.sell(own.id);
+        this.updateUI(true);
+        return;
+      }
+      // in der Aufstellungszone umstellen
+      sel.forEach((u, i) => {
+        const q = { x: p.x + (i % 4) * 30 - 45, y: p.y + Math.floor(i / 4) * 30 };
+        if (w.inDeployZone(this.player!, q.x, q.y)) {
+          u.x = q.x;
+          u.y = q.y;
+        }
+      });
+      return;
+    }
+    if (!sel.length) return;
+    if (this.ov.fireMode) {
+      w.orderFire(sel, p);
+      this.ov.fireMode = false;
+      return;
+    }
+    const enemy = this.unitAt(sx, sy, this.isEnemy);
+    if (enemy) w.orderAttack(sel, enemy);
+    else w.orderMove(sel, p);
+  }
+
+  // ------------------------------------------------------------ Oberfläche
+
+  private buildUI() {
+    const w = this.world;
+    const pl = this.player;
+    this.root.innerHTML = `
+      <div class="top">
+        <span class="title">NATIONEN UND KRIEG</span>
+        <span>${w.map.name}</span>
+        <span class="grow"></span>
+        ${pl ? `<span class="pts">Punkte <b id="pts">0</b></span>` : ""}
+        <span class="score"><span style="color:var(--de)">DE <b id="sde">0</b></span><span class="bar"><i id="bde" style="left:0;background:var(--de)"></i><i id="bpl" style="right:0;background:var(--pl)"></i></span><span style="color:var(--pl)"><b id="spl">0</b> PL</span></span>
+        <span id="clock">0:00</span>
+        <span class="speed"><button id="pause">❚❚</button> <button data-sp="1">1×</button><button data-sp="2">2×</button><button data-sp="4">4×</button></span>
+        <button id="menu">Menü</button>
+      </div>
+      ${pl ? `<div class="buy" id="buy"></div>` : ""}
+      <div class="info" id="info" style="display:none"></div>
+      <div class="log" id="log"></div>
+      <div class="help" id="help">
+        <b>Steuerung</b><br>
+        Linksklick / Rahmen: auswählen · Doppelklick: alle gleichen<br>
+        Rechtsklick: bewegen · auf Feind: angreifen<br>
+        <kbd>F</kbd> Feuerauftrag (Mörser, Artillerie) · <kbd>H</kbd> Feuer halten<br>
+        <kbd>X</kbd> Halt · <kbd>R</kbd> Reichweiten · <kbd>Leertaste</kbd> Pause<br>
+        <kbd>WASD</kbd>/Pfeile, Mausrad, mittlere Maustaste: Kamera<br>
+        <a href="#" id="hidehelp" style="color:var(--muted)">ausblenden</a>
+      </div>
+      <div class="paused" id="paused" style="display:none">PAUSE</div>`;
+    const $ = (id: string) => this.root.querySelector<HTMLElement>("#" + id)!;
+    for (const id of ["pts", "sde", "spl", "bde", "bpl", "clock", "info", "log", "paused", "pause"]) this.els[id] = $(id);
+    $("menu").addEventListener("click", () => this.onMenu());
+    $("pause").addEventListener("click", () => (this.paused = !this.paused));
+    $("hidehelp").addEventListener("click", (e) => {
+      e.preventDefault();
+      $("help").style.display = "none";
+    });
+    this.root.querySelectorAll<HTMLButtonElement>("[data-sp]").forEach((b) => b.addEventListener("click", () => (this.speed = Number(b.dataset.sp))));
+
+    // Befehlsknöpfe im Infofeld per Delegation (das Feld wird laufend neu gezeichnet)
+    this.els.info.addEventListener("pointerdown", (e) => {
+      const a = (e.target as HTMLElement).closest<HTMLElement>("[data-act]")?.dataset.act;
+      const sel = this.selectedUnits();
+      if (a === "stop") this.world.orderStop(sel);
+      if (a === "hold") this.world.setHoldFire(sel, !sel.every((u) => u.holdFire));
+      if (a === "fire") this.ov.fireMode = true;
+      this.updateUI(true);
+    });
+
+    if (pl) this.buildBuy(pl);
+  }
+
+  private buildBuy(side: Nation) {
+    const box = this.root.querySelector<HTMLElement>("#buy")!;
+    const defs = this.world.defsFor(side);
+    box.innerHTML = `
+      <div id="buyhint" class="hint"></div>
+      <button class="primary start" id="startbtn">Gefecht beginnen</button>
+      ${CAT_ORDER.map((c) => {
+        const list = defs.filter((d) => d.category === c);
+        if (!list.length) return "";
+        return `<h3>${CAT_NAME[c]}</h3>${list.map((d) => `
+          <button class="unitbtn" data-def="${d.id}" title="${d.note.replace(/"/g, "&quot;")}">
+            <img src="${symbolDataUrl(d, true)}" alt=""><span class="n">${d.name}</span><span class="c">${d.cost}</span>
+          </button>`).join("")}`;
+      }).join("")}`;
+    box.querySelector("#startbtn")!.addEventListener("click", () => {
+      this.world.startBattle();
+      this.ov.placing = null;
+      this.updateUI(true);
+    });
+    box.querySelectorAll<HTMLButtonElement>(".unitbtn").forEach((b) => {
+      this.buyButtons.set(b.dataset.def!, b);
+      b.addEventListener("click", () => {
+        const id = b.dataset.def!;
+        if (this.world.phase === "setup") {
+          this.ov.placing = this.ov.placing === id ? null : id;
+        } else if (this.world.phase === "battle") {
+          const cy = this.view.y + this.canvas.height / this.view.zoom / 2;
+          const u = this.world.buy(side, id, undefined, cy);
+          if (u) this.ov.selected = new Set([u.id]);
+        }
+        this.updateUI(true);
+      });
+      b.addEventListener("mouseenter", () => this.showDefInfo(unitById(b.dataset.def!)));
+      b.addEventListener("mouseleave", () => (this.infoKey = ""));
+    });
+  }
+
+  private updateUI(force = false) {
+    const w = this.world;
+    const e = this.els;
+    if (this.player) e.pts.textContent = String(Math.floor(w.sides[this.player].points));
+    e.sde.textContent = String(Math.floor(w.sides.DE.score));
+    e.spl.textContent = String(Math.floor(w.sides.PL.score));
+    e.bde.style.width = `${(w.sides.DE.score / RULES.scoreToWin) * 50}%`;
+    e.bpl.style.width = `${(w.sides.PL.score / RULES.scoreToWin) * 50}%`;
+    e.clock.textContent = w.phase === "setup" ? "Aufstellung" : `${fmtTime(w.time)} / ${fmtTime(RULES.timeLimit)}`;
+    e.paused.style.display = this.paused && w.phase === "battle" ? "block" : "none";
+    this.root.querySelectorAll<HTMLButtonElement>("[data-sp]").forEach((b) => b.classList.toggle("on", Number(b.dataset.sp) === this.speed));
+
+    if (this.player) {
+      const pts = w.sides[this.player].points;
+      for (const [id, b] of this.buyButtons) {
+        const d = unitById(id);
+        b.disabled = pts < d.cost || w.phase === "ended";
+        b.classList.toggle("active", this.ov.placing === id);
+      }
+      const hint = this.root.querySelector<HTMLElement>("#buyhint")!;
+      const start = this.root.querySelector<HTMLElement>("#startbtn")!;
+      start.style.display = w.phase === "setup" ? "block" : "none";
+      hint.innerHTML =
+        w.phase === "setup"
+          ? `<b>Aufstellung.</b> Einheit wählen und in die helle Zone klicken. Rechtsklick auf eigene Einheit: zurückgeben. Ausgewählte Einheiten mit Rechtsklick umstellen.<br>Danach kommen laufend ${Math.round(RULES.incomePerSec[this.player] * 60)} Punkte pro Minute hinzu.`
+          : `<b>Verstärkung.</b> Gekaufte Einheiten treffen am Kartenrand ein, beim Eintrittspunkt (▶) auf Höhe der Bildschirmmitte.`;
+    }
+
+    // Meldungen
+    const msgs = w.messages.slice(-8);
+    e.log.innerHTML = msgs.map((m) => `<div class="${m.side === "DE" ? "de" : m.side === "PL" ? "pl" : ""}">${fmtTime(m.t)} · ${m.text}</div>`).join("");
+
+    // Infofeld
+    const sel = this.selectedUnits();
+    if (!sel.length) {
+      if (this.infoKey !== "def") e.info.style.display = "none";
+      return;
+    }
+    const key = sel.map((u) => u.id).join(",");
+    if (!force && this.infoKey === "def") return;
+    this.infoKey = key;
+    e.info.style.display = "block";
+    if (sel.length === 1) e.info.innerHTML = this.unitHtml(sel[0]);
+    else {
+      const counts = new Map<string, number>();
+      sel.forEach((u) => counts.set(u.def.name, (counts.get(u.def.name) ?? 0) + 1));
+      e.info.innerHTML = `<h4>${sel.length} Einheiten ausgewählt</h4><div class="note" style="font-style:normal">${[...counts].map(([n, c]) => `${c} × ${n}`).join(" · ")}</div>${this.buttonsHtml(sel)}`;
+    }
+  }
+
+  private buttonsHtml(sel: Unit[]): string {
+    if (this.world.phase !== "battle" || !this.player) return "";
+    const hold = sel.every((u) => u.holdFire);
+    const arty = sel.some((u) => u.def.weapons.some((w) => w.indirect));
+    return `<div class="btns"><button data-act="stop">Halt (X)</button><button data-act="hold" class="${hold ? "on" : ""}">Feuer halten (H)</button>${arty ? `<button data-act="fire" class="${this.ov.fireMode ? "on" : ""}">Feuerauftrag (F)</button>` : ""}</div>`;
+  }
+
+  private unitHtml(u: Unit): string {
+    const d = u.def;
+    const state = u.state === "routed" ? "Rückzug" : u.state === "pinned" ? "Niedergehalten" : u.moving ? "In Bewegung" : u.setupLeft > 0 && d.setup > 0 ? "Geht in Stellung" : "Bereit";
+    const strength = u.armored ? `${Math.max(0, Math.ceil(u.strength))}/${d.strength} Strukturpunkte` : `${Math.max(0, Math.ceil(u.strength))}/${d.strength} Mann`;
+    const terr = TERRAIN_NAME[terrainAt(this.world.map, u.x, u.y)];
+    return `<h4 style="color:${NATION_COLOR[d.nation]}">${d.name}</h4>
+      <div class="row"><span>${strength}</span><span>Zustand: <b>${state}</b></span><span>Unterdrückung: <b>${Math.round(u.supp)}</b></span><span>Gelände: ${terr}</span>${u.kills ? `<span>Abschüsse: ${u.kills}</span>` : ""}</div>
+      ${this.statsHtml(d, u)}
+      <div class="note">${d.note}</div>
+      ${this.buttonsHtml([u])}`;
+  }
+
+  private statsHtml(d: UnitDef, u?: Unit): string {
+    const armor = d.armor.front ? `Panzerung ${d.armor.front}/${d.armor.side}/${d.armor.top} mm (vorn/Seite/oben)` : "ungepanzert";
+    return `<div class="row"><span>${armor}</span><span>Tempo ${Math.round(d.speed * 3.6)} km/h (Strasse)</span><span>Sicht ${d.vision} m</span></div>
+      <table><tr><th>Waffe</th><th>Reichweite</th><th>Durchschlag</th><th>Munition</th></tr>
+      ${d.weapons.map((w, i) => `<tr><td>${w.name}${w.indirect ? " (Steilfeuer)" : ""}</td><td>${w.range} m</td><td>${w.ap ? w.ap + " mm" : "–"}</td><td>${w.ammo ? (u ? u.weapons[i].ammo : w.ammo) : "∞"}</td></tr>`).join("")}
+      </table>`;
+  }
+
+  private showDefInfo(d: UnitDef) {
+    this.infoKey = "def";
+    const e = this.els.info;
+    e.style.display = "block";
+    e.innerHTML = `<h4 style="color:${NATION_COLOR[d.nation]}">${d.name} · ${d.cost} Punkte</h4>
+      <div class="row"><span>${CAT_NAME[d.category]}</span><span>${d.armor.front ? d.strength + " Strukturpunkte" : d.strength + " Mann"}</span></div>
+      ${this.statsHtml(d)}<div class="note">${d.note}</div>`;
+  }
+
+  private showEnd() {
+    const w = this.world;
+    const div = document.createElement("div");
+    div.className = "menu";
+    const win = w.winner;
+    const title = win === "draw" ? "Unentschieden" : this.player ? (win === this.player ? "Sieg" : "Niederlage") : `Sieg: ${NATION_NAME[win as Nation]}`;
+    const row = (s: Nation) => `<tr><td style="color:${NATION_COLOR[s]}">${NATION_NAME[s]}</td><td>${Math.floor(w.sides[s].score)}</td><td>${w.sides[s].destroyed}</td><td>${w.sides[s].lost}</td></tr>`;
+    div.innerHTML = `<div class="box" style="width:min(520px,94vw)">
+      <h1>${title}</h1><div class="sub">${w.map.name} · nach ${fmtTime(w.time)}</div>
+      <table style="width:100%;font-size:15px"><tr style="color:var(--muted)"><td>Nation</td><td>Siegpunkte</td><td>Vernichtet (Punkte)</td><td>Verloren (Punkte)</td></tr>${row("DE")}${row(enemyOf("DE"))}</table>
+      <div class="actions"><button class="primary" id="again">Zum Menü</button><button id="stay">Karte ansehen</button></div></div>`;
+    this.root.appendChild(div);
+    div.querySelector("#again")!.addEventListener("click", () => this.onMenu());
+    div.querySelector("#stay")!.addEventListener("click", () => div.remove());
+  }
+}
