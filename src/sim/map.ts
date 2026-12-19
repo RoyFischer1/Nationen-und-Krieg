@@ -71,9 +71,11 @@ export interface Zone {
 export interface House {
   x: number;
   y: number;
+  /** Länge entlang des Firsts */
   w: number;
   h: number;
   a: number;
+  kind: "house" | "barn" | "church";
 }
 
 export interface GameMap {
@@ -263,9 +265,52 @@ export function generateMap(seed = 1939): GameMap {
         const px = (cx + 0.5) * cell, py = (cy + 0.5) * cell;
         if (Math.hypot(px - z.x, py - z.y) < rr * (0.85 + 0.3 * n2[cy * w + cx])) terrain[cy * w + cx] = T.TOWN;
       }
-    for (let k = 0; k < 34; k++) {
-      const a = rng.range(0, Math.PI * 2), d = Math.sqrt(rng.next()) * rr * 0.9;
-      houses.push({ x: z.x + Math.cos(a) * d, y: z.y + Math.sin(a) * d, w: rng.range(10, 20), h: rng.range(8, 13), a: rng.pick([0, 0.1, -0.1, Math.PI / 2]) });
+  }
+  // Häuser entlang der Dorfstrassen, Giebel zur Strasse, dazu Scheunen und eine Kirche
+  const fits = (hx: number, hy: number, rad: number) =>
+    houses.every((o) => Math.hypot(o.x - hx, o.y - hy) > rad + Math.max(o.w, o.h) * 0.55) &&
+    roads.every((r) => distToPolyline({ x: hx, y: hy }, r) > rad + 5);
+  for (const z of zones) {
+    const rr = z.r * 0.8;
+    // Kirche nahe der Dorfmitte
+    for (let t = 0; t < 40; t++) {
+      const cx = z.x + rng.range(-50, 50), cy = z.y + rng.range(-50, 50);
+      if (fits(cx, cy, 20)) {
+        houses.push({ x: cx, y: cy, w: 34, h: 16, a: rng.range(-0.2, 0.2), kind: "church" });
+        break;
+      }
+    }
+    for (const r of roads) {
+      for (let i = 0; i < r.length - 1; i++) {
+        const a = r[i], b = r[i + 1];
+        const len = Math.hypot(b.x - a.x, b.y - a.y);
+        const ang = Math.atan2(b.y - a.y, b.x - a.x);
+        for (let d = 0; d < len; d += 30) {
+          const px = a.x + Math.cos(ang) * d, py = a.y + Math.sin(ang) * d;
+          if (Math.hypot(px - z.x, py - z.y) > rr) continue;
+          for (const side of [-1, 1]) {
+            if (rng.next() < 0.2) continue;
+            const hw = rng.range(16, 24), hh = rng.range(11, 15);
+            const off = hh / 2 + rng.range(9, 14);
+            const hx = px + Math.cos(ang + side * Math.PI / 2) * off, hy = py + Math.sin(ang + side * Math.PI / 2) * off;
+            if (fits(hx, hy, Math.max(hw, hh) * 0.55)) houses.push({ x: hx, y: hy, w: hw, h: hh, a: ang, kind: "house" });
+            // Scheune dahinter
+            if (rng.next() < 0.45) {
+              const off2 = off + hh / 2 + rng.range(14, 20);
+              const bx = px + Math.cos(ang + side * Math.PI / 2) * off2, by = py + Math.sin(ang + side * Math.PI / 2) * off2;
+              const bw = rng.range(22, 30), bh = rng.range(12, 16);
+              if (Math.hypot(bx - z.x, by - z.y) < rr && fits(bx, by, Math.max(bw, bh) * 0.55)) houses.push({ x: bx, y: by, w: bw, h: bh, a: ang + rng.range(-0.1, 0.1), kind: "barn" });
+            }
+          }
+        }
+      }
+    }
+    // einzelne Höfe abseits
+    for (let k = 0; k < 10; k++) {
+      const a = rng.range(0, Math.PI * 2), d = rng.range(0.4, 0.9) * rr;
+      const hx = z.x + Math.cos(a) * d, hy = z.y + Math.sin(a) * d;
+      const hw = rng.range(16, 24), hh = rng.range(11, 15);
+      if (fits(hx, hy, Math.max(hw, hh) * 0.55)) houses.push({ x: hx, y: hy, w: hw, h: hh, a: rng.range(0, Math.PI), kind: "house" });
     }
   }
 

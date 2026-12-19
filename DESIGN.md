@@ -1,6 +1,6 @@
 # Nationen und Krieg – Designdokument
 
-Stand: Prototyp 0.1 (19.12.2026). Dieses Dokument ist der gemeinsame Stand für Roy, ChatGPT und Claude.
+Stand: Prototyp 0.2 (19.12.2026). Dieses Dokument ist der gemeinsame Stand für Roy, ChatGPT und Claude.
 Wer eine Grundsatzentscheidung ändert, trägt sie hier ein.
 
 ## Ziel
@@ -15,7 +15,8 @@ Keine Namen, Grafiken oder Werte aus Steel Division.
 | Thema | Entscheidung | Begründung |
 |---|---|---|
 | Technik | TypeScript, Vite, Canvas 2D, eine HTML-Datei als Ergebnis | läuft per Doppelklick und auf GitHub Pages, Typprüfung für die vielen Einheitenwerte |
-| Darstellung | 2D-Lagekarte mit taktischen Zeichen (milsymbol, MIL-STD-2525C) | kein Grafikengpass, passt zum Thema |
+| Darstellung | zwei Ansichten: Lagekarte mit taktischen Zeichen (milsymbol) wie Steel Division; ab Zoom 1,6 Nahansicht mit Panzern, Geschützen und Soldaten von oben wie Company of Heroes (Zoom bis 12 px/m) | Überblick und Schlachtgefühl in einem Spiel |
+| Figurengrösse | Fahrzeuge × 2,8, Soldaten × 3,4, Geschütze × 2,6 gegenüber dem Massstab | massstabsgetreu wären Panzer neben den Häusern kaum erkennbar; reine Darstellung, die Simulation rechnet unverändert |
 | Renderer | vorerst Canvas 2D statt PixiJS | genügt für rund 100 Einheiten; PixiJS erst, wenn es ruckelt |
 | Pathfinding | eigenes A* auf einem 25-m-Raster | Geländekosten je Bewegungsklasse direkt eingebaut |
 | Ablauf | Echtzeit mit Pause (Leertaste) und 1×/2×/4× | |
@@ -50,6 +51,8 @@ KI gegen KI, 6 Partien (Testlauf `npm test`): Polen gewinnt 4, Deutschland 2. F�
 aber noch nicht ausgeglichen. Stellschrauben: Aufstellungsbudget, Einkommen, Aufstellungszone Polen (x ≥ 2300 m).
 
 ## Offene Fragen
+
+0. **Häuser als Deckung wie in Company of Heroes** (Infanterie besetzt einzelne Gebäude) statt nur Ortschaftszellen?
 
 1. **Lizenz**: MIT (frei nutzbar) oder «All rights reserved»?
 2. **Nachschub**: Artillerie hat begrenzte Munition, aber noch keine Versorgung. Versorgungsfahrzeuge einbauen?

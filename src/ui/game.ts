@@ -2,7 +2,7 @@
 
 import type { Category, Nation, UnitDef } from "../data/types";
 import { unitById } from "../data/units1939";
-import { Renderer, type Overlay, type View } from "../render/renderer";
+import { MAX_ZOOM, Renderer, type Overlay, type View } from "../render/renderer";
 import { NATION_COLOR, NATION_NAME, symbolDataUrl } from "../render/symbols";
 import { AI } from "../sim/ai";
 import { TERRAIN_NAME, terrainAt, type Point } from "../sim/map";
@@ -141,12 +141,11 @@ export class Game {
 
   private unitAt(sx: number, sy: number, filter: (u: Unit) => boolean): Unit | null {
     const p = this.toWorld(sx, sy);
-    const r = 16 / this.view.zoom;
-    let best: Unit | null = null, bd = r;
+    let best: Unit | null = null, bd = Infinity;
     for (const u of this.world.units) {
       if (!filter(u) || !this.renderer.isShown(u)) continue;
       const d = Math.hypot(u.x - p.x, u.y - p.y);
-      if (d < bd) {
+      if (d < this.renderer.hitRadius(u, this.view.zoom) && d < bd) {
         bd = d;
         best = u;
       }
@@ -172,7 +171,7 @@ export class Game {
       e.preventDefault();
       const before = this.toWorld(e.offsetX, e.offsetY);
       const f = e.deltaY < 0 ? 1.15 : 1 / 1.15;
-      this.view.zoom = Math.max(0.2, Math.min(3, this.view.zoom * f));
+      this.view.zoom = Math.max(0.2, Math.min(MAX_ZOOM, this.view.zoom * f));
       this.view.x = before.x - e.offsetX / this.view.zoom;
       this.view.y = before.y - e.offsetY / this.view.zoom;
       this.clampView();
@@ -241,7 +240,7 @@ export class Game {
       else if (k === "h") this.world.setHoldFire(sel, !sel.every((u) => u.holdFire));
       else if (k === "f") this.ov.fireMode = sel.some((u) => u.def.weapons.some((w) => w.indirect));
       else if (k === "r") this.ov.showRanges = !this.ov.showRanges;
-      else if (k === "+" || k === "=") this.view.zoom = Math.min(3, this.view.zoom * 1.2);
+      else if (k === "+" || k === "=") this.view.zoom = Math.min(MAX_ZOOM, this.view.zoom * 1.2);
       else if (k === "-") this.view.zoom = Math.max(0.2, this.view.zoom / 1.2);
       this.updateUI(true);
     });
@@ -337,7 +336,7 @@ export class Game {
         Rechtsklick: bewegen · auf Feind: angreifen<br>
         <kbd>F</kbd> Feuerauftrag (Mörser, Artillerie) · <kbd>H</kbd> Feuer halten<br>
         <kbd>X</kbd> Halt · <kbd>R</kbd> Reichweiten · <kbd>Leertaste</kbd> Pause<br>
-        <kbd>WASD</kbd>/Pfeile, Mausrad, mittlere Maustaste: Kamera<br>
+        <kbd>WASD</kbd>/Pfeile, mittlere Maustaste: Kamera<br>Mausrad: von der Lagekarte bis zur Nahansicht<br>
         <a href="#" id="hidehelp" style="color:var(--muted)">ausblenden</a>
       </div>
       <div class="paused" id="paused" style="display:none">PAUSE</div>`;

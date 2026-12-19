@@ -48,6 +48,19 @@ export interface Armor {
   top: number;
 }
 
+/** Aussehen in der Nahansicht (Masse in m, ungefähr historisch) */
+export interface Look {
+  kind: "inf" | "tank" | "tankette" | "car" | "moto" | "horse" | "atgun" | "atrifle" | "mortar" | "mg" | "fieldgun" | "howitzer";
+  len?: number;
+  wid?: number;
+  /** Turmradius */
+  turret?: number;
+  /** Rohrlänge ab Turm bzw. Schild */
+  barrel?: number;
+  /** Rohrdicke */
+  bore?: number;
+}
+
 export interface UnitDef {
   id: string;
   nation: Nation;
@@ -74,6 +87,7 @@ export interface UnitDef {
   /** Sekunden, um nach einer Bewegung feuerbereit zu sein */
   setup: number;
   weapons: Weapon[];
+  look: Look;
   /** historische Einordnung, wird im Spiel angezeigt */
   note: string;
 }

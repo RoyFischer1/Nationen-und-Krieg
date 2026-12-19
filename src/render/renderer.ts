@@ -1,10 +1,20 @@
 // Zeichnet Karte, Einheiten und Effekte auf ein Canvas.
-// Das Gelände wird einmal vorberechnet (1 Pixel = 1 m) und danach nur noch skaliert.
+//
+// Zwei Ansichten, je nach Zoom (wie Steel Division aus der Höhe, Company of Heroes von nah):
+//  - Lagekarte (Zoom < DETAIL_ZOOM): taktische Zeichen auf der Karte
+//  - Nahansicht (Zoom >= DETAIL_ZOOM): Panzer, Geschütze und einzelne Soldaten von oben,
+//    Bäume, Häuser und Strassen als Vektorgrafik, Granattrichter und brennende Wracks.
+// Das Grundgelände (Felder, Schummerung, Höhenlinien) wird einmal als Bild berechnet.
 
 import type { Nation } from "../data/types";
-import { T, elevAt, type GameMap, type Point } from "../sim/map";
+import { unitById } from "../data/units1939";
+import { T, elevAt, type GameMap, type House, type Point } from "../sim/map";
 import type { Unit, World } from "../sim/world";
+import { drawSprite, spriteRadius } from "./sprites";
 import { NATION_COLOR, symbolFor } from "./symbols";
+
+export const DETAIL_ZOOM = 1.6;
+export const MAX_ZOOM = 12;
 
 export interface View {
   x: number; // linke obere Ecke in m
@@ -27,18 +37,167 @@ function hash(a: number, b: number) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-export function renderTerrain(m: GameMap): HTMLCanvasElement {
+function line(ctx: CanvasRenderingContext2D, pts: Point[]) {
+  ctx.beginPath();
+  pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+  ctx.stroke();
+}
+
+function drawRoads(ctx: CanvasRenderingContext2D, m: GameMap) {
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  for (const r of m.roads) {
+    ctx.strokeStyle = "#7d6a4c";
+    ctx.lineWidth = 11;
+    line(ctx, r);
+  }
+  for (const r of m.roads) {
+    ctx.strokeStyle = "#c9b48a";
+    ctx.lineWidth = 8;
+    line(ctx, r);
+  }
+}
+
+function drawRiver(ctx: CanvasRenderingContext2D, m: GameMap) {
+  ctx.lineCap = "round";
+  ctx.lineJoin = "round";
+  ctx.strokeStyle = "rgba(70,110,140,0.45)";
+  ctx.lineWidth = 72;
+  line(ctx, m.river);
+  ctx.strokeStyle = "#5f87a6";
+  ctx.lineWidth = 58;
+  line(ctx, m.river);
+  ctx.strokeStyle = "rgba(140,175,200,0.35)";
+  ctx.lineWidth = 20;
+  line(ctx, m.river);
+}
+
+function drawCrossings(ctx: CanvasRenderingContext2D, m: GameMap, x0 = 0, y0 = 0, x1 = m.w, y1 = m.h) {
+  for (let cy = Math.max(0, y0); cy < Math.min(m.h, y1); cy++)
+    for (let cx = Math.max(0, x0); cx < Math.min(m.w, x1); cx++) {
+      const t = m.terrain[cy * m.w + cx];
+      if (t === T.BRIDGE) {
+        ctx.fillStyle = "#6b5236";
+        ctx.fillRect(cx * m.cell - 1, cy * m.cell + 5, m.cell + 2, m.cell - 10);
+        ctx.fillStyle = "#8a6a46";
+        for (let k = 0; k < 5; k++) ctx.fillRect(cx * m.cell + k * 5, cy * m.cell + 6, 3.5, m.cell - 12);
+        ctx.fillStyle = "#4a3a28";
+        ctx.fillRect(cx * m.cell - 1, cy * m.cell + 4, m.cell + 2, 1.5);
+        ctx.fillRect(cx * m.cell - 1, cy * m.cell + m.cell - 5.5, m.cell + 2, 1.5);
+      } else if (t === T.FORD) {
+        ctx.fillStyle = "rgba(214,196,150,0.75)";
+        ctx.fillRect(cx * m.cell - 3, cy * m.cell + 2, m.cell + 6, m.cell - 4);
+        ctx.fillStyle = "rgba(95,135,166,0.5)";
+        for (let k = 0; k < 3; k++) ctx.fillRect(cx * m.cell, cy * m.cell + 5 + k * 6, m.cell, 1.5);
+      }
+    }
+}
+
+function drawTrees(ctx: CanvasRenderingContext2D, m: GameMap, x0: number, y0: number, x1: number, y1: number, detail: boolean) {
+  const n = detail ? 7 : 5;
+  for (const pass of detail ? [0, 1, 2] : [1]) {
+    for (let cy = Math.max(0, y0); cy < Math.min(m.h, y1); cy++)
+      for (let cx = Math.max(0, x0); cx < Math.min(m.w, x1); cx++) {
+        if (m.terrain[cy * m.w + cx] !== T.FOREST) continue;
+        for (let k = 0; k < n; k++) {
+          const x = cx * m.cell + hash(cx * 7 + k, cy) * m.cell, y = cy * m.cell + hash(cx, cy * 5 + k) * m.cell;
+          const rr = 3.5 + hash(cx + k, cy + k) * 4.5;
+          const conifer = hash(cx * 3 + k, cy * 11) > 0.55;
+          if (pass === 0) {
+            ctx.fillStyle = "rgba(20,30,15,0.35)";
+            ctx.beginPath();
+            ctx.arc(x + 2.2, y + 2.2, rr, 0, Math.PI * 2);
+            ctx.fill();
+          } else if (pass === 1) {
+            ctx.fillStyle = conifer ? (k % 2 ? "#2f4a2c" : "#38553a") : k % 2 ? "#4a6a36" : "#5a7a40";
+            ctx.beginPath();
+            ctx.arc(x, y, rr, 0, Math.PI * 2);
+            ctx.fill();
+          } else {
+            ctx.fillStyle = conifer ? "rgba(90,120,80,0.35)" : "rgba(140,170,90,0.35)";
+            ctx.beginPath();
+            ctx.arc(x - rr * 0.3, y - rr * 0.3, rr * 0.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      }
+  }
+}
+
+function drawHouse(ctx: CanvasRenderingContext2D, h: House, detail: boolean) {
+  ctx.save();
+  ctx.translate(h.x, h.y);
+  ctx.rotate(h.a);
+  const w = h.w, d = h.h;
+  ctx.fillStyle = "rgba(0,0,0,0.3)";
+  ctx.fillRect(-w / 2 + 3, -d / 2 + 3, w, d);
+  const seed = hash(Math.round(h.x), Math.round(h.y));
+  let a: string, b: string;
+  if (h.kind === "church") [a, b] = ["#8f8f88", "#6e6e68"];
+  else if (h.kind === "barn") [a, b] = seed > 0.5 ? ["#7a6a52", "#5f523f"] : ["#8a7a55", "#6c5e42"];
+  else [a, b] = seed > 0.55 ? ["#a5553f", "#7f3f2f"] : seed > 0.25 ? ["#8b5a48", "#6a4235"] : ["#7c776c", "#5e5a52"];
+  // Dachflächen: hell zur Sonne, dunkel abgewandt
+  ctx.fillStyle = a;
+  ctx.fillRect(-w / 2, -d / 2, w, d / 2);
+  ctx.fillStyle = b;
+  ctx.fillRect(-w / 2, 0, w, d / 2);
+  ctx.strokeStyle = "rgba(0,0,0,0.45)";
+  ctx.lineWidth = detail ? 0.4 : 1;
+  ctx.strokeRect(-w / 2, -d / 2, w, d);
+  ctx.beginPath();
+  ctx.moveTo(-w / 2, 0);
+  ctx.lineTo(w / 2, 0);
+  ctx.stroke();
+  if (detail && h.kind !== "barn") {
+    ctx.strokeStyle = "rgba(0,0,0,0.12)";
+    ctx.lineWidth = 0.2;
+    for (let x = -w / 2 + 1; x < w / 2; x += 1.2) {
+      ctx.beginPath();
+      ctx.moveTo(x, -d / 2);
+      ctx.lineTo(x, d / 2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = "#5a4a42";
+    ctx.fillRect(w * 0.18, -d * 0.22, 1.4, 1.4);
+  }
+  if (h.kind === "church") {
+    ctx.fillStyle = "#5c5c57";
+    ctx.fillRect(w / 2 - 1, -5, 9, 10);
+    ctx.fillStyle = "#3f3f3b";
+    ctx.beginPath();
+    ctx.moveTo(w / 2 + 3.5, -5);
+    ctx.lineTo(w / 2 + 8, 0);
+    ctx.lineTo(w / 2 + 3.5, 5);
+    ctx.lineTo(w / 2 - 1, 0);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+export interface TerrainLayers {
+  base: HTMLCanvasElement;
+  /** Höhenlinien, nur in der Lagekarte */
+  contours: HTMLCanvasElement;
+}
+
+export function renderTerrain(m: GameMap): TerrainLayers {
   const c = document.createElement("canvas");
   c.width = m.width;
   c.height = m.height;
   const ctx = c.getContext("2d")!;
   const img = ctx.createImageData(m.width, m.height);
   const d = img.data;
+  const cc = document.createElement("canvas");
+  cc.width = m.width;
+  cc.height = m.height;
+  const cctx = cc.getContext("2d")!;
+  const cimg = cctx.createImageData(m.width, m.height);
+  const cd = cimg.data;
   const fields = [
-    [176, 186, 120], // Wiese
-    [196, 186, 128], // Stoppelfeld
+    [176, 186, 120],
+    [196, 186, 128],
     [160, 176, 104],
-    [186, 170, 118], // Acker
+    [186, 170, 118],
     [170, 182, 112],
   ];
   for (let y = 0; y < m.height; y++) {
@@ -47,114 +206,79 @@ export function renderTerrain(m: GameMap): HTMLCanvasElement {
       const t = m.terrain[cy * m.w + cx];
       const e = elevAt(m, x, y);
       const ex = elevAt(m, x + 2, y), ey = elevAt(m, x, y + 2);
-      // Schummerung: Licht von Nordwesten
-      const shade = Math.max(-0.25, Math.min(0.25, ((e - ex) + (e - ey)) * 0.18));
+      const shade = Math.max(-0.25, Math.min(0.25, (e - ex + (e - ey)) * 0.18));
       let r: number, g: number, b: number;
       if (t === T.FOREST) {
         const n = hash(x >> 3, y >> 3) * 18;
         [r, g, b] = [64 + n, 92 + n, 52 + n * 0.5];
       } else if (t === T.TOWN) {
-        [r, g, b] = [168, 170, 140];
+        // Gärten und Wiesen im Dorf, ohne harte Zellkanten
+        const n = hash(x >> 2, y >> 2) * 10;
+        [r, g, b] = [158 + n, 170 + n, 112 + n * 0.6];
       } else {
-        // Feldermuster
         const fx = Math.floor((x + Math.sin(y / 90) * 20) / 170), fy = Math.floor(y / 120);
         [r, g, b] = fields[Math.floor(hash(fx, fy) * fields.length)];
-        if (((x + y) >> 2) % 7 === 0 && hash(fx, fy) > 0.6) [r, g, b] = [r - 8, g - 8, b - 6]; // Ackerfurchen
+        if (((x + y) >> 2) % 7 === 0 && hash(fx, fy) > 0.6) [r, g, b] = [r - 8, g - 8, b - 6];
       }
       const k = 1 + shade;
-      // Höhenlinien alle 5 m
-      const contour = Math.floor(e / 5) !== Math.floor(ex / 5) || Math.floor(e / 5) !== Math.floor(ey / 5);
-      const cf = contour && t !== T.RIVER ? 0.85 : 1;
       const i = (y * m.width + x) * 4;
-      d[i] = r * k * cf;
-      d[i + 1] = g * k * cf;
-      d[i + 2] = b * k * cf;
+      d[i] = r * k;
+      d[i + 1] = g * k;
+      d[i + 2] = b * k;
       d[i + 3] = 255;
+      if (Math.floor(e / 5) !== Math.floor(ex / 5) || Math.floor(e / 5) !== Math.floor(ey / 5)) {
+        cd[i] = 60;
+        cd[i + 1] = 50;
+        cd[i + 2] = 30;
+        cd[i + 3] = 36;
+      }
     }
   }
   ctx.putImageData(img, 0, 0);
+  cctx.putImageData(cimg, 0, 0);
+  drawRiver(ctx, m);
+  drawRoads(ctx, m);
+  drawCrossings(ctx, m);
+  drawTrees(ctx, m, 0, 0, m.w, m.h, false);
+  return { base: c, contours: cc };
+}
 
-  // Fluss mit weichem Ufer
-  ctx.lineCap = "round";
-  ctx.lineJoin = "round";
-  const line = (pts: Point[]) => {
-    ctx.beginPath();
-    pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-    ctx.stroke();
-  };
-  ctx.strokeStyle = "rgba(70,110,140,0.45)";
-  ctx.lineWidth = 72;
-  line(m.river);
-  ctx.strokeStyle = "#5f87a6";
-  ctx.lineWidth = 58;
-  line(m.river);
-
-  // Strassen
-  for (const r of m.roads) {
-    ctx.strokeStyle = "#7d6a4c";
-    ctx.lineWidth = 11;
-    line(r);
-    ctx.strokeStyle = "#cdb98f";
-    ctx.lineWidth = 7;
-    line(r);
+/** Bodenstruktur für die Nahansicht: Grasbüschel und Erde, 64 x 64 m gross, wiederholt */
+function groundPattern(): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  c.width = c.height = 512;
+  const g = c.getContext("2d")!;
+  for (let i = 0; i < 2600; i++) {
+    const x = hash(i, 1) * 512, y = hash(i, 2) * 512, r = 1 + hash(i, 3) * 3.5;
+    const dark = hash(i, 4) > 0.5;
+    g.fillStyle = dark ? "rgba(40,60,20,0.18)" : "rgba(255,250,200,0.12)";
+    g.beginPath();
+    g.arc(x, y, r, 0, Math.PI * 2);
+    g.fill();
   }
-
-  // Brücken und Furt
-  for (let cy = 0; cy < m.h; cy++)
-    for (let cx = 0; cx < m.w; cx++) {
-      const t = m.terrain[cy * m.w + cx];
-      if (t === T.BRIDGE) {
-        ctx.fillStyle = "#6b5236";
-        ctx.fillRect(cx * m.cell, cy * m.cell + 6, m.cell, m.cell - 12);
-      } else if (t === T.FORD) {
-        ctx.fillStyle = "rgba(214,196,150,0.75)";
-        ctx.fillRect(cx * m.cell - 3, cy * m.cell + 2, m.cell + 6, m.cell - 4);
-        ctx.fillStyle = "rgba(95,135,166,0.5)";
-        for (let k = 0; k < 3; k++) ctx.fillRect(cx * m.cell, cy * m.cell + 5 + k * 6, m.cell, 1.5);
-      }
-    }
-
-  // Baumkronen
-  for (let cy = 0; cy < m.h; cy++)
-    for (let cx = 0; cx < m.w; cx++) {
-      if (m.terrain[cy * m.w + cx] !== T.FOREST) continue;
-      for (let k = 0; k < 5; k++) {
-        const x = cx * m.cell + hash(cx * 7 + k, cy) * m.cell, y = cy * m.cell + hash(cx, cy * 5 + k) * m.cell;
-        const rr = 4 + hash(cx + k, cy + k) * 5;
-        ctx.fillStyle = k % 2 ? "rgba(38,64,34,0.55)" : "rgba(82,116,62,0.6)";
-        ctx.beginPath();
-        ctx.arc(x, y, rr, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    }
-
-  // Häuser
-  for (const h of m.houses) {
-    ctx.save();
-    ctx.translate(h.x, h.y);
-    ctx.rotate(h.a);
-    ctx.fillStyle = "rgba(0,0,0,0.25)";
-    ctx.fillRect(-h.w / 2 + 2, -h.h / 2 + 2, h.w, h.h);
-    ctx.fillStyle = hash(Math.round(h.x), Math.round(h.y)) > 0.5 ? "#9a5a44" : "#7c6f66";
-    ctx.fillRect(-h.w / 2, -h.h / 2, h.w, h.h);
-    ctx.strokeStyle = "rgba(0,0,0,0.35)";
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(-h.w / 2, 0);
-    ctx.lineTo(h.w / 2, 0);
-    ctx.stroke();
-    ctx.restore();
+  for (let i = 0; i < 500; i++) {
+    const x = hash(i, 5) * 512, y = hash(i, 6) * 512, l = 4 + hash(i, 7) * 8, a = hash(i, 8) * 6.28;
+    g.strokeStyle = "rgba(60,80,30,0.2)";
+    g.lineWidth = 1.2;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l);
+    g.stroke();
   }
   return c;
 }
 
 export class Renderer {
-  private terrain: HTMLCanvasElement;
+  private terrain: TerrainLayers;
+  private ground: CanvasPattern | null = null;
+  private aims = new Map<number, number>();
+  private lastDraw = performance.now();
+
   constructor(private canvas: HTMLCanvasElement, private world: World) {
     this.terrain = renderTerrain(world.map);
+    this.ground = canvas.getContext("2d")!.createPattern(groundPattern(), "repeat");
   }
 
-  /** aus Sicht welcher Seite gezeichnet wird (null = alles sichtbar) */
   get viewer(): Nation | null {
     return this.world.player;
   }
@@ -164,20 +288,89 @@ export class Renderer {
     return !v || u.side === v || u.visible[v];
   }
 
+  /** Klickradius einer Einheit in m */
+  hitRadius(u: Unit, zoom: number): number {
+    return zoom >= DETAIL_ZOOM ? Math.max(16 / zoom, spriteRadius(u.def.look)) : 16 / zoom;
+  }
+
+  /** Turm bzw. Geschütz dreht sich weich zum aktuellen Ziel */
+  private updateAims(dt: number) {
+    const w = this.world;
+    for (const u of w.units) {
+      let want = u.heading;
+      const tid = u.weapons.find((ws) => ws.target >= 0)?.target;
+      const t = tid !== undefined ? w.get(tid) : undefined;
+      if (t) want = Math.atan2(t.y - u.y, t.x - u.x);
+      else if (u.order.type === "fire") want = Math.atan2(u.order.y - u.y, u.order.x - u.x);
+      else if (u.order.type === "attack") {
+        const a = w.get(u.order.target);
+        if (a) want = Math.atan2(a.y - u.y, a.x - u.x);
+      }
+      const cur = this.aims.get(u.id) ?? u.heading;
+      let d = want - cur;
+      while (d > Math.PI) d -= 2 * Math.PI;
+      while (d < -Math.PI) d += 2 * Math.PI;
+      this.aims.set(u.id, cur + Math.max(-2.5 * dt, Math.min(2.5 * dt, d)));
+    }
+  }
+
   draw(view: View, ov: Overlay) {
+    const now = performance.now();
+    const rdt = Math.min(0.1, (now - this.lastDraw) / 1000);
+    this.lastDraw = now;
+    this.updateAims(rdt);
+
     const ctx = this.canvas.getContext("2d")!;
     const W = this.canvas.width, H = this.canvas.height;
     const w = this.world, m = w.map;
     const z = view.zoom;
+    const detail = z >= DETAIL_ZOOM;
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = "#2b2f2a";
     ctx.fillRect(0, 0, W, H);
     ctx.setTransform(z, 0, 0, z, -view.x * z, -view.y * z);
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(this.terrain, 0, 0);
-    const px = 1 / z; // 1 Bildschirmpixel in m
+    ctx.drawImage(this.terrain.base, 0, 0);
+    const px = 1 / z;
+    if (!detail) ctx.drawImage(this.terrain.contours, 0, 0);
+    else if (this.ground) {
+      // Bodenstruktur: Muster in Weltkoordinaten (512 px = 64 m)
+      this.ground.setTransform(new DOMMatrix().scale(0.125, 0.125));
+      ctx.fillStyle = this.ground;
+      ctx.fillRect(view.x, view.y, W / z, H / z);
+    }
 
-    // Aufstellungszonen
+    const vx0 = Math.floor(view.x / m.cell) - 1, vy0 = Math.floor(view.y / m.cell) - 1;
+    const vx1 = Math.ceil((view.x + W / z) / m.cell) + 1, vy1 = Math.ceil((view.y + H / z) / m.cell) + 1;
+    const inView = (x: number, y: number, r: number) => x + r > view.x && x - r < view.x + W / z && y + r > view.y && y - r < view.y + H / z;
+
+    if (detail) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(view.x - 80, view.y - 80, W / z + 160, H / z + 160);
+      ctx.clip();
+      drawRiver(ctx, m);
+      drawRoads(ctx, m);
+      drawCrossings(ctx, m, vx0, vy0, vx1, vy1);
+      ctx.restore();
+    }
+
+    // Granattrichter
+    for (const f of w.fx) {
+      if (f.kind !== "crater" || w.time < f.t0 || !inView(f.x0, f.y0, f.r * 2)) continue;
+      const a = Math.min(1, 1.5 - (w.time - f.t0) / f.dur);
+      ctx.fillStyle = `rgba(70,55,40,${0.55 * a})`;
+      ctx.beginPath();
+      ctx.arc(f.x0, f.y0, f.r * 1.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = `rgba(40,32,25,${0.8 * a})`;
+      ctx.beginPath();
+      ctx.arc(f.x0, f.y0, f.r * 0.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    for (const h of m.houses) if (inView(h.x, h.y, 30)) drawHouse(ctx, h, detail);
+
     if (w.phase === "setup") {
       for (const side of ["DE", "PL"] as Nation[]) {
         const dz = m.deploy[side];
@@ -191,7 +384,6 @@ export class Renderer {
       }
     }
 
-    // Eintrittspunkte für Verstärkungen
     if (w.player) {
       for (const e of m.entries[w.player]) {
         ctx.fillStyle = "rgba(255,255,255,0.7)";
@@ -204,12 +396,9 @@ export class Renderer {
       }
     }
 
-    // Kontrollzonen
     for (const zn of m.zones) {
       const col = zn.owner ? NATION_COLOR[zn.owner] : "#dddddd";
-      ctx.fillStyle = col + "22";
-      ctx.strokeStyle = col;
-      ctx.lineWidth = 3 * px;
+      ctx.fillStyle = col + (detail ? "10" : "22");
       ctx.beginPath();
       ctx.arc(zn.x, zn.y, zn.r, 0, Math.PI * 2);
       ctx.fill();
@@ -233,14 +422,18 @@ export class Renderer {
 
     // Wracks
     for (const f of w.fx) {
-      if (f.kind !== "wreck") continue;
-      ctx.fillStyle = "rgba(30,25,20,0.8)";
-      ctx.beginPath();
-      ctx.arc(f.x0, f.y0, Math.max(6, 5 * px), 0, Math.PI * 2);
-      ctx.fill();
+      if (f.kind !== "wreck" || !inView(f.x0, f.y0, 20)) continue;
+      if (detail && f.defId) {
+        const def = unitById(f.defId);
+        drawSprite(ctx, { look: def.look, side: def.nation, id: Math.round(f.x0 * 7 + f.y0), x: f.x0, y: f.y0, heading: f.heading ?? 0, aim: (f.heading ?? 0) + 0.6, men: 0, moving: false, firing: false, prone: false, time: w.time, wreck: true });
+      } else {
+        ctx.fillStyle = "rgba(30,25,20,0.85)";
+        ctx.beginPath();
+        ctx.arc(f.x0, f.y0, Math.max(6, 5 * px), 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
-    // Reichweiten und Wege der Auswahl
     for (const id of ov.selected) {
       const u = w.get(id);
       if (!u) continue;
@@ -276,21 +469,40 @@ export class Renderer {
       }
     }
 
-    // Geister: zuletzt gesehene Feinde
     const v = this.viewer;
     if (v) {
       for (const u of w.units) {
         if (u.side === v || u.visible[v]) continue;
         const ls = u.lastSeen[v];
         if (!ls || w.time - ls.t > 20) continue;
-        this.drawSymbol(ctx, u, ls.x, ls.y, px, 0.35, false, z);
+        this.drawSymbol(ctx, u, ls.x, ls.y, px, 0.35, false, z, 1);
       }
     }
 
-    // Einheiten
-    for (const u of w.units) {
-      if (!this.isShown(u)) continue;
-      this.drawSymbol(ctx, u, u.x, u.y, px, 1, ov.selected.has(u.id), z);
+    if (detail) {
+      for (const u of w.units) {
+        if (!this.isShown(u) || !inView(u.x, u.y, 30)) continue;
+        if (ov.selected.has(u.id)) {
+          const r = spriteRadius(u.def.look) * 1.1;
+          ctx.strokeStyle = "rgba(255,255,255,0.8)";
+          ctx.lineWidth = 2 * px;
+          ctx.beginPath();
+          ctx.arc(u.x, u.y, r, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+        drawSprite(ctx, {
+          look: u.def.look, side: u.side, id: u.id, x: u.x, y: u.y, heading: u.heading,
+          aim: this.aims.get(u.id) ?? u.heading, men: Math.max(1, u.strength), moving: u.moving,
+          firing: w.time - u.lastFired < 0.12, prone: u.state !== "ok" || !u.moving, time: w.time,
+        });
+        if (u.armored && u.ratio < 0.5) this.smoke(ctx, u.x, u.y, w.time, u.id, 0.5);
+      }
+      for (const f of w.fx) if (f.kind === "wreck" && w.time - f.t0 < 120 && inView(f.x0, f.y0, 20)) this.smoke(ctx, f.x0, f.y0, w.time, Math.round(f.x0), 1, w.time - f.t0 < 40);
+    } else {
+      for (const u of w.units) {
+        if (!this.isShown(u)) continue;
+        this.drawSymbol(ctx, u, u.x, u.y, px, 1, ov.selected.has(u.id), z, 1);
+      }
     }
 
     // Effekte
@@ -300,10 +512,11 @@ export class Renderer {
       const a = 1 - age / f.dur;
       if (f.kind === "tracer") {
         ctx.strokeStyle = `rgba(255,${f.r > 1 ? 200 : 235},${f.r > 1 ? 120 : 160},${a * 0.85})`;
-        ctx.lineWidth = Math.max(f.r * 0.8, f.r * px);
+        ctx.lineWidth = detail ? f.r * 0.35 : Math.max(f.r * 0.8, f.r * px);
         ctx.beginPath();
-        ctx.moveTo(f.x0, f.y0);
-        ctx.lineTo(f.x1, f.y1);
+        const t0 = Math.min(1, age / f.dur), t1 = Math.min(1, t0 + 0.35);
+        ctx.moveTo(f.x0 + (f.x1 - f.x0) * t0, f.y0 + (f.y1 - f.y0) * t0);
+        ctx.lineTo(f.x0 + (f.x1 - f.x0) * t1, f.y0 + (f.y1 - f.y0) * t1);
         ctx.stroke();
       } else if (f.kind === "boom") {
         const r = f.r * (0.6 + 0.6 * (1 - a));
@@ -315,7 +528,16 @@ export class Renderer {
         ctx.beginPath();
         ctx.arc(f.x0, f.y0, Math.max(r * 0.6, 2 * px), 0, Math.PI * 2);
         ctx.fill();
-      } else if (f.kind === "muzzle") {
+        if (detail) {
+          ctx.fillStyle = `rgba(90,75,55,${a * 0.6})`;
+          for (let k = 0; k < 6; k++) {
+            const ang = hash(Math.round(f.x0), k) * 6.28, dd = r * (0.6 + (1 - a) * 0.8);
+            ctx.beginPath();
+            ctx.arc(f.x0 + Math.cos(ang) * dd, f.y0 + Math.sin(ang) * dd, r * 0.18, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      } else if (f.kind === "muzzle" && !detail) {
         ctx.fillStyle = `rgba(255,230,150,${a})`;
         ctx.beginPath();
         ctx.arc(f.x0, f.y0, 6 * px, 0, Math.PI * 2);
@@ -323,7 +545,17 @@ export class Renderer {
       }
     }
 
-    // Platzierungsvorschau
+    // In der Nahansicht: Baumkronen halbtransparent über allem, Einheiten im Wald bleiben erkennbar
+    if (detail) {
+      ctx.globalAlpha = 0.5;
+      drawTrees(ctx, m, vx0, vy0, vx1, vy1, true);
+      ctx.globalAlpha = 1;
+      for (const u of w.units) {
+        if (!this.isShown(u) || !inView(u.x, u.y, 40)) continue;
+        this.drawSymbol(ctx, u, u.x, u.y - spriteRadius(u.def.look) - 16 * px, px, 1, false, z, 0.5);
+      }
+    }
+
     if (ov.placing && ov.hoverWorld && w.player) {
       const ok = w.inDeployZone(w.player, ov.hoverWorld.x, ov.hoverWorld.y);
       ctx.strokeStyle = ok ? "rgba(255,255,255,0.9)" : "rgba(255,60,60,0.9)";
@@ -340,7 +572,6 @@ export class Renderer {
       ctx.stroke();
     }
 
-    // Auswahlrahmen (Bildschirmkoordinaten)
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     if (ov.box) {
       const { x0, y0, x1, y1 } = ov.box;
@@ -352,10 +583,29 @@ export class Renderer {
     }
   }
 
-  private drawSymbol(ctx: CanvasRenderingContext2D, u: Unit, x: number, y: number, px: number, alpha: number, selected: boolean, zoom: number) {
+  private smoke(ctx: CanvasRenderingContext2D, x: number, y: number, t: number, seed: number, amount: number, fire = false) {
+    for (let k = 0; k < 6; k++) {
+      const life = (t * 0.4 + hash(seed, k)) % 1;
+      const r = 2 + life * 7 * amount;
+      const dx = life * 10 + Math.sin(t + k) * 1.5, dy = -life * 4;
+      ctx.fillStyle = `rgba(60,60,58,${(1 - life) * 0.45 * amount})`;
+      ctx.beginPath();
+      ctx.arc(x + dx, y + dy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (fire) {
+      const fl = 0.6 + 0.4 * Math.sin(t * 20 + seed);
+      ctx.fillStyle = `rgba(255,140,40,${0.6 * fl})`;
+      ctx.beginPath();
+      ctx.arc(x, y, 1.6 + fl, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  private drawSymbol(ctx: CanvasRenderingContext2D, u: Unit, x: number, y: number, px: number, alpha: number, selected: boolean, zoom: number, size: number) {
     const friend = !this.viewer ? u.side === "DE" : u.side === this.viewer;
     const sym = symbolFor(u.def, friend);
-    const scale = Math.min(1.25, Math.max(0.7, 0.75 + zoom * 0.35));
+    const scale = size * Math.min(1.25, Math.max(0.7, 0.75 + Math.min(zoom, 1.5) * 0.35));
     const sw = (sym.width / 2) * scale * px, sh = (sym.height / 2) * scale * px;
     ctx.globalAlpha = alpha;
     if (selected) {
@@ -365,8 +615,7 @@ export class Renderer {
       ctx.arc(x, y, Math.max(sw, sh) * 0.6, 0, Math.PI * 2);
       ctx.stroke();
     }
-    // Fahrzeuge: Blickrichtung
-    if (u.armored && alpha === 1) {
+    if (u.armored && alpha === 1 && size === 1) {
       ctx.strokeStyle = "rgba(0,0,0,0.7)";
       ctx.lineWidth = 2.5 * px;
       ctx.beginPath();
@@ -378,7 +627,6 @@ export class Renderer {
     ctx.globalAlpha = 1;
     if (alpha < 1) return;
 
-    // Stärke- und Unterdrückungsbalken
     const bw = 26 * px, bh = 3 * px, by = y + sh / 2 + 2 * px;
     ctx.fillStyle = "rgba(0,0,0,0.6)";
     ctx.fillRect(x - bw / 2 - px, by - px, bw + 2 * px, bh * 2 + 3 * px);

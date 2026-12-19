@@ -92,7 +92,7 @@ export class Unit {
 }
 
 export interface Fx {
-  kind: "tracer" | "boom" | "wreck" | "muzzle";
+  kind: "tracer" | "boom" | "wreck" | "muzzle" | "crater";
   x0: number;
   y0: number;
   x1: number;
@@ -102,6 +102,9 @@ export interface Fx {
   r: number;
   hit: boolean;
   side: Nation;
+  /** für Wracks: Einheitentyp und Ausrichtung */
+  defId?: string;
+  heading?: number;
 }
 
 export interface SideState {
@@ -305,14 +308,29 @@ export class World {
       if (!u.dead && u.strength <= 0.01) this.kill(u);
     }
     this.units = this.units.filter((u) => !u.dead);
-    this.fx = this.fx.filter((f) => this.time - f.t0 < f.dur);
+    if (this.fx.length) {
+      const before = this.fx.length;
+      this.fx = this.fx.filter((f) => this.time - f.t0 < f.dur);
+      if (this.fx.length !== before) this.craters = this.fx.filter((f) => f.kind === "crater").length;
+    }
+  }
+
+  private craters = 0;
+  /** Granattrichter bleiben 15 Minuten sichtbar (höchstens 400 gleichzeitig) */
+  private addCrater(x: number, y: number, r: number, t0: number) {
+    this.fx.push({ kind: "crater", x0: x, y0: y, x1: x, y1: y, t0, dur: 900, r, hit: false, side: "DE" });
+    if (++this.craters > 400) {
+      const i = this.fx.findIndex((f) => f.kind === "crater");
+      if (i >= 0) this.fx.splice(i, 1);
+      this.craters--;
+    }
   }
 
   private kill(u: Unit) {
     u.dead = true;
     this.sides[u.side].lost += u.def.cost;
     this.sides[enemyOf(u.side)].destroyed += u.def.cost;
-    if (u.armored) this.fx.push({ kind: "wreck", x0: u.x, y0: u.y, x1: u.x, y1: u.y, t0: this.time, dur: 240, r: 10, hit: true, side: u.side });
+    if (u.armored) this.fx.push({ kind: "wreck", x0: u.x, y0: u.y, x1: u.x, y1: u.y, t0: this.time, dur: 1e9, r: 10, hit: true, side: u.side, defId: u.def.id, heading: u.heading });
     const who = u.side === this.player ? "Verloren" : "Vernichtet";
     this.log(`${who}: ${u.def.name}`, u.side);
   }
@@ -573,6 +591,7 @@ export class World {
       t.strength -= w.he * sq * cover.dmg * prone * RULES.lethality;
       t.supp += w.supp * sq * cover.supp;
       if (w.aoe) this.fx.push({ kind: "boom", x0: t.x, y0: t.y, x1: t.x, y1: t.y, t0: this.time, dur: 0.4, r: w.aoe, hit: true, side: u.side });
+      if (w.aoe && w.aoe >= 10) this.addCrater(t.x + this.rng.range(-5, 5), t.y + this.rng.range(-5, 5), 0.8 + w.aoe * 0.08, this.time);
       if (t.strength <= 0.01 && !t.dead) u.kills++;
     } else {
       t.supp += w.supp * 0.5 * sq * cover.supp;
@@ -589,7 +608,9 @@ export class World {
     ws.ammo -= 1;
     u.lastFired = this.time;
     this.fx.push({ kind: "muzzle", x0: u.x, y0: u.y, x1: ix, y1: iy, t0: this.time, dur: 0.3, r: 4, hit: false, side: u.side });
-    this.fx.push({ kind: "boom", x0: ix, y0: iy, x1: ix, y1: iy, t0: this.time + Math.min(3, d / 600), dur: 0.7, r: aoe, hit: true, side: u.side });
+    const tImpact = this.time + Math.min(3, d / 600);
+    this.fx.push({ kind: "boom", x0: ix, y0: iy, x1: ix, y1: iy, t0: tImpact, dur: 0.7, r: aoe, hit: true, side: u.side });
+    this.addCrater(ix, iy, 0.8 + aoe * 0.08, tImpact);
     if (ws.ammo === 0 && u.side === this.player) this.log(`${u.def.short}: keine Munition mehr.`, u.side);
     for (const t of this.units) {
       if (t.side === u.side || t.dead) continue;
