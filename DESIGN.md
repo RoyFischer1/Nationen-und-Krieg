@@ -1,12 +1,14 @@
 # Nationen und Krieg – Designdokument
 
-Stand: Prototyp 0.2 (19.12.2026). Dieses Dokument ist der gemeinsame Stand für Roy, ChatGPT und Claude.
+Stand: Prototyp 0.3 (21.12.2026). Dieses Dokument ist der gemeinsame Stand für Roy, ChatGPT und Claude.
 Wer eine Grundsatzentscheidung ändert, trägt sie hier ein.
 
 ## Ziel
 
-Taktisches Echtzeit-Strategiespiel im Browser, angelehnt an das Grundprinzip von Steel Division:
-grosse Karte, Einheiten in Zug- und Gruppengrösse, Sichtlinie, Deckung, Unterdrückung, Punkte für Verstärkungen.
+Taktisches Echtzeit-Strategiespiel im Browser zwischen Company of Heroes und Steel Division:
+mittelgrosse Karte, Einheiten in Zug- und Gruppengrösse, Sichtlinie, Deckung, Unterdrückung, Punkte für Verstärkungen.
+Schwerpunkt seit 0.3 (Wunsch Roy): die Nahansicht. Fahrzeuge sehen aus wie die historischen Vorbilder, Effekte
+sind deutlich aufwendiger, und das Gelände entscheidet das Gefecht stärker mit.
 Zeitraum 1914–1945 mit drei Modi: Erster Weltkrieg, Zwischenkriegszeit, Zweiter Weltkrieg.
 Keine Namen, Grafiken oder Werte aus Steel Division.
 
@@ -15,8 +17,12 @@ Keine Namen, Grafiken oder Werte aus Steel Division.
 | Thema | Entscheidung | Begründung |
 |---|---|---|
 | Technik | TypeScript, Vite, Canvas 2D, eine HTML-Datei als Ergebnis | läuft per Doppelklick und auf GitHub Pages, Typprüfung für die vielen Einheitenwerte |
-| Darstellung | zwei Ansichten: Lagekarte mit taktischen Zeichen (milsymbol) wie Steel Division; ab Zoom 1,6 Nahansicht mit Panzern, Geschützen und Soldaten von oben wie Company of Heroes (Zoom bis 12 px/m) | Überblick und Schlachtgefühl in einem Spiel |
-| Figurengrösse | Fahrzeuge × 2,8, Soldaten × 3,4, Geschütze × 2,6 gegenüber dem Massstab | massstabsgetreu wären Panzer neben den Häusern kaum erkennbar; reine Darstellung, die Simulation rechnet unverändert |
+| Kartengrösse | 1,8 × 1,2 km, Raster 10 m (vorher 3,2 × 2 km, 25 m) | zwischen CoH (rund 0,5–1 km) und Steel Division (mehrere km); feineres Raster für Hecken und Häuser |
+| Darstellung | zwei Ansichten: Lagekarte mit taktischen Zeichen (milsymbol) wie Steel Division; ab Zoom 2,2 Nahansicht wie Company of Heroes (Zoom bis 18 px/m). Spielbeginn in der Nahansicht | Überblick und Schlachtgefühl in einem Spiel |
+| Fahrzeugmodelle | eigene Draufsichten je Typ in Originalmassen (`src/render/models.ts`): Wanne und Turm getrennt, Luken, Lüftungsgitter, Werkzeug, Kuppeln, Nieten an der historischen Lage; Panzergrau mit Braun (DE), Tarnschema 1936 (PL) | Wunsch Roy: Panzer sollen aussehen wie die echten |
+| Figurengrösse | Fahrzeuge × 1,8, Soldaten × 2,6, Geschütze × 1,5 gegenüber dem Massstab | auf der kleineren Karte genügt weniger Übertreibung; reine Darstellung, die Simulation rechnet in echten Metern |
+| Effekte | eigenes Partikelsystem (`src/render/effects.ts`): Mündungsfeuer mit Rauch und Staub, Leuchtspur, Funken bei Treffern auf Panzerung, Explosionen mit Feuerball, Erdfontäne und Druckwelle, brennende Wracks und Häuser, Staub hinter Fahrzeugen; bleibende Trichter, Kettenspuren und Brandflecken am Boden | Wunsch Roy |
+| Leistung | statische Nahansicht in Kacheln von 100 m zwischengespeichert, Häuser und Fahrzeuge als fertige Bilder | sonst zu langsam; weitere Stufe wäre PixiJS (WebGL) |
 | Renderer | vorerst Canvas 2D statt PixiJS | genügt für rund 100 Einheiten; PixiJS erst, wenn es ruckelt |
 | Pathfinding | eigenes A* auf einem 25-m-Raster | Geländekosten je Bewegungsklasse direkt eingebaut |
 | Ablauf | Echtzeit mit Pause (Leertaste) und 1×/2×/4× | |
@@ -25,10 +31,14 @@ Keine Namen, Grafiken oder Werte aus Steel Division.
 
 ## Regeln im Prototyp
 
-- **Karte** 3,2 × 2 km, Raster 25 m. Gelände: offen, Wald, Ortschaft, Strasse, Fluss, Brücke, Furt; dazu Höhen bis rund 40 m.
-- **Sichtlinie**: blockiert durch Höhen, Wald (14 m) und Häuser (9 m). Die ersten und letzten 35 m zählen nicht, damit man am Waldrand hinaus- und hineinsieht.
-- **Entdeckung**: Sichtweite des Beobachters × Tarnung der Einheit × Gelände (Wald 0,5, Ort 0,55). Bewegung ×1,25, Feuern ×1,8 für 4 s.
-- **Treffer**: Grundgenauigkeit sinkt mit der Distanz, bei Bewegung (Infanterie ×0,35, Fahrzeuge ×0,5), Unterdrückung und Deckung.
+- **Karte** 1,8 × 1,2 km, Raster 10 m. Gelände: offen (Felder), Wald, Gärten, Strasse, Fluss, Brücke, Furt, Hecke, Gestrüpp, Sumpf, Gebäude, Trümmer; Höhen bis rund 35 m mit Höhenzug im Osten.
+- **Sichtlinie**: blockiert durch Höhen, Wald (14 m), Gebäude (8 m), Hecken (3 m), Gestrüpp und Trümmer. Die ersten und letzten 15 m zählen nicht, damit man aus Waldrand und Hecke hinaussieht.
+- **Entdeckung**: Sichtweite des Beobachters × Tarnung der Einheit × Gelände (Gebäude 0,45, Wald und Hecke 0,5, Gestrüpp 0,55). Bewegung ×1,25, Feuern ×1,8 für 4 s. Wer höher steht, sieht bis 35 % weiter.
+- **Treffer**: Grundgenauigkeit sinkt mit der Distanz, bei Bewegung (Infanterie ×0,35, Fahrzeuge ×0,5), Unterdrückung und Deckung. Höhenvorteil: ±1 % je m Höhenunterschied (0,8 bis 1,3).
+- **Deckung** (`World.coverFor`): Standort (Gebäude 0,4, Trümmer 0,5, Hecke 0,55, Wald 0,65) plus Hindernis auf den letzten 25 m der Schusslinie: Wer hinter einer Hecke, Mauer oder einem Haus liegt, ist gegen Feuer von dieser Seite gedeckt, von der anderen Seite nicht. Infanterie in Granattrichtern: 0,72.
+- **Rumpf in Deckung**: Ist ein Fahrzeug auf 0,9 m Höhe nicht sichtbar, wohl aber auf 2 m (Kuppe, Hecke), halbiert sich die Trefferchance.
+- **Steigung**: Fahrzeuge bergauf bis halb so schnell, Infanterie bis 30 % langsamer.
+- **Gebäude**: Strukturpunkte (Haus 70, Scheune 45, Kirche 160). Sprenggranaten beschädigen sie, Strohdächer können Feuer fangen und brennen ab. Beim Einsturz werden die Zellen zu Trümmern, die Besatzung erleidet Verluste. Infanterie im Haus wird wie bei CoH nur als Besatzungszeichen gezeigt.
 - **Panzerung**: vorn/Seite (Winkel ±45°) und oben (gegen Artillerie). Durchschlag sinkt bis zur Maximaldistanz um 35 %. Kein Durchschlag = kein Schaden.
 - **Unterdrückung** 0–100: ab 60 niedergehalten (halbes Tempo, schlechter treffen), ab 100 Rückzug um rund 350 m, bis sie unter 40 fällt. Fahrzeuge weichen nicht zurück.
 - **Steilfeuer** (Mörser, Artillerie): braucht nur Sicht einer eigenen Einheit, Streuung 8 m + 2 % der Distanz, Splitter im Radius `aoe`, Unterdrückung bis 3 × `aoe`. Begrenzte Munition.
@@ -47,12 +57,13 @@ Werte in `src/data/units1939.ts`. Panzerung in mm nach historischen Angaben, Rei
 
 ## Balance-Stand
 
-KI gegen KI, 6 Partien (Testlauf `npm test`): Polen gewinnt 4, Deutschland 2. Für einen Prototyp vertretbar,
-aber noch nicht ausgeglichen. Stellschrauben: Aufstellungsbudget, Einkommen, Aufstellungszone Polen (x ≥ 2300 m).
+KI gegen KI, 4 Partien auf der neuen Karte (Testlauf `npm test`): 2 : 2. Kleine Stichprobe, nur als Plausibilitätsprüfung.
+Stellschrauben: Aufstellungsbudget, Einkommen, Aufstellungszone Polen (x ≥ 1450 m).
 
 ## Offene Fragen
 
-0. **Häuser als Deckung wie in Company of Heroes** (Infanterie besetzt einzelne Gebäude) statt nur Ortschaftszellen?
+0. **Gebäude besetzen per Befehl** (wie CoH: Rechtsklick aufs Haus, Truppe verteilt sich an die Fenster)? Heute zählt nur, ob die Gruppe im Haus steht.
+0. **Renderer auf PixiJS (WebGL)** umstellen? Die Nahansicht ist jetzt deutlich aufwendiger; im Testbrowser ohne Grafikkarte rund 20–30 Bilder pro Sekunde.
 
 1. **Lizenz**: MIT (frei nutzbar) oder «All rights reserved»?
 2. **Nachschub**: Artillerie hat begrenzte Munition, aber noch keine Versorgung. Versorgungsfahrzeuge einbauen?
@@ -68,7 +79,9 @@ aber noch nicht ausgeglichen. Stellschrauben: Aufstellungsbudget, Einkommen, Auf
 ```
 src/data      Einheiten und Typen (keine Logik)
 src/sim       Simulation: Karte, Wegsuche, Kampf, KI (läuft ohne Browser)
-src/render    Zeichnen der Karte und Einheiten
+src/render    Zeichnen: renderer.ts (Karte, Kacheln), models.ts (Fahrzeuge, Geschütze),
+              sprites.ts (Soldaten, Pferde, Einheiten), effects.ts (Partikel)
+dev           Testseite models.html: alle Fahrzeugmodelle nebeneinander (npm run dev, /dev/models.html)
 src/ui        Menü, Spielsteuerung, Oberfläche
 tests         automatische Tests inkl. KI-gegen-KI-Stichprobe
 ```

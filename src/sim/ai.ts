@@ -10,7 +10,7 @@
 
 import type { Category, Nation, UnitDef } from "../data/types";
 import type { Point, Zone } from "./map";
-import { SPEED_FACTOR, terrainAt } from "./map";
+import { COVER, SPEED_FACTOR, terrainAt } from "./map";
 import type { Unit, World } from "./world";
 
 const MIX: Record<Category, number> = { inf: 0.36, sup: 0.16, at: 0.14, recon: 0.08, tank: 0.18, art: 0.08 };
@@ -46,17 +46,17 @@ export class AI {
   deploy() {
     const w = this.world;
     const z = w.map.deploy[this.side];
-    const front = this.side === "DE" ? z.x1 - 60 : z.x0 + 60;
-    const back = this.side === "DE" ? z.x0 + 80 : z.x1 - 80;
+    const front = this.side === "DE" ? z.x1 - 35 : z.x0 + 35;
+    const back = this.side === "DE" ? z.x0 + 50 : z.x1 - 50;
     let guard = 0;
     while (w.sides[this.side].points >= 25 && guard++ < 200) {
       const def = this.pickDef(w.sides[this.side].points);
       if (!def) break;
       const lane = w.rng.pick(w.map.zones);
-      const baseX = def.category === "art" ? back : front + (this.side === "DE" ? -1 : 1) * w.rng.range(0, 150);
+      const baseX = def.category === "art" ? back : front + (this.side === "DE" ? -1 : 1) * w.rng.range(0, 90);
       for (let tries = 0; tries < 20; tries++) {
         const x = baseX + w.rng.range(-40, 40);
-        const y = lane.y + w.rng.range(-220, 220);
+        const y = lane.y + w.rng.range(-130, 130);
         if (w.buy(this.side, def.id, x, y)) break;
       }
     }
@@ -131,20 +131,36 @@ export class AI {
         break;
       }
       case "recon":
-        dest = { x: zone.x + dirX * 250, y: zone.y + w.rng.range(-150, 150) };
+        dest = { x: zone.x + dirX * 140, y: zone.y + w.rng.range(-90, 90) };
         break;
       case "at":
-        dest = { x: zone.x + dirX * w.rng.range(60, 200), y: zone.y + w.rng.range(-180, 180) };
+        dest = { x: zone.x + dirX * w.rng.range(35, 110), y: zone.y + w.rng.range(-100, 100) };
         break;
       case "sup":
-        if (u.def.weapons.some((wp) => wp.indirect)) dest = { x: zone.x + dirX * w.rng.range(450, 700), y: zone.y + w.rng.range(-200, 200) };
-        else dest = { x: zone.x + dirX * w.rng.range(100, 250), y: zone.y + w.rng.range(-180, 180) };
+        if (u.def.weapons.some((wp) => wp.indirect)) dest = { x: zone.x + dirX * w.rng.range(250, 400), y: zone.y + w.rng.range(-110, 110) };
+        else dest = { x: zone.x + dirX * w.rng.range(55, 140), y: zone.y + w.rng.range(-100, 100) };
         break;
       default:
         dest = { x: zone.x, y: zone.y };
     }
+    // Infanterie, MG und Panzerabwehr suchen in der Nähe Deckung (Haus, Hecke, Wald, Trümmer)
+    const mob = SPEED_FACTOR[u.def.mobility];
+    if (u.def.category !== "tank" && u.def.category !== "recon") {
+      let best = dest, bestScore = COVER[terrainAt(w.map, dest.x, dest.y)].hit + (mob[terrainAt(w.map, dest.x, dest.y)] > 0 ? 0 : 9);
+      for (let k = 0; k < 10; k++) {
+        const c = { x: dest.x + w.rng.range(-45, 45), y: dest.y + w.rng.range(-45, 45) };
+        const t = terrainAt(w.map, c.x, c.y);
+        if (mob[t] <= 0) continue;
+        const sc = COVER[t].hit + w.rng.range(0, 0.08);
+        if (sc < bestScore) {
+          bestScore = sc;
+          best = c;
+        }
+      }
+      dest = best;
+    }
     // auf passierbares Gelände ziehen
-    for (let i = 0; i < 8 && SPEED_FACTOR.foot[terrainAt(w.map, dest.x, dest.y)] === 0; i++) dest.x += dirX * 40;
+    for (let i = 0; i < 8 && mob[terrainAt(w.map, dest.x, dest.y)] === 0; i++) dest.x += dirX * 20;
     u.ai.task = "move";
     u.ai.dest = dest;
     w.orderMove([u], dest);

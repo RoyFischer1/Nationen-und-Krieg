@@ -1,0 +1,25 @@
+<!doctype html><html><body style="margin:0;background:#8a8f62"><canvas id="c" width="1500" height="700"></canvas>
+<script type="module">
+import { vehicleImage, gunImage, RES } from "../src/render/models.ts";
+const c = document.getElementById("c").getContext("2d");
+const list = [["pz1b","DE"],["pz2c","DE"],["pz38t","DE"],["pz4b","DE"],["sdkfz222","DE"],["7tp","PL"],["tks","PL"],["tks20","PL"],["wz34","PL"]];
+const Z = +(new URLSearchParams(location.search).get("z") ?? 26);
+list.forEach(([m,s],i)=>{
+  const im = vehicleImage(m,s,i,false);
+  const x = 110 + (i%5)*270, y = 110 + Math.floor(i/5)*230;
+  c.save(); c.translate(x,y); c.scale(Z/RES,Z/RES);
+  c.globalAlpha=0.35; c.drawImage(im.shadow, -im.hull.width/2+0.5*RES, -im.hull.height/2+0.5*RES); c.globalAlpha=1;
+  c.drawImage(im.hull, -im.hull.width/2, -im.hull.height/2);
+  if (im.turret){ c.translate(im.tx*RES, im.ty*RES); c.rotate(i%2?0.3:0); c.drawImage(im.turret, -im.tcx*RES, -im.tcy*RES); }
+  c.restore();
+  c.fillStyle="#000"; c.font="14px sans-serif"; c.fillText(m, x-40, y+80);
+});
+["pak36","bofors","lefh18","wz97","wz1419"].forEach((m,i)=>{
+  const g = gunImage(m, i<1||m==="lefh18"?"DE":"PL", i%2===0);
+  const x = 160 + i*270, y = 600;
+  c.save(); c.translate(x,y); c.scale(Z*0.8/RES,Z*0.8/RES); c.drawImage(g.img, -g.ox*RES, -g.oy*RES); c.restore();
+  c.fillText(m, x-30, y+60);
+});
+const w = vehicleImage("pz38t","DE",1,true); c.save(); c.translate(1350,600); c.scale(Z/RES,Z/RES); c.drawImage(w.hull,-w.hull.width/2,-w.hull.height/2); c.translate(w.tx*RES,w.ty*RES); c.rotate(0.8); c.drawImage(w.turret,-w.tcx*RES,-w.tcy*RES); c.restore();
+window.done = true;
+</script></body></html>

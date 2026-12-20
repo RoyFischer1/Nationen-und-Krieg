@@ -50,6 +50,8 @@ export interface Armor {
 
 /** Aussehen in der Nahansicht (Masse in m, ungefähr historisch) */
 export interface Look {
+  /** genaues Modell für die Nahansicht (src/render/models.ts) */
+  model?: string;
   kind: "inf" | "tank" | "tankette" | "car" | "moto" | "horse" | "atgun" | "atrifle" | "mortar" | "mg" | "fieldgun" | "howitzer";
   len?: number;
   wid?: number;

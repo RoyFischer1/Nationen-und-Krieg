@@ -10,7 +10,7 @@
 
 import { isArmored, type Nation, type UnitDef, type Weapon } from "../data/types";
 import { ALL_UNITS, unitById } from "../data/units1939";
-import { COVER, CONCEAL, SPEED_FACTOR, cellOf, generateMap, lineOfSight, terrainAt, type GameMap, type Point } from "./map";
+import { COVER, CONCEAL, SPEED_FACTOR, T, cellOf, elevAt, generateMap, lineOfSight, ruinHouse, terrainAt, type GameMap, type Point } from "./map";
 import { findPath } from "./pathfinding";
 import { Rng } from "./rng";
 
@@ -60,6 +60,8 @@ export class Unit {
   moving = false;
   lastFired = -99;
   lastShotAt = -99;
+  /** zuletzt im Rumpf-in-Deckung beschossen (Spielzeit) */
+  hullDownAt = -99;
   holdFire = false;
   dead = false;
   /** sichtbar für die jeweilige Seite */
@@ -91,21 +93,46 @@ export class Unit {
   }
 }
 
-export interface Fx {
-  kind: "tracer" | "boom" | "wreck" | "muzzle" | "crater";
-  x0: number;
-  y0: number;
-  x1: number;
-  y1: number;
+/** Wrack eines zerstörten Fahrzeugs (bleibt liegen, blockiert aber nicht) */
+export interface Wreck {
+  x: number;
+  y: number;
   t0: number;
-  dur: number;
-  r: number;
-  hit: boolean;
   side: Nation;
-  /** für Wracks: Einheitentyp und Ausrichtung */
-  defId?: string;
-  heading?: number;
+  defId: string;
+  heading: number;
+  aim: number;
 }
+
+/** Granattrichter: bleiben liegen und geben Infanterie Deckung */
+export interface Crater {
+  x: number;
+  y: number;
+  r: number;
+  t0: number;
+}
+
+/**
+ * Waffenklasse für Darstellung und Ton:
+ * 0 Gewehr, 1 Maschinengewehr, 2 Maschinenkanone, 3 Panzer- oder Pakgranate, 4 Sprenggranate gross, 5 Flammenwerfer
+ */
+export function weaponClass(w: Weapon): number {
+  if (w.name.startsWith("Flamm")) return 5;
+  if ((w.aoe ?? 0) >= 10) return 4;
+  if (w.ap >= 25 && w.rof <= 16) return 3;
+  if (w.ap >= 18) return 2;
+  if (w.squad || w.rof < 18) return w.ap >= 20 ? 3 : 0;
+  return 1;
+}
+
+/** Ereignisse für die Darstellung. Die Simulation schreibt sie, der Renderer liest und leert sie. */
+export type SimEvent =
+  | { k: "shot"; t: number; id: number; side: Nation; x0: number; y0: number; x1: number; y1: number; cls: number; res: "miss" | "hit" | "pen" | "bounce"; armored: boolean }
+  | { k: "launch"; t: number; id: number; x: number; y: number; tx: number; ty: number; cls: number }
+  | { k: "impact"; t: number; x: number; y: number; r: number; building: boolean }
+  | { k: "kill"; t: number; id: number; x: number; y: number; armored: boolean; defId: string; heading: number }
+  | { k: "collapse"; t: number; house: number; x: number; y: number }
+  | { k: "burn"; t: number; house: number; x: number; y: number };
 
 export interface SideState {
   points: number;
@@ -138,7 +165,10 @@ export class World {
   phase: "setup" | "battle" | "ended" = "setup";
   winner: Nation | "draw" | null = null;
   sides: Record<Nation, SideState>;
-  fx: Fx[] = [];
+  wrecks: Wreck[] = [];
+  craters: Crater[] = [];
+  events: SimEvent[] = [];
+  private pending: { t: number; x: number; y: number; w: Weapon; side: Nation; shooter: Unit }[] = [];
   messages: { t: number; text: string; side: Nation | null }[] = [];
   private nextId = 1;
   private spotTimer = 0;
@@ -219,7 +249,7 @@ export class World {
   private formation(n: number, i: number, dirX: number, dirY: number): Point {
     const cols = Math.ceil(Math.sqrt(n));
     const r = Math.floor(i / cols), c = i % cols;
-    const sp = 35;
+    const sp = 24;
     const off = (c - (cols - 1) / 2) * sp, back = r * sp;
     // quer zur Marschrichtung aufreihen
     const l = Math.hypot(dirX, dirY) || 1;
@@ -298,6 +328,15 @@ export class World {
       this.fire(u, dt);
     }
 
+    if (this.pending.length) {
+      const due = this.pending.filter((p) => p.t <= this.time);
+      if (due.length) {
+        this.pending = this.pending.filter((p) => p.t > this.time);
+        for (const p of due) this.impact(p);
+      }
+    }
+
+    this.burnHouses(dt);
     this.zoneTimer -= dt;
     if (this.zoneTimer <= 0) {
       this.zoneTimer = 1;
@@ -308,29 +347,137 @@ export class World {
       if (!u.dead && u.strength <= 0.01) this.kill(u);
     }
     this.units = this.units.filter((u) => !u.dead);
-    if (this.fx.length) {
-      const before = this.fx.length;
-      this.fx = this.fx.filter((f) => this.time - f.t0 < f.dur);
-      if (this.fx.length !== before) this.craters = this.fx.filter((f) => f.kind === "crater").length;
+    // ohne Renderer (Tests) nicht unbegrenzt wachsen lassen
+    if (this.events.length > 3000) this.events.splice(0, this.events.length - 1500);
+  }
+
+  emit(e: SimEvent) {
+    this.events.push(e);
+  }
+
+  /** Granattrichter bleiben liegen (höchstens 500, die ältesten verschwinden) */
+  private addCrater(x: number, y: number, r: number, t0: number) {
+    this.craters.push({ x, y, r, t0 });
+    if (this.craters.length > 500) this.craters.shift();
+  }
+
+  /** Sprengwirkung auf Gebäude im Radius. Einsturz: Trümmer, Verluste bei Besatzung. */
+  private blast(x: number, y: number, radius: number, amount: number) {
+    const m = this.map;
+    const hit = new Set<number>();
+    for (let dy = -radius; dy <= radius; dy += m.cell / 2)
+      for (let dx = -radius; dx <= radius; dx += m.cell / 2) {
+        if (dx * dx + dy * dy > radius * radius) continue;
+        const [cx, cy] = cellOf(m, x + dx, y + dy);
+        const b = m.bldg[cy * m.w + cx];
+        if (b >= 0) hit.add(b);
+      }
+    for (const b of hit) {
+      const h = m.houses[b];
+      if (h.ruined) continue;
+      h.hp -= amount;
+      // Strohdächer fangen Feuer
+      if (!h.burning && h.roof === "thatch" && h.hp > 0 && this.rng.next() < Math.min(0.6, amount / 25)) {
+        h.burning = true;
+        this.emit({ k: "burn", t: this.time, house: b, x: h.x, y: h.y });
+      }
+      if (h.hp <= 0) this.collapse(b);
     }
   }
 
-  private craters = 0;
-  /** Granattrichter bleiben 15 Minuten sichtbar (höchstens 400 gleichzeitig) */
-  private addCrater(x: number, y: number, r: number, t0: number) {
-    this.fx.push({ kind: "crater", x0: x, y0: y, x1: x, y1: y, t0, dur: 900, r, hit: false, side: "DE" });
-    if (++this.craters > 400) {
-      const i = this.fx.findIndex((f) => f.kind === "crater");
-      if (i >= 0) this.fx.splice(i, 1);
-      this.craters--;
+  /** Brennende Gebäude verlieren laufend Strukturpunkte, die Besatzung wird niedergehalten */
+  private burnHouses(dt: number) {
+    const m = this.map;
+    m.houses.forEach((h, b) => {
+      if (!h.burning || h.ruined) return;
+      h.hp -= 1.4 * dt;
+      for (const u of this.units) {
+        if (u.dead || u.armored || this.houseAt(u.x, u.y) !== b) continue;
+        u.supp += 9 * dt;
+        u.lastShotAt = this.time;
+        u.strength -= 0.02 * dt * u.def.strength;
+      }
+      if (h.hp <= 0) this.collapse(b);
+    });
+  }
+
+  private collapse(b: number) {
+    const m = this.map, h = m.houses[b];
+    ruinHouse(m, h);
+    this.emit({ k: "collapse", t: this.time, house: b, x: h.x, y: h.y });
+    for (const u of this.units) {
+      if (u.dead || u.armored) continue;
+      const [ux, uy] = cellOf(m, u.x, u.y);
+      if (h.cells.includes(uy * m.w + ux)) {
+        u.strength -= Math.max(1, u.def.strength * 0.3);
+        u.supp += 70;
+        u.lastShotAt = this.time;
+      }
     }
+    this.log(`${h.kind === "church" ? "Kirche" : h.kind === "barn" ? "Scheune" : "Haus"} eingestürzt`);
+  }
+
+
+  /** Gebäude, in dessen Zellen der Punkt liegt, oder -1 */
+  houseAt(x: number, y: number): number {
+    const [cx, cy] = cellOf(this.map, x, y);
+    return this.map.bldg[cy * this.map.w + cx];
+  }
+
+  /**
+   * Deckung eines Ziels gegen einen Schützen. Bestimmt durch:
+   *  - das Gelände am Standort (Gebäude, Hecke, Wald ...)
+   *  - Hindernisse auf den letzten 25 m der Schusslinie (Hecke, Mauerreste, Haus vor dem Ziel)
+   *  - Granattrichter, in denen Infanterie liegt
+   * Für Steilfeuer zählen nur Standort und Trichter.
+   */
+  coverFor(shooter: Point | null, t: Unit): { hit: number; dmg: number; supp: number; src: number } {
+    const m = this.map;
+    const here = terrainAt(m, t.x, t.y);
+    const base = COVER[here];
+    let hit = base.hit, dmg = base.dmg, supp = base.supp, src = here;
+    if (!t.armored) {
+      for (const c of this.craters) {
+        if (c.t0 > this.time) continue;
+        const d = Math.hypot(c.x - t.x, c.y - t.y);
+        if (d < c.r * 1.6 + 2) {
+          if (0.7 < hit) src = -1;
+          hit = Math.min(hit, 0.72);
+          dmg = Math.min(dmg, 0.6);
+          supp = Math.min(supp, 0.75);
+          break;
+        }
+      }
+    }
+    if (shooter) {
+      const dx = shooter.x - t.x, dy = shooter.y - t.y, l = Math.hypot(dx, dy) || 1;
+      for (let s = 4; s <= 25; s += 3) {
+        const tt = terrainAt(m, t.x + (dx / l) * s, t.y + (dy / l) * s);
+        if (tt === here) continue;
+        if (tt === T.HEDGE || tt === T.BUILDING || tt === T.RUIN) {
+          const c = tt === T.HEDGE ? COVER[T.HEDGE] : COVER[T.RUIN];
+          if (t.armored) {
+            if (0.8 < hit) src = tt;
+            hit = Math.min(hit, 0.8);
+          } else {
+            if (c.hit < hit) src = tt;
+            hit = Math.min(hit, c.hit);
+            dmg = Math.min(dmg, c.dmg);
+            supp = Math.min(supp, c.supp);
+          }
+          break;
+        }
+      }
+    }
+    return { hit, dmg, supp, src };
   }
 
   private kill(u: Unit) {
     u.dead = true;
     this.sides[u.side].lost += u.def.cost;
     this.sides[enemyOf(u.side)].destroyed += u.def.cost;
-    if (u.armored) this.fx.push({ kind: "wreck", x0: u.x, y0: u.y, x1: u.x, y1: u.y, t0: this.time, dur: 1e9, r: 10, hit: true, side: u.side, defId: u.def.id, heading: u.heading });
+    if (u.armored) this.wrecks.push({ x: u.x, y: u.y, t0: this.time, side: u.side, defId: u.def.id, heading: u.heading, aim: u.heading + this.rng.range(-1.2, 1.2) });
+    this.emit({ k: "kill", t: this.time, id: u.id, x: u.x, y: u.y, armored: u.armored, defId: u.def.id, heading: u.heading });
     const who = u.side === this.player ? "Verloren" : "Vernichtet";
     this.log(`${who}: ${u.def.name}`, u.side);
   }
@@ -351,7 +498,10 @@ export class World {
     if (target.moving) c *= 1.25;
     if (this.time - target.lastFired < 4) c *= 1.8;
     if (target.armored && target.moving) c *= 1.2; // Motorenlärm
-    return Math.max(60, observer.def.vision * Math.min(1.2, c));
+    // Wer höher steht, sieht weiter
+    const dz = elevAt(this.map, observer.x, observer.y) - elevAt(this.map, target.x, target.y);
+    const height = 1 + Math.max(0, Math.min(0.35, dz / 50));
+    return Math.max(35, observer.def.vision * height * Math.min(1.2, c));
   }
 
   private updateSpotting() {
@@ -362,7 +512,7 @@ export class World {
         let seen = false;
         for (const o of obs) {
           const d = Math.hypot(o.x - t.x, o.y - t.y);
-          if (d > o.def.vision * 1.2) continue;
+          if (d > o.def.vision * 1.7) continue;
           if (d <= this.detectRange(o, t) && this.los(o, t)) {
             seen = true;
             break;
@@ -434,7 +584,7 @@ export class World {
       const home = this.map.entries[u.side].reduce((a, b) => (Math.hypot(b.x - u.x, b.y - u.y) < Math.hypot(a.x - u.x, a.y - u.y) ? b : a));
       // nur ein Stück zurückweichen, nicht bis an den Kartenrand
       const dx = home.x - u.x, dy = home.y - u.y, l = Math.hypot(dx, dy) || 1;
-      this.setPath(u, { x: u.x + (dx / l) * Math.min(l, 350), y: u.y + (dy / l) * Math.min(l, 350) });
+      this.setPath(u, { x: u.x + (dx / l) * Math.min(l, 200), y: u.y + (dy / l) * Math.min(l, 200) });
       if (u.side === this.player) this.log(`${u.def.short} weicht zurück!`, u.side);
       return;
     }
@@ -480,6 +630,12 @@ export class World {
     const d = Math.hypot(dx, dy);
     const terr = terrainAt(this.map, u.x, u.y);
     let v = u.def.speed * Math.max(0.15, SPEED_FACTOR[u.def.mobility][terr]);
+    // Steigung: bergauf langsamer, besonders für Fahrzeuge
+    if (d > 0.1) {
+      const grade = (elevAt(this.map, u.x + (dx / d) * 4, u.y + (dy / d) * 4) - elevAt(this.map, u.x, u.y)) / 4;
+      const foot = u.def.mobility === "foot" || u.def.mobility === "horse";
+      v *= foot ? Math.max(0.7, Math.min(1.06, 1 - grade * 1.5)) : Math.max(0.5, Math.min(1.12, 1 - grade * 3));
+    }
     if (u.state === "pinned") v *= 0.5;
     if (u.state === "routed") v *= 1.2;
     const stepLen = v * dt;
@@ -558,8 +714,16 @@ export class World {
   private shootDirect(u: Unit, ws: WeaponState, t: Unit) {
     const w = ws.w;
     const d = Math.hypot(t.x - u.x, t.y - u.y);
-    const cover = COVER[terrainAt(this.map, t.x, t.y)];
+    const cover = this.coverFor(u, t);
     let acc = w.acc * (1 - 0.55 * d / w.range);
+    // Höhenvorteil: von oben trifft man besser
+    const dz = elevAt(this.map, u.x, u.y) - elevAt(this.map, t.x, t.y);
+    acc *= Math.max(0.8, Math.min(1.3, 1 + dz / 45));
+    // Rumpf in Deckung: nur der Turm ragt über die Kuppe oder die Hecke
+    if (t.armored && d > 60 && !lineOfSight(this.map, u.x, u.y, t.x, t.y, 2, 0.9)) {
+      acc *= 0.5;
+      t.hullDownAt = this.time;
+    }
     if (u.moving) acc *= u.armored ? 0.5 : 0.35;
     acc *= 1 - u.supp / 160;
     acc *= t.armored ? Math.sqrt(cover.hit) : cover.hit;
@@ -570,16 +734,22 @@ export class World {
     t.lastShotAt = this.time;
     ws.ammo -= 1;
     const big = w.he >= 1 || w.ap >= 30;
-    this.fx.push({ kind: "tracer", x0: u.x, y0: u.y, x1: t.x + this.rng.range(-8, 8), y1: t.y + this.rng.range(-8, 8), t0: this.time, dur: big ? 0.25 : 0.12, r: big ? 2 : 1, hit, side: u.side });
+    const cls = weaponClass(w);
+    // Fehlschüsse landen vor, hinter oder neben dem Ziel
+    const spread = hit ? 1.5 : 4 + d * 0.03;
+    const ix = t.x + this.rng.gauss() * spread, iy = t.y + this.rng.gauss() * spread;
+    const shot = { k: "shot" as const, t: this.time, id: u.id, side: u.side, x0: u.x, y0: u.y, x1: ix, y1: iy, cls, res: (hit ? "hit" : "miss") as "miss" | "hit" | "pen" | "bounce", armored: t.armored };
+    this.emit(shot);
 
     if (t.armored) {
       if (!hit) return;
       const pen = w.ap * (1 - 0.35 * d / w.range);
       if (pen >= this.facingArmor(u, t)) {
+        shot.res = "pen";
         t.strength -= w.dmg;
         t.supp += 20;
-        if (big) this.fx.push({ kind: "boom", x0: t.x, y0: t.y, x1: t.x, y1: t.y, t0: this.time, dur: 0.5, r: 8, hit: true, side: u.side });
       } else {
+        shot.res = "bounce";
         t.supp += big ? 6 : 0.5;
       }
       if (t.strength <= 0.01 && !t.dead) u.kills++;
@@ -590,34 +760,44 @@ export class World {
       const prone = t.state !== "ok" ? 0.8 : 1;
       t.strength -= w.he * sq * cover.dmg * prone * RULES.lethality;
       t.supp += w.supp * sq * cover.supp;
-      if (w.aoe) this.fx.push({ kind: "boom", x0: t.x, y0: t.y, x1: t.x, y1: t.y, t0: this.time, dur: 0.4, r: w.aoe, hit: true, side: u.side });
-      if (w.aoe && w.aoe >= 10) this.addCrater(t.x + this.rng.range(-5, 5), t.y + this.rng.range(-5, 5), 0.8 + w.aoe * 0.08, this.time);
+      if (w.aoe && w.aoe >= 10) {
+        this.addCrater(ix, iy, 0.6 + w.aoe * 0.07, this.time);
+        this.blast(ix, iy, w.aoe * 0.4, w.he * 2.5);
+      }
       if (t.strength <= 0.01 && !t.dead) u.kills++;
     } else {
       t.supp += w.supp * 0.5 * sq * cover.supp;
+      if (w.aoe && w.aoe >= 10) this.addCrater(ix, iy, 0.6 + w.aoe * 0.07, this.time);
     }
   }
 
   private shootIndirect(u: Unit, ws: WeaponState, p: Point) {
     const w = ws.w;
     const d = Math.hypot(p.x - u.x, p.y - u.y);
-    const disp = 8 + 0.02 * d;
+    const disp = 6 + 0.02 * d;
     const ix = p.x + this.rng.gauss() * disp;
     const iy = p.y + this.rng.gauss() * disp;
-    const aoe = w.aoe ?? 10;
     ws.ammo -= 1;
     u.lastFired = this.time;
-    this.fx.push({ kind: "muzzle", x0: u.x, y0: u.y, x1: ix, y1: iy, t0: this.time, dur: 0.3, r: 4, hit: false, side: u.side });
-    const tImpact = this.time + Math.min(3, d / 600);
-    this.fx.push({ kind: "boom", x0: ix, y0: iy, x1: ix, y1: iy, t0: tImpact, dur: 0.7, r: aoe, hit: true, side: u.side });
-    this.addCrater(ix, iy, 0.8 + aoe * 0.08, tImpact);
+    const tImpact = this.time + Math.min(3, 0.6 + d / 500);
+    this.emit({ k: "launch", t: this.time, id: u.id, x: u.x, y: u.y, tx: ix, ty: iy, cls: weaponClass(w) });
+    this.pending.push({ t: tImpact, x: ix, y: iy, w, side: u.side, shooter: u });
     if (ws.ammo === 0 && u.side === this.player) this.log(`${u.def.short}: keine Munition mehr.`, u.side);
+  }
+
+  /** Einschlag einer Steilfeuer-Granate nach ihrer Flugzeit */
+  private impact(f: { x: number; y: number; w: Weapon; side: Nation; shooter: Unit }) {
+    const { x: ix, y: iy, w } = f;
+    const aoe = w.aoe ?? 10;
+    this.emit({ k: "impact", t: this.time, x: ix, y: iy, r: aoe, building: this.houseAt(ix, iy) >= 0 });
+    this.addCrater(ix, iy, 0.6 + aoe * 0.07, this.time);
+    this.blast(ix, iy, aoe * 0.45, w.he * 5);
     for (const t of this.units) {
-      if (t.side === u.side || t.dead) continue;
+      if (t.side === f.side || t.dead) continue;
       const dd = Math.hypot(t.x - ix, t.y - iy);
       if (dd > aoe * 3) continue; // Splitter wirken eng, Unterdrückung breiter
       t.lastShotAt = this.time;
-      const cover = COVER[terrainAt(this.map, t.x, t.y)];
+      const cover = this.coverFor(null, t);
       if (t.armored) {
         if (dd < aoe * 0.25 && w.ap >= t.def.armor.top) t.strength -= w.dmg;
         t.supp += w.supp * 0.3 * (1 - dd / (3 * aoe));
@@ -625,7 +805,7 @@ export class World {
         if (dd < aoe) t.strength -= w.he * (1 - dd / aoe) * cover.dmg * (t.state !== "ok" ? 0.7 : 1) * RULES.lethality;
         t.supp += w.supp * (1 - dd / (3 * aoe)) * cover.supp;
       }
-      if (t.strength <= 0.01 && !t.dead) u.kills++;
+      if (t.strength <= 0.01 && !t.dead) f.shooter.kills++;
     }
   }
 

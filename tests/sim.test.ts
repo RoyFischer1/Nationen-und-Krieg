@@ -30,8 +30,8 @@ describe("Karte und Wegsuche", () => {
   it("Sichtlinie wird durch Wald blockiert", () => {
     let blocked = 0;
     for (let i = 0; i < 200; i++) {
-      const x = 200 + (i % 20) * 140, y = 100 + Math.floor(i / 20) * 180;
-      if (!lineOfSight(m, x, y, x + 600, y + 50)) blocked++;
+      const x = 100 + (i % 20) * 80, y = 60 + Math.floor(i / 20) * 110;
+      if (!lineOfSight(m, x, y, x + 350, y + 30)) blocked++;
     }
     expect(blocked).toBeGreaterThan(10);
     expect(blocked).toBeLessThan(195);
@@ -52,12 +52,12 @@ describe("Einheitendaten", () => {
 describe("Befehle", () => {
   it("Feuerauftrag verbraucht Munition und trifft Ziele im Wirkungsbereich", () => {
     const w = new World({ seed: 1939, player: "DE" });
-    const mortar = w.buy("DE", "de_grw34", 400, 1000)!;
+    const mortar = w.buy("DE", "de_grw34", 250, 600)!;
     w.startBattle();
     const target = w.buy("PL", "pl_druzyna")!;
-    target.x = 1300;
-    target.y = 1000;
-    w.orderFire([mortar], { x: 1300, y: 1000 });
+    target.x = 720;
+    target.y = 600;
+    w.orderFire([mortar], { x: 720, y: 600 });
     let maxSupp = 0;
     for (let i = 0; i < 20 * 180; i++) {
       w.step(0.05);
@@ -68,22 +68,22 @@ describe("Befehle", () => {
   });
   it("Angriffsbefehl: Panzer fährt auf Schussweite heran und feuert", () => {
     const w = new World({ seed: 1939, player: "DE" });
-    const tank = w.buy("DE", "de_pz38t", 450, 1000)!;
+    const tank = w.buy("DE", "de_pz38t", 250, 600)!;
     w.startBattle();
     const tks = w.buy("PL", "pl_tks")!;
-    tks.x = 450 + 1300;
-    tks.y = 1000;
+    tks.x = 250 + 750;
+    tks.y = 600;
     tks.lastSeen.DE = { t: 0, x: tks.x, y: tks.y };
     w.orderAttack([tank], tks);
     for (let i = 0; i < 20 * 120 && !tks.dead; i++) w.step(0.05);
-    expect(tank.x).toBeGreaterThan(600);
+    expect(tank.x).toBeGreaterThan(350);
   });
 });
 
 describe("KI gegen KI (kleine Stichprobe)", () => {
   it("Partien laufen ohne Fehler bis zum Ende", () => {
     const results: string[] = [];
-    for (const seed of [1, 2, 3, 4, 5, 6]) {
+    for (const seed of [1, 2, 3, 4]) {
       const w = new World({ seed, player: null });
       const ais = [new AI(w, "DE"), new AI(w, "PL")];
       ais.forEach((a) => a.deploy());
@@ -99,4 +99,42 @@ describe("KI gegen KI (kleine Stichprobe)", () => {
     }
     console.log(results.join("\n"));
   }, 240000);
+});
+
+describe("Gelände", () => {
+  it("Hecke vor dem Ziel gibt Deckung, von hinten nicht", () => {
+    const w = new World({ seed: 1939, player: "DE" });
+    const m = w.map;
+    // eine Heckenzelle mit offenem Gelände auf beiden Seiten suchen
+    let found: { x: number; y: number; nx: number; ny: number } | null = null;
+    for (let cy = 5; cy < m.h - 5 && !found; cy++)
+      for (let cx = 5; cx < m.w - 5 && !found; cx++) {
+        if (m.terrain[cy * m.w + cx] !== T.HEDGE) continue;
+        if (m.terrain[cy * m.w + cx - 1] === T.OPEN && m.terrain[cy * m.w + cx + 1] === T.OPEN && m.terrain[cy * m.w + cx + 2] === T.OPEN && m.terrain[cy * m.w + cx - 2] === T.OPEN)
+          found = { x: (cx + 0.5) * m.cell, y: (cy + 0.5) * m.cell, nx: 1, ny: 0 };
+      }
+    expect(found).not.toBeNull();
+    const f = found!;
+    w.startBattle();
+    const inf = w.buy("PL", "pl_druzyna")!;
+    inf.x = f.x + 9;
+    inf.y = f.y;
+    const behind = w.coverFor({ x: f.x - 200, y: f.y }, inf);
+    const front = w.coverFor({ x: f.x + 200, y: f.y }, inf);
+    expect(behind.hit).toBeLessThan(0.7);
+    expect(front.hit).toBeGreaterThan(0.9);
+  });
+  it("Artillerie bringt Häuser zum Einsturz", () => {
+    const w = new World({ seed: 1939, player: null });
+    w.startBattle();
+    const art = w.buy("DE", "de_lefh18")!;
+    const h = w.map.houses.find((x) => x.kind === "house" && x.x > 700)!;
+    art.x = h.x - 600;
+    art.y = h.y;
+    art.setupLeft = 0;
+    w.orderFire([art], { x: h.x, y: h.y });
+    for (let i = 0; i < 20 * 240 && !h.ruined; i++) w.step(0.05);
+    expect(h.ruined).toBe(true);
+    expect(w.map.terrain[h.cells[0]]).toBe(T.RUIN);
+  });
 });

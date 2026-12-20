@@ -1,6 +1,6 @@
 # Nationen und Krieg
 
-Taktisches Echtzeit-Strategiespiel 1914–1945 im Browser. Prototyp 0.1: Zweiter Weltkrieg,
+Taktisches Echtzeit-Strategiespiel 1914–1945 im Browser. Prototyp 0.3: Zweiter Weltkrieg,
 Polenfeldzug September 1939, Deutsches Reich gegen Polen.
 
 ## Spielen

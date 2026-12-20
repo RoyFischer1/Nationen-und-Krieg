@@ -5,7 +5,7 @@ import { unitById } from "../data/units1939";
 import { MAX_ZOOM, Renderer, type Overlay, type View } from "../render/renderer";
 import { NATION_COLOR, NATION_NAME, symbolDataUrl } from "../render/symbols";
 import { AI } from "../sim/ai";
-import { TERRAIN_NAME, terrainAt, type Point } from "../sim/map";
+import { TERRAIN_NAME, elevAt, terrainAt, type Point } from "../sim/map";
 import { RULES, World, enemyOf, type Unit } from "../sim/world";
 import type { GameConfig } from "./menu";
 
@@ -52,9 +52,10 @@ export class Game {
     this.resize();
     this.renderer = new Renderer(canvas, this.world);
     const m = this.world.map;
-    const zoom = 0.6;
-    // Aufstellungszone rechts neben dem Kaufmenü bzw. am rechten Rand zeigen
-    const x = cfg.player === "PL" ? m.width - (canvas.width - 40) / zoom : cfg.player === "DE" ? -270 / zoom : m.width / 2 - canvas.width / zoom / 2;
+    // Start in der Nahansicht über der eigenen Aufstellungszone (Lagekarte per Mausrad)
+    const zoom = cfg.player ? 3 : 0.75;
+    const cx = cfg.player === "PL" ? m.deploy.PL.x0 + 120 : cfg.player === "DE" ? m.deploy.DE.x1 - 120 : m.width / 2;
+    const x = cx - canvas.width / zoom / 2 + (cfg.player === "DE" ? 260 / zoom : 0);
     this.view = { zoom, x, y: m.height / 2 - canvas.height / zoom / 2 };
     this.clampView();
     (window as unknown as { nuk: Game }).nuk = this; // für automatische Tests
@@ -112,8 +113,8 @@ export class Game {
   private clampView() {
     const m = this.world.map, v = this.view;
     const vw = this.canvas.width / v.zoom, vh = this.canvas.height / v.zoom;
-    v.x = Math.max(-300 / v.zoom, Math.min(m.width - vw + 200, v.x));
-    v.y = Math.max(-100 / v.zoom, Math.min(m.height - vh + 100, v.y));
+    v.x = Math.max(-300 / v.zoom, Math.min(m.width - vw + 120, v.x));
+    v.y = Math.max(-100 / v.zoom, Math.min(m.height - vh + 60, v.y));
   }
 
   private toWorld(sx: number, sy: number): Point {
@@ -171,7 +172,7 @@ export class Game {
       e.preventDefault();
       const before = this.toWorld(e.offsetX, e.offsetY);
       const f = e.deltaY < 0 ? 1.15 : 1 / 1.15;
-      this.view.zoom = Math.max(0.2, Math.min(MAX_ZOOM, this.view.zoom * f));
+      this.view.zoom = Math.max(0.4, Math.min(MAX_ZOOM, this.view.zoom * f));
       this.view.x = before.x - e.offsetX / this.view.zoom;
       this.view.y = before.y - e.offsetY / this.view.zoom;
       this.clampView();
@@ -241,7 +242,7 @@ export class Game {
       else if (k === "f") this.ov.fireMode = sel.some((u) => u.def.weapons.some((w) => w.indirect));
       else if (k === "r") this.ov.showRanges = !this.ov.showRanges;
       else if (k === "+" || k === "=") this.view.zoom = Math.min(MAX_ZOOM, this.view.zoom * 1.2);
-      else if (k === "-") this.view.zoom = Math.max(0.2, this.view.zoom / 1.2);
+      else if (k === "-") this.view.zoom = Math.max(0.4, this.view.zoom / 1.2);
       this.updateUI(true);
     });
     this.on(window, "keyup", (e) => this.keys.delete(e.key.toLowerCase()));
@@ -462,8 +463,11 @@ export class Game {
     const state = u.state === "routed" ? "Rückzug" : u.state === "pinned" ? "Niedergehalten" : u.moving ? "In Bewegung" : u.setupLeft > 0 && d.setup > 0 ? "Geht in Stellung" : "Bereit";
     const strength = u.armored ? `${Math.max(0, Math.ceil(u.strength))}/${d.strength} Strukturpunkte` : `${Math.max(0, Math.ceil(u.strength))}/${d.strength} Mann`;
     const terr = TERRAIN_NAME[terrainAt(this.world.map, u.x, u.y)];
+    const cov = this.world.coverFor(null, u);
+    const covTxt = cov.hit < 0.98 ? ` (Deckung: ${Math.round((1 - cov.hit) * 100)} % weniger Treffer${cov.src === -1 ? ", Granattrichter" : ""})` : "";
+    const hd = u.armored && this.world.time - u.hullDownAt < 3 ? "<span><b>Rumpf in Deckung</b></span>" : "";
     return `<h4 style="color:${NATION_COLOR[d.nation]}">${d.name}</h4>
-      <div class="row"><span>${strength}</span><span>Zustand: <b>${state}</b></span><span>Unterdrückung: <b>${Math.round(u.supp)}</b></span><span>Gelände: ${terr}</span>${u.kills ? `<span>Abschüsse: ${u.kills}</span>` : ""}</div>
+      <div class="row"><span>${strength}</span><span>Zustand: <b>${state}</b></span><span>Unterdrückung: <b>${Math.round(u.supp)}</b></span><span>Gelände: ${terr}${covTxt}</span><span>Höhe ${Math.round(elevAt(this.world.map, u.x, u.y))} m</span>${hd}${u.kills ? `<span>Abschüsse: ${u.kills}</span>` : ""}</div>
       ${this.statsHtml(d, u)}
       <div class="note">${d.note}</div>
       ${this.buttonsHtml([u])}`;
