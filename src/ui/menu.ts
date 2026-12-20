@@ -18,7 +18,7 @@ export function showMenu(root: HTMLElement, onStart: (cfg: GameConfig) => void) 
   root.innerHTML = `
     <div class="menu"><div class="box">
       <h1>NATIONEN UND KRIEG</h1>
-      <div class="sub">Taktische Echtzeitstrategie 1914–1945 · Prototyp 0.1</div>
+      <div class="sub">Taktische Echtzeitstrategie 1914–1945 · Prototyp 0.2</div>
       <h2>Epoche</h2>
       <div class="cards">${MODES.map((m) => `
         <div class="card ${m.ready ? "sel" : "locked"}"><b>${m.name}</b><span>${m.years}<br>${m.text}</span></div>`).join("")}
