@@ -86,3 +86,18 @@ dev           Testseite models.html: alle Fahrzeugmodelle nebeneinander (npm run
 src/ui        Menü, Spielsteuerung, Oberfläche
 tests         automatische Tests inkl. KI-gegen-KI-Stichprobe
 ```
+
+## Anlehnung an Company of Heroes (seit 21.12.2026)
+
+Umgesetzt:
+- **Rückzug** (T): Infanterie läuft zum nächsten eigenen Eintrittspunkt, 35 % schneller, halbe Verluste, schiesst nicht. Die KI zieht Gruppen unter 35 % Stärke ebenso zurück.
+- **Auffrischen**: am Eintrittspunkt, 5 s ohne Beschuss, ein Mann alle 4 s für 80 % des anteiligen Kaufpreises.
+- **Gebäude besetzen**: Rechtsklick auf ein Haus, eine Gruppe pro Haus (Kirche zwei). Schwere Deckung, Mündungsfeuer aus den Fenstern.
+- **Deckungsanzeige** am Mauszeiger: grün schwer, gelb leicht, rot ungünstig.
+- **Veteranen**: Stufe 1/2/3 ab 2/5/9 Abschüssen; je Stufe +10 % Treffer, −10 % Unterdrückung.
+- **Massstäbe**: Fahrzeuge × 1,15, Geschütze × 1,2, Soldaten × 1,3 (geschätzt, CoH veröffentlicht keine Faktoren).
+
+Offen (Entscheid Roy):
+1. **Drei Ressourcen wie CoH** (Mannschaft, Munition, Treibstoff) statt einer Punktekasse, dazu Sektoren mit Nachschublinien statt drei Zonen? Grösster Umbau, verändert das ganze Spiel.
+2. **Fähigkeiten** für Truppen gegen Munition (Handgranate, Sprengladung, Nebel)?
+3. **Hauptquartier und Produktion** wie CoH (Gebäude bauen, Einheiten in Warteschlange) oder bei Steel Division bleiben (Einheiten aus dem Deck rufen)?

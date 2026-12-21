@@ -237,7 +237,8 @@ export class Game {
           this.ov.placing = null;
           this.ov.fireMode = false;
         } else this.ov.selected.clear();
-      } else if (k === "s" && !e.shiftKey) this.world.orderStop(sel);
+      } else if (k === "x") this.world.orderStop(sel);
+      else if (k === "t") this.world.orderRetreat(sel);
       else if (k === "h") this.world.setHoldFire(sel, !sel.every((u) => u.holdFire));
       else if (k === "f") this.ov.fireMode = sel.some((u) => u.def.weapons.some((w) => w.indirect));
       else if (k === "r") this.ov.showRanges = !this.ov.showRanges;
@@ -308,8 +309,15 @@ export class Game {
       return;
     }
     const enemy = this.unitAt(sx, sy, this.isEnemy);
-    if (enemy) w.orderAttack(sel, enemy);
-    else w.orderMove(sel, p);
+    if (enemy) return w.orderAttack(sel, enemy);
+    // Rechtsklick auf ein Haus: Infanterie besetzt es (wie CoH)
+    const house = w.houseAt(p.x, p.y);
+    if (house >= 0 && w.orderGarrison(sel, house)) {
+      const rest = sel.filter((u) => u.armored || u.def.mobility !== "foot");
+      if (rest.length) w.orderMove(rest, p);
+      return;
+    }
+    w.orderMove(sel, p);
   }
 
   // ------------------------------------------------------------ Oberfläche
@@ -334,7 +342,8 @@ export class Game {
       <div class="help" id="help">
         <b>Steuerung</b><br>
         Linksklick / Rahmen: auswählen · Doppelklick: alle gleichen<br>
-        Rechtsklick: bewegen · auf Feind: angreifen<br>
+        Rechtsklick: bewegen · auf Feind: angreifen · auf Haus: besetzen<br>
+        <kbd>T</kbd> Rückzug zum Eintrittspunkt (dort Verluste ergänzen)<br>
         <kbd>F</kbd> Feuerauftrag (Mörser, Artillerie) · <kbd>H</kbd> Feuer halten<br>
         <kbd>X</kbd> Halt · <kbd>R</kbd> Reichweiten · <kbd>Leertaste</kbd> Pause<br>
         <kbd>WASD</kbd>/Pfeile, mittlere Maustaste: Kamera<br>Mausrad: von der Lagekarte bis zur Nahansicht<br>
@@ -356,6 +365,7 @@ export class Game {
       const a = (e.target as HTMLElement).closest<HTMLElement>("[data-act]")?.dataset.act;
       const sel = this.selectedUnits();
       if (a === "stop") this.world.orderStop(sel);
+      if (a === "retreat") this.world.orderRetreat(sel);
       if (a === "hold") this.world.setHoldFire(sel, !sel.every((u) => u.holdFire));
       if (a === "fire") this.ov.fireMode = true;
       this.updateUI(true);
@@ -455,19 +465,20 @@ export class Game {
     if (this.world.phase !== "battle" || !this.player) return "";
     const hold = sel.every((u) => u.holdFire);
     const arty = sel.some((u) => u.def.weapons.some((w) => w.indirect));
-    return `<div class="btns"><button data-act="stop">Halt (X)</button><button data-act="hold" class="${hold ? "on" : ""}">Feuer halten (H)</button>${arty ? `<button data-act="fire" class="${this.ov.fireMode ? "on" : ""}">Feuerauftrag (F)</button>` : ""}</div>`;
+    const inf = sel.some((u) => !u.armored);
+    return `<div class="btns"><button data-act="stop">Halt (X)</button>${inf ? `<button data-act="retreat">Rückzug (T)</button>` : ""}<button data-act="hold" class="${hold ? "on" : ""}">Feuer halten (H)</button>${arty ? `<button data-act="fire" class="${this.ov.fireMode ? "on" : ""}">Feuerauftrag (F)</button>` : ""}</div>`;
   }
 
   private unitHtml(u: Unit): string {
     const d = u.def;
-    const state = u.state === "routed" ? "Rückzug" : u.state === "pinned" ? "Niedergehalten" : u.moving ? "In Bewegung" : u.setupLeft > 0 && d.setup > 0 ? "Geht in Stellung" : "Bereit";
+    const state = u.retreating ? "Rückzug befohlen" : u.state === "routed" ? "Flieht" : u.state === "pinned" ? "Niedergehalten" : u.moving ? "In Bewegung" : u.setupLeft > 0 && d.setup > 0 ? "Geht in Stellung" : "Bereit";
     const strength = u.armored ? `${Math.max(0, Math.ceil(u.strength))}/${d.strength} Strukturpunkte` : `${Math.max(0, Math.ceil(u.strength))}/${d.strength} Mann`;
     const terr = TERRAIN_NAME[terrainAt(this.world.map, u.x, u.y)];
     const cov = this.world.coverFor(null, u);
     const covTxt = cov.hit < 0.98 ? ` (Deckung: ${Math.round((1 - cov.hit) * 100)} % weniger Treffer${cov.src === -1 ? ", Granattrichter" : ""})` : "";
     const hd = u.armored && this.world.time - u.hullDownAt < 3 ? "<span><b>Rumpf in Deckung</b></span>" : "";
     return `<h4 style="color:${NATION_COLOR[d.nation]}">${d.name}</h4>
-      <div class="row"><span>${strength}</span><span>Zustand: <b>${state}</b></span><span>Unterdrückung: <b>${Math.round(u.supp)}</b></span><span>Gelände: ${terr}${covTxt}</span><span>Höhe ${Math.round(elevAt(this.world.map, u.x, u.y))} m</span>${hd}${u.kills ? `<span>Abschüsse: ${u.kills}</span>` : ""}</div>
+      <div class="row"><span>${strength}</span><span>Zustand: <b>${state}</b></span><span>Unterdrückung: <b>${Math.round(u.supp)}</b></span><span>Gelände: ${terr}${covTxt}</span><span>Höhe ${Math.round(elevAt(this.world.map, u.x, u.y))} m</span>${u.vet ? `<span>Veteran ${"★".repeat(u.vet)} (${u.kills} Abschüsse)</span>` : ""}${hd}${u.kills ? `<span>Abschüsse: ${u.kills}</span>` : ""}</div>
       ${this.statsHtml(d, u)}
       <div class="note">${d.note}</div>
       ${this.buttonsHtml([u])}`;

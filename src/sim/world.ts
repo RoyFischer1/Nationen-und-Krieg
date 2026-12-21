@@ -71,6 +71,8 @@ export class Unit {
   /** frei für die KI */
   ai: { task: string; until: number; dest: Point | null } = { task: "", until: 0, dest: null };
   kills = 0;
+  /** Rückzug zum Hauptquartier (wie CoH): schneller, weniger Verluste, kein Feuer */
+  retreating = false;
 
   constructor(id: number, def: UnitDef, side: Nation, x: number, y: number) {
     this.id = id;
@@ -87,6 +89,10 @@ export class Unit {
   }
   get ratio() {
     return this.strength / this.def.strength;
+  }
+  /** Veteranenstufe 0–3 nach Abschüssen (wie CoH) */
+  get vet() {
+    return this.kills >= 9 ? 3 : this.kills >= 5 ? 2 : this.kills >= 2 ? 1 : 0;
   }
   get maxRange() {
     return Math.max(...this.def.weapons.map((w) => w.range));
@@ -264,6 +270,7 @@ export class World {
     own.sort((a, b) => a.id - b.id).forEach((u, i) => {
       const o = own.length > 1 ? this.formation(own.length, i, p.x - cx, p.y - cy) : { x: 0, y: 0 };
       u.order = { type: "move" };
+      u.retreating = false;
       this.setPath(u, { x: p.x + o.x, y: p.y + o.y });
     });
   }
@@ -271,6 +278,7 @@ export class World {
   orderAttack(units: Unit[], target: Unit) {
     for (const u of units) {
       if (u.dead || u.state === "routed") continue;
+      u.retreating = false;
       u.order = { type: "attack", target: target.id };
       u.repathAt = 0;
     }
@@ -292,6 +300,45 @@ export class World {
       u.order = { type: "none" };
       u.path = [];
     }
+  }
+
+  /** Rückzug: Truppe läuft zum nächsten eigenen Eintrittspunkt und frischt dort auf */
+  orderRetreat(units: Unit[]) {
+    for (const u of units) {
+      if (u.dead || u.armored) continue;
+      const home = this.home(u);
+      u.retreating = true;
+      u.state = u.state === "routed" ? "routed" : "ok";
+      u.order = { type: "move" };
+      this.setPath(u, home);
+      if (u.side === this.player) this.log(`${u.def.short}: Rückzug!`, u.side);
+    }
+  }
+
+  /** nächster eigener Eintrittspunkt, leicht ins Feld versetzt (dort wird aufgefrischt) */
+  home(u: Unit): Point {
+    const e = this.map.entries[u.side].reduce((a, b) => (Math.hypot(b.x - u.x, b.y - u.y) < Math.hypot(a.x - u.x, a.y - u.y) ? b : a));
+    return { x: e.x + (u.side === "DE" ? 40 : -40), y: e.y };
+  }
+
+  /** Gebäude besetzen: Infanterie geht ins Haus (eine Gruppe pro Haus, zwei in der Kirche) */
+  orderGarrison(units: Unit[], house: number): boolean {
+    const h = this.map.houses[house];
+    if (!h || h.ruined) return false;
+    const inf = units.filter((u) => !u.dead && !u.armored && u.def.mobility === "foot" && u.state !== "routed");
+    if (!inf.length) return false;
+    const cap = h.kind === "church" ? 2 : 1;
+    const inside = this.units.filter((o) => !o.dead && o.side === inf[0].side && this.houseAt(o.x, o.y) === house && !inf.includes(o)).length;
+    const n = Math.max(0, cap - inside);
+    inf.slice(0, n).forEach((u, i) => {
+      const c = h.cells[i % h.cells.length];
+      const cx = (c % this.map.w + 0.5) * this.map.cell, cy = (Math.floor(c / this.map.w) + 0.5) * this.map.cell;
+      u.order = { type: "move" };
+      u.retreating = false;
+      this.setPath(u, { x: cx, y: cy });
+    });
+    if (n < inf.length) this.orderMove(inf.slice(n), { x: h.x, y: h.y + h.h + 10 });
+    return n > 0;
   }
 
   setHoldFire(units: Unit[], hold: boolean) {
@@ -323,6 +370,7 @@ export class World {
     for (const u of this.units) {
       if (u.dead) continue;
       this.updateMorale(u, dt);
+      this.updateRetreat(u, dt);
       this.updateOrder(u);
       this.move(u, dt);
       this.fire(u, dt);
@@ -591,6 +639,38 @@ export class World {
     u.state = u.supp >= RULES.pinned ? "pinned" : "ok";
   }
 
+  /**
+   * Rückzug und Auffrischung wie bei CoH:
+   *  - auf dem Rückzug: Unterdrückung zählt nicht, Gruppe läuft weiter
+   *  - am Eintrittspunkt angekommen: Rückzug beendet, Unterdrückung weg
+   *  - Infanterie in der Nähe des Eintrittspunkts und 5 s ohne Beschuss ergänzt Verluste,
+   *    ein Mann alle 4 s, gegen Punkte (Anteil am Kaufpreis)
+   */
+  private updateRetreat(u: Unit, dt: number) {
+    if (u.armored) return;
+    const home = this.home(u);
+    const atHome = Math.hypot(home.x - u.x, home.y - u.y) < 70;
+    if (u.retreating) {
+      u.supp = Math.min(u.supp, RULES.pinned - 1);
+      if (u.state === "routed") u.state = "ok";
+      if (atHome && !u.path.length) {
+        u.retreating = false;
+        u.supp = 0;
+        u.order = { type: "none" };
+      } else if (!u.path.length) this.setPath(u, home);
+      return;
+    }
+    if (atHome && u.strength < u.def.strength && this.time - u.lastShotAt > 5 && !u.moving) {
+      const man = (u.def.cost / u.def.strength) * 0.8;
+      const sp = this.sides[u.side];
+      const rate = dt / 4;
+      if (sp.points >= man * rate) {
+        sp.points -= man * rate;
+        u.strength = Math.min(u.def.strength, u.strength + rate);
+      }
+    }
+  }
+
   private updateOrder(u: Unit) {
     if (u.order.type !== "attack" || u.state === "routed") return;
     const t = this.get(u.order.target);
@@ -638,6 +718,7 @@ export class World {
     }
     if (u.state === "pinned") v *= 0.5;
     if (u.state === "routed") v *= 1.2;
+    if (u.retreating) v *= 1.35;
     const stepLen = v * dt;
     const want = Math.atan2(dy, dx);
     if (u.armored) {
@@ -665,7 +746,7 @@ export class World {
   }
 
   private fire(u: Unit, dt: number) {
-    if (u.state === "routed") return;
+    if (u.state === "routed" || u.retreating) return;
     for (const ws of u.weapons) {
       ws.cooldown -= dt;
       if (ws.cooldown > 0 || ws.ammo <= 0) continue;
@@ -715,7 +796,7 @@ export class World {
     const w = ws.w;
     const d = Math.hypot(t.x - u.x, t.y - u.y);
     const cover = this.coverFor(u, t);
-    let acc = w.acc * (1 - 0.55 * d / w.range);
+    let acc = w.acc * (1 - 0.55 * d / w.range) * (1 + 0.1 * u.vet);
     // Höhenvorteil: von oben trifft man besser
     const dz = elevAt(this.map, u.x, u.y) - elevAt(this.map, t.x, t.y);
     acc *= Math.max(0.8, Math.min(1.3, 1 + dz / 45));
@@ -758,8 +839,9 @@ export class World {
     const sq = w.squad ? u.ratio : 1;
     if (hit) {
       const prone = t.state !== "ok" ? 0.8 : 1;
-      t.strength -= w.he * sq * cover.dmg * prone * RULES.lethality;
-      t.supp += w.supp * sq * cover.supp;
+      // auf dem Rückzug halbe Verluste (CoH), Veteranen lassen sich weniger niederhalten
+      t.strength -= w.he * sq * cover.dmg * prone * RULES.lethality * (t.retreating ? 0.5 : 1);
+      t.supp += w.supp * sq * cover.supp * (1 - 0.1 * t.vet);
       if (w.aoe && w.aoe >= 10) {
         this.addCrater(ix, iy, 0.6 + w.aoe * 0.07, this.time);
         this.blast(ix, iy, w.aoe * 0.4, w.he * 2.5);

@@ -788,8 +788,8 @@ export class Renderer {
   private decal(kind: "crater" | "scorch" | "hole", x: number, y: number, r: number) {
     const g = this.dctx;
     if (kind === "crater") {
-      const cr = 0.6 + r * 0.07;
-      const er = cr * 2.6;
+      const cr = 0.35 + r * 0.045;
+      const er = cr * 2.2;
       // Auswurf
       for (let k = 0; k < 14; k++) {
         const a = Math.random() * Math.PI * 2, d = cr + Math.random() * er;
@@ -799,8 +799,8 @@ export class Renderer {
         g.fill();
       }
       const gr = g.createRadialGradient(x, y, 0, x, y, er);
-      gr.addColorStop(0, "rgba(40,30,22,0.7)");
-      gr.addColorStop(0.3, "rgba(60,46,32,0.55)");
+      gr.addColorStop(0, "rgba(45,34,24,0.55)");
+      gr.addColorStop(0.3, "rgba(65,50,34,0.35)");
       gr.addColorStop(1, "rgba(70,55,40,0)");
       g.fillStyle = gr;
       g.beginPath();
@@ -1198,6 +1198,19 @@ export class Renderer {
       this.fx.drawHigh(ctx, vr, px);
     }
 
+    // Deckungsanzeige wie bei CoH: grün = schwere, gelb = leichte, rot = keine bzw. ungünstige Deckung
+    if (detail && ov.hoverWorld && w.phase === "battle" && !ov.fireMode) {
+      const inf = [...ov.selected].map((id) => w.get(id)).filter((u): u is Unit => !!u && !u.armored);
+      if (inf.length) {
+        const p = ov.hoverWorld;
+        const fake = { x: p.x, y: p.y, armored: false } as Unit;
+        const c = w.coverFor(null, fake);
+        const house = w.houseAt(p.x, p.y);
+        const col = c.hit <= 0.6 ? "#5fd35a" : c.hit <= 0.86 ? "#f0d040" : c.hit > 1.02 || c.supp > 1.02 ? "#e04a3a" : null;
+        if (col) this.coverMark(ctx, p.x, p.y, col, px, house >= 0);
+      }
+    }
+
     if (ov.placing && ov.hoverWorld && w.player) {
       const ok = w.inDeployZone(w.player, ov.hoverWorld.x, ov.hoverWorld.y);
       ctx.strokeStyle = ok ? "rgba(255,255,255,0.9)" : "rgba(255,60,60,0.9)";
@@ -1238,6 +1251,31 @@ export class Renderer {
       ctx.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
       ctx.strokeRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
     }
+  }
+
+  private coverMark(ctx: CanvasRenderingContext2D, x: number, y: number, col: string, px: number, house: boolean) {
+    const r = 9 * px;
+    ctx.save();
+    ctx.translate(x, y - 16 * px);
+    ctx.fillStyle = "rgba(0,0,0,0.6)";
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 2 * px;
+    ctx.beginPath();
+    // Schild
+    ctx.moveTo(0, -r);
+    ctx.lineTo(r, -r * 0.6);
+    ctx.lineTo(r * 0.8, r * 0.4);
+    ctx.lineTo(0, r);
+    ctx.lineTo(-r * 0.8, r * 0.4);
+    ctx.lineTo(-r, -r * 0.6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = col;
+    ctx.font = `bold ${10 * px}px system-ui, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.fillText(house ? "⌂" : col === "#e04a3a" ? "!" : "", 0, r * 0.35);
+    ctx.restore();
   }
 
   private garrisonMark(ctx: CanvasRenderingContext2D, u: Unit, px: number, firing: boolean) {
@@ -1483,12 +1521,13 @@ export class Renderer {
     ctx.fillRect(x - bw / 2, by + bh + px, (bw * Math.min(100, u.supp)) / 100, bh);
 
     const hullDown = u.armored && this.world.time - u.hullDownAt < 3;
-    if ((zoom > 0.55 && size === 1) || selected || (size < 1 && (u.state !== "ok" || hullDown))) {
+    if ((zoom > 0.55 && size === 1) || selected || (size < 1 && (u.state !== "ok" || hullDown || u.retreating || u.vet > 0))) {
       ctx.font = `${11 * px}px system-ui, sans-serif`;
       ctx.textAlign = "center";
       ctx.lineWidth = 3 * px;
       ctx.strokeStyle = "rgba(0,0,0,0.65)";
-      let label = u.state === "routed" ? `${u.def.short} – Rückzug` : u.state === "pinned" ? `${u.def.short} – niedergehalten` : u.def.short;
+      let label = u.retreating ? `${u.def.short} – zieht sich zurück` : u.state === "routed" ? `${u.def.short} – flieht` : u.state === "pinned" ? `${u.def.short} – niedergehalten` : u.def.short;
+      if (u.vet) label = "★".repeat(u.vet) + " " + label;
       if (hullDown) label += " – Rumpf in Deckung";
       ctx.strokeText(label, x, by + bh * 2 + 13 * px);
       ctx.fillStyle = u.state === "ok" ? "#fff" : "#ffb070";

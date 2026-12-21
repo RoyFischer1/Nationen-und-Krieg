@@ -138,3 +138,34 @@ describe("Gelände", () => {
     expect(w.map.terrain[h.cells[0]]).toBe(T.RUIN);
   });
 });
+
+describe("Wie Company of Heroes", () => {
+  it("Rückzug zum Eintrittspunkt und Auffrischen gegen Punkte", () => {
+    const w = new World({ seed: 1939, player: "DE" });
+    w.startBattle();
+    const inf = w.buy("DE", "de_schuetzen")!;
+    inf.x = 600;
+    inf.y = 600;
+    inf.strength = inf.def.strength * 0.4;
+    w.sides.DE.points = 500;
+    w.orderRetreat([inf]);
+    for (let i = 0; i < 20 * 120; i++) w.step(0.05);
+    expect(inf.retreating).toBe(false);
+    expect(inf.ratio).toBeGreaterThan(0.95);
+    expect(w.sides.DE.points).toBeLessThan(500 + 120 * 0.55);
+  });
+  it("Infanterie besetzt ein Haus und hat dort schwere Deckung", () => {
+    const w = new World({ seed: 1939, player: "PL" });
+    w.startBattle();
+    const z = w.map.zones[1];
+    const hi = w.map.houses.findIndex((h) => h.kind === "house" && Math.hypot(h.x - z.x, h.y - z.y) < 100);
+    const inf = w.buy("PL", "pl_druzyna")!;
+    const h = w.map.houses[hi];
+    inf.x = h.x + 25;
+    inf.y = h.y + 25;
+    expect(w.orderGarrison([inf], hi)).toBe(true);
+    for (let i = 0; i < 20 * 30; i++) w.step(0.05);
+    expect(w.houseAt(inf.x, inf.y)).toBe(hi);
+    expect(w.coverFor({ x: 0, y: 0 }, inf).hit).toBeLessThanOrEqual(0.45);
+  });
+});

@@ -75,6 +75,20 @@ export class AI {
         u.ai.task = "";
         continue;
       }
+      // wie ein CoH-Spieler: angeschlagene Gruppen zurückziehen und auffrischen lassen
+      if (u.retreating) {
+        u.ai.task = "";
+        continue;
+      }
+      if (!u.armored && u.ratio < 0.35 && w.time - u.lastShotAt < 3) {
+        w.orderRetreat([u]);
+        continue;
+      }
+      if (!u.armored && u.ratio < 0.85 && Math.hypot(w.home(u).x - u.x, w.home(u).y - u.y) < 70 && w.time - u.lastShotAt > 5) {
+        u.path = [];
+        u.ai.until = w.time + 4;
+        continue;
+      }
       if (u.order.type === "attack") continue;
       const idle = !u.path.length;
       if (!u.ai.task || w.time > u.ai.until || (idle && u.ai.task === "move" && w.time > u.ai.until - 15)) {
