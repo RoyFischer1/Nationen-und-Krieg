@@ -1,21 +1,20 @@
 // Nahansicht: Fahrzeuge, Geschütze und Soldaten von oben.
 // Alle Masse in Metern; der Kontext ist bereits auf Weltkoordinaten skaliert.
 //
-// Grössen: Wie bei Company of Heroes sind Figuren etwas grösser als massstabsgetreu, damit
-// man sie erkennt. Weil die Karte jetzt kleiner und die Nahansicht näher ist, genügt eine
-// mässige Vergrösserung: Fahrzeuge x 1,8, Geschütze x 1,5, Soldaten x 2,6.
-// Die Simulation rechnet unverändert in echten Metern.
+// Grössen: alles massstabsgetreu (Wunsch Roy). Nur die Abstände innerhalb einer Gruppe
+// (MAN) sind eine Formationsfrage: Schützenkette mit 4–5 m Zwischenraum.
+// Verkürzt sind allein die Gefechtsreichweiten (siehe units1939.ts).
 
 import type { Look, Nation } from "../data/types";
 import { RES, gunImage, hasModel, vehicleImage } from "./models";
 
-export const S = 1.8;
+export const S = 1;
 /** Abstände innerhalb einer Gruppe */
-export const MAN = 1.35;
+export const MAN = 1.5;
 /** Körpergrösse der Soldaten */
-const BODY = 2.6;
+const BODY = 1;
 /** Geschütze */
-const GUN = 1.5;
+const GUN = 1;
 
 interface Palette {
   uniform: string;
@@ -162,7 +161,7 @@ function soldier(ctx: CanvasRenderingContext2D, p: Palette, x: number, y: number
   }
   // Waffe (in Körpermassen etwas kürzer als echt, sonst wirkt sie wie eine Lanze);
   // im Marsch umgehängt
-  const wl = weapon * 0.62;
+  const wl = weapon;
   if (wl > 0 && walk !== 0 && !fire) {
     ctx.strokeStyle = "#3e2f1e";
     ctx.lineWidth = 0.05;
@@ -286,7 +285,6 @@ function motorcycles(ctx: CanvasRenderingContext2D, s: SpriteState, p: Palette) 
     ctx.save();
     ctx.translate(x, y);
     ctx.rotate(s.heading);
-    ctx.scale(S, S);
     ctx.fillStyle = "rgba(0,0,0,0.3)";
     ctx.fillRect(-1.0, -0.2, 2.2, 1.5);
     // BMW R 12 mit Beiwagen
@@ -321,7 +319,6 @@ function horse(ctx: CanvasRenderingContext2D, p: Palette, x: number, y: number, 
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(a);
-  ctx.scale(MAN * 1.2, MAN * 1.2);
   ctx.fillStyle = "rgba(0,0,0,0.25)";
   ell(ctx, 0.15, 0.25, 1.35, 0.45);
   ctx.fill();
@@ -441,10 +438,10 @@ function gun(ctx: CanvasRenderingContext2D, s: SpriteState, p: Palette) {
 function limberTeam(ctx: CanvasRenderingContext2D, s: SpriteState, p: Palette, gi: { img: HTMLCanvasElement; ox: number; oy: number }) {
   const ca = Math.cos(s.heading), sa = Math.sin(s.heading);
   const at = (bx: number, by: number) => [s.x + bx * ca - by * sa, s.y + bx * sa + by * ca] as const;
-  const spacing = 2.9 * MAN;
+  const spacing = 3.0;
   for (let pair = 0; pair < 3; pair++) {
     for (const side of [-1, 1]) {
-      const [x, y] = at(4.5 + pair * spacing, side * 0.75 * MAN);
+      const [x, y] = at(4.5 + pair * spacing, side * 0.65);
       horse(ctx, p, x, y, s.heading, side === -1, pair * 2 + (side + 1) / 2 + s.id, s.time, true, s.side);
     }
   }

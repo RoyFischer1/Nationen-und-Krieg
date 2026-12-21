@@ -18,9 +18,9 @@ Keine Namen, Grafiken oder Werte aus Steel Division.
 |---|---|---|
 | Technik | TypeScript, Vite, Canvas 2D, eine HTML-Datei als Ergebnis | läuft per Doppelklick und auf GitHub Pages, Typprüfung für die vielen Einheitenwerte |
 | Kartengrösse | 1,8 × 1,2 km, Raster 10 m (vorher 3,2 × 2 km, 25 m) | zwischen CoH (rund 0,5–1 km) und Steel Division (mehrere km); feineres Raster für Hecken und Häuser |
-| Darstellung | zwei Ansichten: Lagekarte mit taktischen Zeichen (milsymbol) wie Steel Division; ab Zoom 2,2 Nahansicht wie Company of Heroes (Zoom bis 18 px/m). Spielbeginn in der Nahansicht | Überblick und Schlachtgefühl in einem Spiel |
+| Darstellung | zwei Ansichten: Lagekarte mit taktischen Zeichen (milsymbol) wie Steel Division; ab Zoom 4 Nahansicht wie Company of Heroes (Zoom bis 40 px/m). Spielbeginn in der Nahansicht | Überblick und Schlachtgefühl in einem Spiel |
 | Fahrzeugmodelle | eigene Draufsichten je Typ in Originalmassen (`src/render/models.ts`): Wanne und Turm getrennt, Luken, Lüftungsgitter, Werkzeug, Kuppeln, Nieten an der historischen Lage; Panzergrau mit Braun (DE), Tarnschema 1936 (PL) | Wunsch Roy: Panzer sollen aussehen wie die echten |
-| Figurengrösse | Fahrzeuge × 1,8, Soldaten × 2,6, Geschütze × 1,5 gegenüber dem Massstab | auf der kleineren Karte genügt weniger Übertreibung; reine Darstellung, die Simulation rechnet in echten Metern |
+| Figurengrösse | alles massstabsgetreu (Fahrzeuge, Geschütze, Soldaten, Pferde, Häuser). Nur die Gefechtsreichweiten sind gegenüber der Geschichte verkürzt (rund halbiert) | Wunsch Roy (21.12.2026); dafür Zoom bis 40 px/m, Nahansicht ab 4 px/m, Start bei 9 px/m |
 | Effekte | eigenes Partikelsystem (`src/render/effects.ts`): Mündungsfeuer mit Rauch und Staub, Leuchtspur, Funken bei Treffern auf Panzerung, Explosionen mit Feuerball, Erdfontäne und Druckwelle, brennende Wracks und Häuser, Staub hinter Fahrzeugen; bleibende Trichter, Kettenspuren und Brandflecken am Boden | Wunsch Roy |
 | Leistung | statische Nahansicht in Kacheln von 100 m zwischengespeichert, Häuser und Fahrzeuge als fertige Bilder | sonst zu langsam; weitere Stufe wäre PixiJS (WebGL) |
 | Renderer | vorerst Canvas 2D statt PixiJS | genügt für rund 100 Einheiten; PixiJS erst, wenn es ruckelt |
@@ -63,6 +63,7 @@ Stellschrauben: Aufstellungsbudget, Einkommen, Aufstellungszone Polen (x ≥ 145
 ## Offene Fragen
 
 0. **Gebäude besetzen per Befehl** (wie CoH: Rechtsklick aufs Haus, Truppe verteilt sich an die Fenster)? Heute zählt nur, ob die Gruppe im Haus steht.
+0. **Bodenauflösung**: Grundbild und Bodenspuren haben 2 px/m und wirken bei starkem Zoom unscharf. Lösung wäre feinere Bodenkacheln oder Trichter als Vektorgrafik.
 0. **Renderer auf PixiJS (WebGL)** umstellen? Die Nahansicht ist jetzt deutlich aufwendiger; im Testbrowser ohne Grafikkarte rund 20–30 Bilder pro Sekunde.
 
 1. **Lizenz**: MIT (frei nutzbar) oder «All rights reserved»?

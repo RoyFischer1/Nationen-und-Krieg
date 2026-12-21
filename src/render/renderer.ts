@@ -21,13 +21,13 @@ import { Effects } from "./effects";
 import { drawSprite, muzzlePoint, S, spriteRadius } from "./sprites";
 import { NATION_COLOR, symbolFor } from "./symbols";
 
-export const DETAIL_ZOOM = 2.2;
+export const DETAIL_ZOOM = 4;
 /** Kantenlänge einer Kachel der Nahansicht in m */
 const CHUNK = 100;
 
 /** Zustand eines Gebäudes in Stufen (für die Kacheln) */
 const houseBucket = (h: House) => (h.ruined ? -1 : Math.floor((1 - h.hp / h.maxHp) * 4));
-export const MAX_ZOOM = 18;
+export const MAX_ZOOM = 40;
 /** Auflösung des Grundbilds und der Bodenspuren in px/m */
 const BASE = 2;
 
@@ -672,7 +672,7 @@ export class Renderer {
     this.chunks.set(key, c);
     this.chunkPx += c.width * c.height;
     // höchstens rund 40 Megapixel im Speicher halten (älteste zuerst verwerfen)
-    while (this.chunkPx > 40e6 && this.chunks.size > 1) {
+    while (this.chunkPx > 60e6 && this.chunks.size > 1) {
       const [k0, c0] = this.chunks.entries().next().value as [string, HTMLCanvasElement];
       this.chunks.delete(k0);
       this.chunkPx -= c0.width * c0.height;
@@ -983,7 +983,7 @@ export class Renderer {
     ctx.imageSmoothingQuality = "high";
     if (detail) {
       // statische Nahansicht aus Kacheln; fehlende werden nach und nach erzeugt
-      const res = z >= 6 ? 10 : 4;
+      const res = z >= 16 ? 24 : z >= 8 ? 12 : 6;
       const cx0 = Math.max(0, Math.floor(vr.x0 / CHUNK)), cx1 = Math.min(Math.ceil(m.width / CHUNK) - 1, Math.floor(vr.x1 / CHUNK));
       const cy0 = Math.max(0, Math.floor(vr.y0 / CHUNK)), cy1 = Math.min(Math.ceil(m.height / CHUNK) - 1, Math.floor(vr.y1 / CHUNK));
       let budget = 3;
@@ -1000,7 +1000,7 @@ export class Renderer {
         }
       for (const [cx, cy] of missing) {
         // Ersatz: andere Auflösung oder Grundbild
-        const alt = this.chunk(res === 10 ? 4 : 10, cx, cy, false);
+        const alt = [24, 12, 6].map((r) => (r === res ? null : this.chunk(r, cx, cy, false))).find((c) => c) ?? null;
         if (alt) ctx.drawImage(alt, cx * CHUNK, cy * CHUNK, CHUNK, CHUNK);
         else ctx.drawImage(this.terrain.base, cx * CHUNK * BASE, cy * CHUNK * BASE, CHUNK * BASE, CHUNK * BASE, cx * CHUNK, cy * CHUNK, CHUNK, CHUNK);
       }
@@ -1152,7 +1152,7 @@ export class Renderer {
         if (w.phase === "battle") this.trackMarks(u);
         if (!this.isShown(u) || !inView(u.x, u.y, 30)) continue;
         if (ov.selected.has(u.id)) {
-          const r = spriteRadius(u.def.look) * 1.05;
+          const r = Math.max(spriteRadius(u.def.look) * 1.05, 9 * px);
           ctx.strokeStyle = "rgba(255,255,255,0.85)";
           ctx.lineWidth = 1.6 * px;
           ctx.beginPath();
@@ -1191,7 +1191,7 @@ export class Renderer {
       this.fx.drawHigh(ctx, vr, px);
       for (const u of w.units) {
         if (!this.isShown(u) || !inView(u.x, u.y, 40)) continue;
-        this.drawSymbol(ctx, u, u.x, u.y - spriteRadius(u.def.look) - 14 * px, px, 1, false, z, z > 6 ? 0.42 : 0.5);
+        this.drawSymbol(ctx, u, u.x, u.y - Math.max(spriteRadius(u.def.look), 6 * px) - 14 * px, px, 1, false, z, z > 12 ? 0.42 : 0.5);
       }
     } else {
       // Mündungsfeuer und Einschläge auch in der Lagekarte sichtbar
