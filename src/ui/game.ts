@@ -53,7 +53,7 @@ export class Game {
     this.renderer = new Renderer(canvas, this.world);
     const m = this.world.map;
     // Start in der Nahansicht über der eigenen Aufstellungszone (Lagekarte per Mausrad)
-    const zoom = cfg.player ? 9 : 0.75;
+    const zoom = cfg.player ? 12 : 0.75;
     const cx = cfg.player === "PL" ? m.deploy.PL.x0 + 120 : cfg.player === "DE" ? m.deploy.DE.x1 - 120 : m.width / 2;
     const x = cx - canvas.width / zoom / 2 + (cfg.player === "DE" ? 260 / zoom : 0);
     this.view = { zoom, x, y: m.height / 2 - canvas.height / zoom / 2 };

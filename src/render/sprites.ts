@@ -1,20 +1,22 @@
 // Nahansicht: Fahrzeuge, Geschütze und Soldaten von oben.
 // Alle Masse in Metern; der Kontext ist bereits auf Weltkoordinaten skaliert.
 //
-// Grössen: alles massstabsgetreu (Wunsch Roy). Nur die Abstände innerhalb einer Gruppe
-// (MAN) sind eine Formationsfrage: Schützenkette mit 4–5 m Zwischenraum.
-// Verkürzt sind allein die Gefechtsreichweiten (siehe units1939.ts).
+// Grössen wie bei Company of Heroes: Fahrzeuge fast massstabsgetreu (x 1,15), Geschütze
+// x 1,2, Soldaten deutlich vergrössert (x 1,3), Gruppen enger beisammen (Abstand x 1,1).
+// So bleiben Infanteristen neben Panzern erkennbar, ohne dass die Panzer zu Spielzeug werden.
+// Häuser bleiben massstabsgetreu. Die Simulation rechnet in echten Metern; die Gefechts-
+// reichweiten sind verkürzt (siehe units1939.ts).
 
 import type { Look, Nation } from "../data/types";
 import { RES, gunImage, hasModel, vehicleImage } from "./models";
 
-export const S = 1;
+export const S = 1.15;
 /** Abstände innerhalb einer Gruppe */
-export const MAN = 1.5;
+export const MAN = 1.1;
 /** Körpergrösse der Soldaten */
-const BODY = 1;
+const BODY = 1.3;
 /** Geschütze */
-const GUN = 1;
+const GUN = 1.2;
 
 interface Palette {
   uniform: string;
