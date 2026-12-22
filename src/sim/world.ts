@@ -13,7 +13,7 @@ import { ALL_UNITS, unitById } from "../data/units1939";
 import { COVER, CONCEAL, SPEED_FACTOR, cellOf, generateMap, lineOfSight, terrainAt, type GameMap, type Point } from "./map";
 import { findPath } from "./pathfinding";
 import { CoverGrid } from "./cover";
-import { able, blast, fireMen, initMen, isCrew, placeMen, shootSoft, updateMen, type Soldier } from "./soldiers";
+import { able, blast, fireMen, initMen, isCrew, placeMen, shootSoft, updateMen, type Soldier, type Work } from "./soldiers";
 import { Rng } from "./rng";
 
 export const RULES = {
@@ -69,7 +69,7 @@ export class Unit {
   lastSeen: Record<Nation, { t: number; x: number; y: number } | null> = { DE: null, PL: null };
   repathAt = 0;
   /** frei für die KI */
-  ai: { task: string; until: number; dest: Point | null } = { task: "", until: 0, dest: null };
+  ai: { task: string; until: number; dest: Point | null; dug: boolean } = { task: "", until: 0, dest: null, dug: false };
   kills = 0;
   /** einzelne Soldaten (nur ungepanzerte Einheiten) */
   men: Soldier[] = [];
@@ -80,6 +80,8 @@ export class Unit {
   /** Richtung der Bedrohung (Winkel) */
   threat = 0;
   coverAt = 0;
+  /** laufender Grabauftrag */
+  dig: { kind: "hole"; assigned: Set<number> } | { kind: "trench"; works: number[] } | null = null;
   rescueAt = 0;
   /** Anteil der Soldaten in Deckung */
   coverRatio = 0;
@@ -160,6 +162,8 @@ export class World {
   private zoneTimer = 0;
   private losCache = new Map<number, boolean>();
   readonly cover: CoverGrid;
+  /** Schützenlöcher und Gräben */
+  works: Work[] = [];
   private soldierSeq = 1;
 
   constructor(opts: WorldOptions) {
@@ -253,6 +257,7 @@ export class World {
     own.sort((a, b) => a.id - b.id).forEach((u, i) => {
       const o = own.length > 1 ? this.formation(own.length, i, p.x - cx, p.y - cy) : { x: 0, y: 0 };
       u.order = { type: "move" };
+      u.dig = null;
       this.setPath(u, { x: p.x + o.x, y: p.y + o.y });
     });
   }
@@ -281,6 +286,47 @@ export class World {
       u.order = { type: "none" };
       u.path = [];
     }
+  }
+
+  /** Eingraben: jeder Mann hebt an seiner Stelle ein Schützenloch aus (Geschütze: Stellung) */
+  orderDig(units: Unit[]) {
+    for (const u of units) {
+      if (u.armored || u.state === "routed") continue;
+      u.path = [];
+      u.order = { type: "none" };
+      u.dig = { kind: "hole", assigned: new Set() };
+    }
+  }
+
+  /** Graben entlang einer Linie ausheben, aufgeteilt auf die gewählten Gruppen (höchstens 60 m je Gruppe) */
+  orderTrench(units: Unit[], a: Point, b: Point) {
+    const own = units.filter((u) => !u.armored && u.state !== "routed");
+    if (!own.length) return;
+    const len = Math.min(Math.hypot(b.x - a.x, b.y - a.y), 60 * own.length);
+    if (len < 4) return;
+    const ang = Math.atan2(b.y - a.y, b.x - a.x);
+    const n = Math.max(1, Math.round(len / 3));
+    const per = Math.ceil(n / own.length);
+    own.forEach((u, k) => {
+      const works: number[] = [];
+      for (let i = k * per; i < Math.min(n, (k + 1) * per); i++) {
+        const d = (i + 0.5) * (len / n);
+        const x = a.x + Math.cos(ang) * d, y = a.y + Math.sin(ang) * d;
+        if (SPEED_FACTOR.foot[terrainAt(this.map, x, y)] === 0) continue;
+        works.push(this.addWork({ x, y, kind: "trench", a: ang, unit: u.id }));
+      }
+      if (!works.length) return;
+      // Gruppe geht zur Mitte ihres Abschnitts, mit Front quer zum Graben
+      const mid = this.works[works[Math.floor(works.length / 2)]];
+      u.order = { type: "move" };
+      this.setPath(u, { x: mid.x, y: mid.y });
+      u.dig = { kind: "trench", works };
+    });
+  }
+
+  addWork(w: { x: number; y: number; kind: "hole" | "trench"; a: number; unit: number }): number {
+    this.works.push({ ...w, progress: 0, done: false, digger: 0 });
+    return this.works.length - 1;
   }
 
   setHoldFire(units: Unit[], hold: boolean) {

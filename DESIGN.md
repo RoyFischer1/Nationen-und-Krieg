@@ -1,6 +1,6 @@
 # Nationen und Krieg – Designdokument
 
-Stand: Prototyp 0.3 (22.12.2026). Dieses Dokument ist der gemeinsame Stand für Roy, ChatGPT und Claude.
+Stand: Prototyp 0.4 (22.12.2026). Dieses Dokument ist der gemeinsame Stand für Roy, ChatGPT und Claude.
 Wer eine Grundsatzentscheidung ändert, trägt sie hier ein.
 
 ## Ziel
@@ -20,7 +20,8 @@ Keine Namen, Grafiken oder Werte aus Steel Division.
 | Renderer | vorerst Canvas 2D statt PixiJS | genügt für rund 100 Einheiten; PixiJS erst, wenn es ruckelt |
 | Pathfinding | eigenes A* auf einem 25-m-Raster | Geländekosten je Bewegungsklasse direkt eingebaut |
 | Ablauf | Echtzeit mit Pause (Leertaste) und 1×/2×/4× | |
-| Vorgehen nach Defilade | schrittweise: 1. Soldaten mit Deckung (0.3), 2. Gräben ausheben, 3. isometrische Ansicht | Wunsch Roy |
+| Vorgehen nach Defilade | schrittweise: 1. Soldaten mit Deckung (0.3), 2. Gräben ausheben (0.4), 3. isometrische Ansicht (0.4) | Wunsch Roy |
+| Ansicht | isometrisch als Standard (Boden mit einer Canvas-Transformation, aufrechte Körper nach Tiefe sortiert), Draufsicht mit V umschaltbar; unter Zoom 1,1 nur taktische Zeichen | Defilade-Gefühl, ohne gezeichnete Sprites aus 8 Richtungen |
 | Erster Modus | Zweiter Weltkrieg, Polenfeldzug 1939, Deutsches Reich gegen Polen | Wunsch Roy |
 | Lizenz | noch offen | siehe offene Fragen |
 
@@ -48,6 +49,14 @@ Keine Namen, Grafiken oder Werte aus Steel Division.
 - **Treffer**: 45 % tot, 55 % verwundet. Verwundete verbluten nach 45–90 s, wenn sie niemand birgt. Ein Kamerad läuft hin, versorgt 6 s lang, danach ist der Verwundete stabil und wird abtransportiert, sobald die Gruppe weiterzieht.
 - **Splitter**: wirken auf jeden Soldaten einzeln, je nach Abstand und Deckung.
 - **Tarnung**: Eine Gruppe in Deckung wird bis zu 35 % später entdeckt.
+
+## Eingraben (seit 0.4)
+
+- **G – Eingraben**: Jeder Mann hebt an seiner Stelle ein Schützenloch aus (20 s). Geschützbedienungen graben Stellungen.
+- **T – Graben ziehen**: Linie auf die Karte ziehen; die gewählten Gruppen teilen sie auf (höchstens 60 m je Gruppe). Jedes 3-m-Stück braucht 9 s Arbeit eines Mannes.
+- Fertige Löcher und Grabenstücke sind Deckung für alle: Trefferfaktor 0,25, Splitter 0,25, rundum.
+- Unter Feuer oder beim eigenen Schiessen gräbt man nur mit 30 % Tempo. Wer sich bewegt, hört auf; begonnene Arbeit bleibt erhalten.
+- Die KI gräbt sich ein, sobald eine Gruppe ihr Ziel erreicht hat (ausser Aufklärung).
 
 ## Einheiten 1939
 

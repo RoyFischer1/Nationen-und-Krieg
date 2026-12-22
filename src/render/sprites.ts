@@ -13,7 +13,7 @@ const BODY = 3.4;
 /** Geschütze */
 const GUN = 2.6;
 
-interface Palette {
+export interface Palette {
   hull: string;
   dark: string;
   camo: string[];
@@ -22,7 +22,7 @@ interface Palette {
   gun: string;
 }
 
-const PAL: Record<Nation, Palette> = {
+export const PAL: Record<Nation, Palette> = {
   // 1939: Panzergrau mit dunkelbraunen Flecken
   DE: { hull: "#58606a", dark: "#2f3439", camo: ["#6a5640"], uniform: "#5f6751", helmet: "#4a5146", gun: "#4f5650" },
   // polnisches Tarnschema 1936: Sand, Grün, Braun

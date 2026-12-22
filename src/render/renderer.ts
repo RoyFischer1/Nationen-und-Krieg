@@ -12,6 +12,8 @@ import { T, elevAt, type GameMap, type House, type Point } from "../sim/map";
 import type { Unit, World } from "../sim/world";
 import { drawBarrier, drawBody, drawSoft, drawSprite, spriteRadius, type ManView } from "./sprites";
 import { NATION_COLOR, symbolFor } from "./symbols";
+import type { Camera } from "./camera";
+import { drawIsoScene, drawWork } from "./iso";
 
 export const DETAIL_ZOOM = 1.6;
 export const MAX_ZOOM = 12;
@@ -29,6 +31,8 @@ export interface Overlay {
   placing: string | null;
   fireMode: boolean;
   showRanges: boolean;
+  trenchMode: boolean;
+  trenchLine: { a: Point; b: Point } | null;
 }
 
 function hash(a: number, b: number) {
@@ -43,7 +47,7 @@ function line(ctx: CanvasRenderingContext2D, pts: Point[]) {
   ctx.stroke();
 }
 
-function drawRoads(ctx: CanvasRenderingContext2D, m: GameMap) {
+export function drawRoads(ctx: CanvasRenderingContext2D, m: GameMap) {
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   for (const r of m.roads) {
@@ -58,7 +62,7 @@ function drawRoads(ctx: CanvasRenderingContext2D, m: GameMap) {
   }
 }
 
-function drawRiver(ctx: CanvasRenderingContext2D, m: GameMap) {
+export function drawRiver(ctx: CanvasRenderingContext2D, m: GameMap) {
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
   ctx.strokeStyle = "rgba(70,110,140,0.45)";
@@ -72,7 +76,7 @@ function drawRiver(ctx: CanvasRenderingContext2D, m: GameMap) {
   line(ctx, m.river);
 }
 
-function drawCrossings(ctx: CanvasRenderingContext2D, m: GameMap, x0 = 0, y0 = 0, x1 = m.w, y1 = m.h) {
+export function drawCrossings(ctx: CanvasRenderingContext2D, m: GameMap, x0 = 0, y0 = 0, x1 = m.w, y1 = m.h) {
   for (let cy = Math.max(0, y0); cy < Math.min(m.h, y1); cy++)
     for (let cx = Math.max(0, x0); cx < Math.min(m.w, x1); cx++) {
       const t = m.terrain[cy * m.w + cx];
@@ -93,7 +97,7 @@ function drawCrossings(ctx: CanvasRenderingContext2D, m: GameMap, x0 = 0, y0 = 0
     }
 }
 
-function drawTrees(ctx: CanvasRenderingContext2D, m: GameMap, x0: number, y0: number, x1: number, y1: number, detail: boolean) {
+export function drawTrees(ctx: CanvasRenderingContext2D, m: GameMap, x0: number, y0: number, x1: number, y1: number, detail: boolean) {
   const X0 = x0 * m.cell, Y0 = y0 * m.cell, X1 = x1 * m.cell, Y1 = y1 * m.cell;
   const list = m.trees.filter((t) => t.x > X0 && t.x < X1 && t.y > Y0 && t.y < Y1);
   for (const pass of detail ? [0, 1, 2] : [1]) {
@@ -118,7 +122,7 @@ function drawTrees(ctx: CanvasRenderingContext2D, m: GameMap, x0: number, y0: nu
   }
 }
 
-function drawHouse(ctx: CanvasRenderingContext2D, h: House, detail: boolean) {
+export function drawHouse(ctx: CanvasRenderingContext2D, h: House, detail: boolean) {
   ctx.save();
   ctx.translate(h.x, h.y);
   ctx.rotate(h.a);
@@ -239,7 +243,7 @@ export function renderTerrain(m: GameMap): TerrainLayers {
 }
 
 /** Bodenstruktur für die Nahansicht: Grasbüschel und Erde, 64 x 64 m gross, wiederholt */
-function groundPattern(): HTMLCanvasElement {
+export function groundPattern(): HTMLCanvasElement {
   const c = document.createElement("canvas");
   c.width = c.height = 512;
   const g = c.getContext("2d")!;
@@ -264,7 +268,7 @@ function groundPattern(): HTMLCanvasElement {
 }
 
 /** Länge der Waffe in der Zeichnung */
-function weaponLen(name: string | undefined): number {
+export function weaponLen(name: string | undefined): number {
   if (!name) return 0;
   if (/MG|rkm|ckm/i.test(name)) return 1.4;
   if (/Ur|ppanc/.test(name)) return 1.9;
@@ -319,7 +323,9 @@ export class Renderer {
     }
   }
 
-  draw(view: View, ov: Overlay) {
+  draw(cam: Camera, ov: Overlay) {
+    if (cam.iso) return this.drawIso(cam, ov);
+    const view: View = { x: cam.cx - cam.W / 2 / cam.zoom, y: cam.cy - cam.H / 2 / cam.zoom, zoom: cam.zoom };
     const now = performance.now();
     const rdt = Math.min(0.1, (now - this.lastDraw) / 1000);
     this.lastDraw = now;
@@ -374,6 +380,15 @@ export class Renderer {
       ctx.fill();
     }
 
+    for (const wk of w.works) if ((wk.done || wk.progress > 0) && inView(wk.x, wk.y, 4)) drawWork(ctx, wk);
+    if (ov.trenchLine) {
+      ctx.strokeStyle = "rgba(230,200,120,0.95)";
+      ctx.lineWidth = 3 * px;
+      ctx.beginPath();
+      ctx.moveTo(ov.trenchLine.a.x, ov.trenchLine.a.y);
+      ctx.lineTo(ov.trenchLine.b.x, ov.trenchLine.b.y);
+      ctx.stroke();
+    }
     for (const h of m.houses) if (inView(h.x, h.y, 30)) drawHouse(ctx, h, detail);
     if (detail) {
       for (const b of m.barriers) if (inView((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, Math.hypot(b.x1 - b.x0, b.y1 - b.y0))) drawBarrier(ctx, b, true);
@@ -599,6 +614,28 @@ export class Renderer {
       ctx.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
       ctx.strokeRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
     }
+  }
+
+  private drawIso(cam: Camera, ov: Overlay) {
+    const now = performance.now();
+    const rdt = Math.min(0.1, (now - this.lastDraw) / 1000);
+    this.lastDraw = now;
+    this.updateAims(rdt);
+    drawIsoScene(this.canvas.getContext("2d")!, cam, this.world, ov, {
+      terrain: this.terrain,
+      aims: this.aims,
+      viewer: this.viewer,
+      isShown: (u) => this.isShown(u),
+      drawSymbolAt: (ctx, u, sx, sy, alpha, size) => this.drawSymbolScreen(ctx, u, sx, sy, alpha, size, ov.selected.has(u.id), cam.zoom),
+    });
+  }
+
+  /** taktisches Zeichen samt Balken in Bildschirmkoordinaten */
+  drawSymbolScreen(ctx: CanvasRenderingContext2D, u: Unit, sx: number, sy: number, alpha: number, size: number, selected: boolean, zoom: number) {
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    this.drawSymbol(ctx, u, sx, sy, 1, alpha, selected, zoom, size);
+    ctx.restore();
   }
 
   private smoke(ctx: CanvasRenderingContext2D, x: number, y: number, t: number, seed: number, amount: number, fire = false) {

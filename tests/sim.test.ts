@@ -109,6 +109,30 @@ describe("Soldaten und Deckung", () => {
   });
 });
 
+describe("Eingraben", () => {
+  it("Schützenlöcher entstehen und werden bezogen", () => {
+    const w = new World({ seed: 1939, player: "DE" });
+    const u = w.buy("DE", "de_schuetzen", 300, 1000)!;
+    w.startBattle();
+    w.orderDig([u]);
+    for (let i = 0; i < 20 * 40; i++) w.step(0.05);
+    expect(w.works.filter((k) => k.done).length).toBeGreaterThanOrEqual(8);
+    const inHoles = u.men.filter((m) => m.cover >= 0 && w.cover.points[m.cover].kind === "trench").length;
+    expect(inHoles).toBeGreaterThanOrEqual(8);
+    expect(u.dig).toBeNull();
+  });
+  it("Graben entlang einer Linie wird fertig", () => {
+    const w = new World({ seed: 1939, player: "DE" });
+    const u = w.buy("DE", "de_schuetzen", 300, 1000)!;
+    w.startBattle();
+    w.orderTrench([u], { x: 320, y: 960 }, { x: 320, y: 1020 });
+    for (let i = 0; i < 20 * 90; i++) w.step(0.05);
+    const tr = w.works.filter((k) => k.kind === "trench");
+    expect(tr.length).toBe(20);
+    expect(tr.every((k) => k.done)).toBe(true);
+  });
+});
+
 describe("KI gegen KI (kleine Stichprobe)", () => {
   it("Partien laufen ohne Fehler bis zum Ende", () => {
     const results: string[] = [];

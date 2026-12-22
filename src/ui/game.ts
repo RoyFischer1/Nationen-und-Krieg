@@ -2,7 +2,8 @@
 
 import type { Category, Nation, UnitDef } from "../data/types";
 import { unitById } from "../data/units1939";
-import { MAX_ZOOM, Renderer, type Overlay, type View } from "../render/renderer";
+import { MAX_ZOOM, Renderer, type Overlay } from "../render/renderer";
+import { Camera } from "../render/camera";
 import { NATION_COLOR, NATION_NAME, symbolDataUrl } from "../render/symbols";
 import { AI } from "../sim/ai";
 import { TERRAIN_NAME, terrainAt, type Point } from "../sim/map";
@@ -27,8 +28,8 @@ const fmtTime = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60
 export class Game {
   world: World;
   private renderer: Renderer;
-  view: View;
-  private ov: Overlay = { selected: new Set(), box: null, hoverWorld: null, placing: null, fireMode: false, showRanges: false };
+  cam = new Camera();
+  private ov: Overlay = { selected: new Set(), box: null, hoverWorld: null, placing: null, fireMode: false, showRanges: false, trenchMode: false, trenchLine: null };
   private ais: AI[] = [];
   private speed = 1;
   private paused = false;
@@ -36,7 +37,7 @@ export class Game {
   private acc = 0;
   private raf = 0;
   private keys = new Set<string>();
-  private drag: { mode: "box" | "pan"; sx: number; sy: number; vx: number; vy: number } | null = null;
+  private drag: { mode: "box" | "pan" | "trench"; sx: number; sy: number; vx: number; vy: number } | null = null;
   private els: Record<string, HTMLElement> = {};
   private buyButtons = new Map<string, HTMLButtonElement>();
   private hudTimer = 0;
@@ -53,10 +54,10 @@ export class Game {
     this.resize();
     this.renderer = new Renderer(canvas, this.world);
     const m = this.world.map;
-    const zoom = 0.6;
-    // Aufstellungszone rechts neben dem Kaufmenü bzw. am rechten Rand zeigen
-    const x = cfg.player === "PL" ? m.width - (canvas.width - 40) / zoom : cfg.player === "DE" ? -270 / zoom : m.width / 2 - canvas.width / zoom / 2;
-    this.view = { zoom, x, y: m.height / 2 - canvas.height / zoom / 2 };
+    // Start: isometrische Ansicht über der eigenen Aufstellungszone
+    this.cam.zoom = 0.9;
+    this.cam.cx = cfg.player === "PL" ? 2700 : cfg.player === "DE" ? 400 : m.width / 2;
+    this.cam.cy = m.height / 2;
     this.clampView();
     (window as unknown as { nuk: Game }).nuk = this; // für automatische Tests
 
@@ -92,7 +93,7 @@ export class Game {
     }
     // tote Einheiten aus der Auswahl entfernen
     for (const id of this.ov.selected) if (!this.world.get(id)) this.ov.selected.delete(id);
-    this.renderer.draw(this.view, this.ov);
+    this.renderer.draw(this.cam, this.ov);
     this.hudTimer -= dt;
     if (this.hudTimer <= 0) {
       this.hudTimer = 0.2;
@@ -108,27 +109,42 @@ export class Game {
   private resize() {
     this.canvas.width = window.innerWidth;
     this.canvas.height = window.innerHeight;
+    this.cam.W = this.canvas.width;
+    this.cam.H = this.canvas.height;
   }
 
   private clampView() {
-    const m = this.world.map, v = this.view;
-    const vw = this.canvas.width / v.zoom, vh = this.canvas.height / v.zoom;
-    v.x = Math.max(-300 / v.zoom, Math.min(m.width - vw + 200, v.x));
-    v.y = Math.max(-100 / v.zoom, Math.min(m.height - vh + 100, v.y));
+    const m = this.world.map, c = this.cam;
+    c.cx = Math.max(0, Math.min(m.width, c.cx));
+    c.cy = Math.max(0, Math.min(m.height, c.cy));
   }
 
   private toWorld(sx: number, sy: number): Point {
-    return { x: this.view.x + sx / this.view.zoom, y: this.view.y + sy / this.view.zoom };
+    return this.cam.toWorld(sx, sy);
+  }
+
+  private zoomBy(f: number, sx = this.cam.W / 2, sy = this.cam.H / 2) {
+    const before = this.toWorld(sx, sy);
+    this.cam.zoom = Math.max(0.2, Math.min(MAX_ZOOM, this.cam.zoom * f));
+    const after = this.toWorld(sx, sy);
+    this.cam.cx += before.x - after.x;
+    this.cam.cy += before.y - after.y;
+    this.clampView();
   }
 
   private panKeys(dt: number) {
-    const sp = (900 / this.view.zoom) * dt * 0.6;
-    let moved = false;
-    if (this.keys.has("a") || this.keys.has("arrowleft")) (this.view.x -= sp), (moved = true);
-    if (this.keys.has("d") || this.keys.has("arrowright")) (this.view.x += sp), (moved = true);
-    if (this.keys.has("w") || this.keys.has("arrowup")) (this.view.y -= sp), (moved = true);
-    if (this.keys.has("s") || this.keys.has("arrowdown")) (this.view.y += sp), (moved = true);
-    if (moved) this.clampView();
+    const sp = 600 * dt;
+    let dx = 0, dy = 0;
+    if (this.keys.has("a") || this.keys.has("arrowleft")) dx -= sp;
+    if (this.keys.has("d") || this.keys.has("arrowright")) dx += sp;
+    if (this.keys.has("w") || this.keys.has("arrowup")) dy -= sp;
+    if (this.keys.has("s") || this.keys.has("arrowdown")) dy += sp;
+    if (dx || dy) {
+      const d = this.cam.screenDelta(dx, dy);
+      this.cam.cx += d.x;
+      this.cam.cy += d.y;
+      this.clampView();
+    }
   }
 
   // ------------------------------------------------------------ Eingabe
@@ -146,7 +162,7 @@ export class Game {
     for (const u of this.world.units) {
       if (!filter(u) || !this.renderer.isShown(u)) continue;
       const d = Math.hypot(u.x - p.x, u.y - p.y);
-      if (d < this.renderer.hitRadius(u, this.view.zoom) && d < bd) {
+      if (d < this.renderer.hitRadius(u, this.cam.zoom) && d < bd) {
         bd = d;
         best = u;
       }
@@ -170,17 +186,16 @@ export class Game {
     this.on(c, "contextmenu", (e) => e.preventDefault());
     this.on(c, "wheel", (e) => {
       e.preventDefault();
-      const before = this.toWorld(e.offsetX, e.offsetY);
-      const f = e.deltaY < 0 ? 1.15 : 1 / 1.15;
-      this.view.zoom = Math.max(0.2, Math.min(MAX_ZOOM, this.view.zoom * f));
-      this.view.x = before.x - e.offsetX / this.view.zoom;
-      this.view.y = before.y - e.offsetY / this.view.zoom;
-      this.clampView();
+      this.zoomBy(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.offsetX, e.offsetY);
     });
     this.on(c, "mousedown", (e) => {
       if (e.button === 1) {
         e.preventDefault();
-        this.drag = { mode: "pan", sx: e.offsetX, sy: e.offsetY, vx: this.view.x, vy: this.view.y };
+        this.drag = { mode: "pan", sx: e.offsetX, sy: e.offsetY, vx: this.cam.cx, vy: this.cam.cy };
+      } else if (e.button === 0 && this.ov.trenchMode) {
+        const p = this.toWorld(e.offsetX, e.offsetY);
+        this.drag = { mode: "trench", sx: e.offsetX, sy: e.offsetY, vx: 0, vy: 0 };
+        this.ov.trenchLine = { a: p, b: p };
       } else if (e.button === 0) {
         this.drag = { mode: "box", sx: e.offsetX, sy: e.offsetY, vx: 0, vy: 0 };
       } else if (e.button === 2) {
@@ -192,9 +207,14 @@ export class Game {
       const sx = e.clientX - r.left, sy = e.clientY - r.top;
       this.ov.hoverWorld = this.toWorld(sx, sy);
       if (!this.drag) return;
+      if (this.drag.mode === "trench" && this.ov.trenchLine) {
+        this.ov.trenchLine.b = this.toWorld(sx, sy);
+        return;
+      }
       if (this.drag.mode === "pan") {
-        this.view.x = this.drag.vx - (sx - this.drag.sx) / this.view.zoom;
-        this.view.y = this.drag.vy - (sy - this.drag.sy) / this.view.zoom;
+        const dd = this.cam.screenDelta(sx - this.drag.sx, sy - this.drag.sy);
+        this.cam.cx = this.drag.vx - dd.x;
+        this.cam.cy = this.drag.vy - dd.y;
         this.clampView();
       } else if (Math.hypot(sx - this.drag.sx, sy - this.drag.sy) > 5 && !this.ov.placing && !this.ov.fireMode) {
         this.ov.box = { x0: this.drag.sx, y0: this.drag.sy, x1: sx, y1: sy };
@@ -204,14 +224,26 @@ export class Game {
       if (!this.drag) return;
       const d = this.drag;
       this.drag = null;
+      if (d.mode === "trench") {
+        const l = this.ov.trenchLine;
+        if (l) this.world.orderTrench(this.selectedUnits(), l.a, l.b);
+        this.ov.trenchLine = null;
+        this.ov.trenchMode = false;
+        this.updateUI(true);
+        return;
+      }
       if (d.mode !== "box" || e.button !== 0) return;
       const r = c.getBoundingClientRect();
       const sx = e.clientX - r.left, sy = e.clientY - r.top;
       if (this.ov.box) {
-        const a = this.toWorld(Math.min(d.sx, sx), Math.min(d.sy, sy));
-        const b = this.toWorld(Math.max(d.sx, sx), Math.max(d.sy, sy));
+        // Auswahl im Bildschirmrechteck (funktioniert in beiden Ansichten)
+        const x0 = Math.min(d.sx, sx), x1 = Math.max(d.sx, sx), y0 = Math.min(d.sy, sy), y1 = Math.max(d.sy, sy);
         if (!e.shiftKey) this.ov.selected.clear();
-        for (const u of this.world.units) if (this.isOwn(u) && u.x >= a.x && u.x <= b.x && u.y >= a.y && u.y <= b.y) this.ov.selected.add(u.id);
+        for (const u of this.world.units) {
+          if (!this.isOwn(u)) continue;
+          const p = this.cam.toScreen(u.x, u.y);
+          if (p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1) this.ov.selected.add(u.id);
+        }
         this.ov.box = null;
         return;
       }
@@ -220,8 +252,7 @@ export class Game {
     this.on(c, "dblclick", (e) => {
       const u = this.unitAt(e.offsetX, e.offsetY, this.isOwn);
       if (!u) return;
-      const a = this.toWorld(0, 0), b = this.toWorld(c.width, c.height);
-      for (const v of this.world.units) if (this.isOwn(v) && v.def.id === u.def.id && v.x >= a.x && v.x <= b.x && v.y >= a.y && v.y <= b.y) this.ov.selected.add(v.id);
+      for (const v of this.world.units) if (this.isOwn(v) && v.def.id === u.def.id && this.cam.visible(v.x, v.y, 0)) this.ov.selected.add(v.id);
     });
     this.on(window, "keydown", (e) => {
       if ((e.target as HTMLElement)?.tagName === "INPUT") return;
@@ -233,16 +264,20 @@ export class Game {
         this.paused = !this.paused;
       } else if (k === "1" || k === "2" || k === "3") this.speed = k === "1" ? 1 : k === "2" ? 2 : 4;
       else if (k === "escape") {
-        if (this.ov.placing || this.ov.fireMode) {
+        if (this.ov.placing || this.ov.fireMode || this.ov.trenchMode) {
           this.ov.placing = null;
           this.ov.fireMode = false;
+          this.ov.trenchMode = false;
         } else this.ov.selected.clear();
       } else if (k === "s" && !e.shiftKey) this.world.orderStop(sel);
       else if (k === "h") this.world.setHoldFire(sel, !sel.every((u) => u.holdFire));
       else if (k === "f") this.ov.fireMode = sel.some((u) => u.def.weapons.some((w) => w.indirect));
       else if (k === "r") this.ov.showRanges = !this.ov.showRanges;
-      else if (k === "+" || k === "=") this.view.zoom = Math.min(MAX_ZOOM, this.view.zoom * 1.2);
-      else if (k === "-") this.view.zoom = Math.max(0.2, this.view.zoom / 1.2);
+      else if (k === "+" || k === "=") this.zoomBy(1.2);
+      else if (k === "-") this.zoomBy(1 / 1.2);
+      else if (k === "v") this.cam.iso = !this.cam.iso;
+      else if (k === "g") this.world.orderDig(sel);
+      else if (k === "t") this.ov.trenchMode = sel.some((u) => !u.armored);
       this.updateUI(true);
     });
     this.on(window, "keyup", (e) => this.keys.delete(e.key.toLowerCase()));
@@ -337,6 +372,8 @@ export class Game {
         Linksklick / Rahmen: auswählen · Doppelklick: alle gleichen<br>
         Rechtsklick: bewegen · auf Feind: angreifen<br>
         <kbd>F</kbd> Feuerauftrag (Mörser, Artillerie) · <kbd>H</kbd> Feuer halten<br>
+        <kbd>G</kbd> Eingraben · <kbd>T</kbd> + Linie ziehen: Graben ausheben<br>
+        <kbd>V</kbd> isometrisch / Draufsicht<br>
         <kbd>X</kbd> Halt · <kbd>R</kbd> Reichweiten · <kbd>Leertaste</kbd> Pause<br>
         <kbd>WASD</kbd>/Pfeile, mittlere Maustaste: Kamera<br>Mausrad: von der Lagekarte bis zur Nahansicht<br>
         <a href="#" id="hidehelp" style="color:var(--muted)">ausblenden</a>
@@ -359,6 +396,8 @@ export class Game {
       if (a === "stop") this.world.orderStop(sel);
       if (a === "hold") this.world.setHoldFire(sel, !sel.every((u) => u.holdFire));
       if (a === "fire") this.ov.fireMode = true;
+      if (a === "dig") this.world.orderDig(sel);
+      if (a === "trench") this.ov.trenchMode = true;
       this.updateUI(true);
     });
 
@@ -391,7 +430,7 @@ export class Game {
         if (this.world.phase === "setup") {
           this.ov.placing = this.ov.placing === id ? null : id;
         } else if (this.world.phase === "battle") {
-          const cy = this.view.y + this.canvas.height / this.view.zoom / 2;
+          const cy = this.cam.cy;
           const u = this.world.buy(side, id, undefined, cy);
           if (u) this.ov.selected = new Set([u.id]);
         }
@@ -456,7 +495,7 @@ export class Game {
     if (this.world.phase !== "battle" || !this.player) return "";
     const hold = sel.every((u) => u.holdFire);
     const arty = sel.some((u) => u.def.weapons.some((w) => w.indirect));
-    return `<div class="btns"><button data-act="stop">Halt (X)</button><button data-act="hold" class="${hold ? "on" : ""}">Feuer halten (H)</button>${arty ? `<button data-act="fire" class="${this.ov.fireMode ? "on" : ""}">Feuerauftrag (F)</button>` : ""}</div>`;
+    return `<div class="btns"><button data-act="stop">Halt (X)</button><button data-act="hold" class="${hold ? "on" : ""}">Feuer halten (H)</button>${arty ? `<button data-act="fire" class="${this.ov.fireMode ? "on" : ""}">Feuerauftrag (F)</button>` : ""}${sel.some((u) => !u.armored) ? `<button data-act="dig" class="${sel.some((u) => u.dig?.kind === "hole") ? "on" : ""}">Eingraben (G)</button><button data-act="trench" class="${this.ov.trenchMode ? "on" : ""}">Graben ziehen (T)</button>` : ""}</div>`;
   }
 
   private unitHtml(u: Unit): string {

@@ -77,6 +77,11 @@ export class AI {
       }
       if (u.order.type === "attack") continue;
       const idle = !u.path.length;
+      // am Ziel angekommen: eingraben (ausser Aufklärung)
+      if (idle && !u.armored && !u.dig && !u.ai.dug && u.ai.task === "move" && u.def.category !== "recon") {
+        w.orderDig([u]);
+        u.ai.dug = true;
+      }
       if (!u.ai.task || w.time > u.ai.until || (idle && u.ai.task === "move" && w.time > u.ai.until - 15)) {
         this.assign(u, own);
       }
@@ -106,6 +111,10 @@ export class AI {
     if (u.def.category === "art") {
       u.ai.task = "hold";
       u.ai.dest = null;
+      if (!u.ai.dug) {
+        w.orderDig([u]);
+        u.ai.dug = true;
+      }
       return;
     }
     // Zone gewichtet zufällig wählen
@@ -147,6 +156,7 @@ export class AI {
     for (let i = 0; i < 8 && SPEED_FACTOR.foot[terrainAt(w.map, dest.x, dest.y)] === 0; i++) dest.x += dirX * 40;
     u.ai.task = "move";
     u.ai.dest = dest;
+    u.ai.dug = false;
     w.orderMove([u], dest);
   }
 }

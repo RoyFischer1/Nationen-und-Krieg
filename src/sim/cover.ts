@@ -35,7 +35,7 @@ export const COVER_NAME: Record<CoverKind, string> = {
   corner: "Hausecke",
   crater: "Trichter",
   wreck: "Wrack",
-  trench: "Graben",
+  trench: "Schützenloch/Graben",
 };
 
 const CELL = 20;

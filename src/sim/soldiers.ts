@@ -39,7 +39,27 @@ export interface Soldier {
   /** ID des Verwundeten, den er gerade birgt */
   rescue: number;
   rescueT: number;
+  /** Index der Grabarbeit in world.works oder -1 */
+  dig: number;
 }
+
+/** Erdarbeit: Schützenloch oder ein 3-m-Stück Graben */
+export interface Work {
+  x: number;
+  y: number;
+  kind: "hole" | "trench";
+  /** Richtung des Grabens (für die Zeichnung) */
+  a: number;
+  progress: number;
+  done: boolean;
+  /** ID des grabenden Soldaten (0 = niemand) */
+  digger: number;
+  /** Einheit, der die Arbeit zugeteilt ist */
+  unit: number;
+}
+
+/** Sekunden Arbeit für einen Mann */
+const DIG_TIME = { hole: 20, trench: 9 };
 
 const CREW = new Set(["atgun", "fieldgun", "howitzer", "mortar", "mg", "atrifle"]);
 
@@ -65,7 +85,7 @@ export function initMen(world: World, u: Unit) {
   const ws = assignWeapons(u);
   u.men = ws.map((weapon) => ({
     id: world.nextSoldierId(), x: u.x, y: u.y, face: u.heading, state: "ok" as SoldierState, bleed: 0, cover: -1,
-    prone: false, moving: false, weapon, cool: world.rng.range(0, 3), lastFired: -99, rescue: 0, rescueT: 0,
+    prone: false, moving: false, weapon, cool: world.rng.range(0, 3), lastFired: -99, rescue: 0, rescueT: 0, dig: -1,
   }));
   // Wie viele Männer tragen jede Waffe? (für die Feuerrate pro Mann)
   u.carriers = u.def.weapons.map((_, i) => Math.max(1, ws.filter((w) => w === i).length));
@@ -151,7 +171,11 @@ export function updateMen(world: World, u: Unit, dt: number) {
     u.coverAt = t + 3;
     findCover(world, u, fit);
   }
-  if (u.moving) for (const s of fit) releaseCover(world, s);
+  if (u.moving) for (const s of fit) {
+    releaseCover(world, s);
+    stopDig(world, s);
+  }
+  if (u.dig && !u.moving && !routed) assignDigs(world, u, fit);
 
   // Verwundete bergen
   if (t >= u.rescueAt) {
@@ -208,7 +232,21 @@ export function updateMen(world: World, u: Unit, dt: number) {
     }
     // Ziel bestimmen
     let target: Point;
-    if (s.rescue) {
+    if (s.dig >= 0 && !u.moving && !s.rescue) {
+      const wk = world.works[s.dig];
+      if (Math.hypot(s.x - wk.x, s.y - wk.y) < 0.7) {
+        s.moving = false;
+        s.prone = false;
+        s.face = u.threat;
+        let rate = 1 / DIG_TIME[wk.kind];
+        if (pinned) rate *= 0.3;
+        if (world.time - s.lastFired < 2) rate *= 0.3;
+        wk.progress += rate * dt;
+        if (wk.progress >= 1) finishWork(world, u, s);
+        continue;
+      }
+      target = { x: wk.x, y: wk.y };
+    } else if (s.rescue) {
       const w = u.men.find((o) => o.id === s.rescue);
       if (!w || w.state !== "wounded") {
         s.rescue = 0;
@@ -271,6 +309,66 @@ export function updateMen(world: World, u: Unit, dt: number) {
   u.coverRatio = fitNow.length ? inCover / fitNow.length : 0;
 }
 
+function stopDig(world: World, s: Soldier) {
+  if (s.dig >= 0) {
+    const wk = world.works[s.dig];
+    if (wk.digger === s.id) wk.digger = 0;
+    s.dig = -1;
+  }
+}
+
+/** Arbeit verteilen: Schützenlöcher an der eigenen Stelle, Grabenstücke reihum */
+function assignDigs(world: World, u: Unit, fit: Soldier[]) {
+  const d = u.dig!;
+  let open = 0;
+  fit.forEach((s, i) => {
+    if (s.rescue) return;
+    if (s.dig >= 0) {
+      open++;
+      return;
+    }
+    if (d.kind === "hole") {
+      // schon in einem fertigen Loch oder Graben?
+      if (s.cover >= 0 && world.cover.points[s.cover].kind === "trench") return;
+      if (d.assigned.has(s.id)) return;
+      d.assigned.add(s.id);
+      const slot = s.cover >= 0 ? world.cover.points[s.cover] : haltSlot(u, i, u.men.length);
+      releaseCover(world, s);
+      s.dig = world.addWork({ x: slot.x, y: slot.y, kind: "hole", a: u.threat, unit: u.id });
+      world.works[s.dig].digger = s.id;
+      open++;
+    } else {
+      const idx = d.works.find((wi) => !world.works[wi].done && !world.works[wi].digger);
+      if (idx === undefined) return;
+      releaseCover(world, s);
+      s.dig = idx;
+      world.works[idx].digger = s.id;
+      open++;
+    }
+  });
+  const pending = d.kind === "trench" && d.works.some((wi) => !world.works[wi].done);
+  if (!open && !pending) {
+    u.dig = null;
+    u.coverAt = 0; // sofort die neue Deckung beziehen
+  }
+}
+
+function finishWork(world: World, u: Unit, s: Soldier) {
+  const wk = world.works[s.dig];
+  wk.done = true;
+  wk.digger = 0;
+  wk.progress = 1;
+  // Schützenloch und Graben: rundum gute Deckung, auch gegen Splitter
+  const ci = world.cover.add({ x: wk.x, y: wk.y, q: 0.25, qHe: 0.25, nx: 0, ny: 0, kind: "trench" });
+  s.dig = -1;
+  if (wk.kind === "hole" && ci >= 0) {
+    releaseCover(world, s);
+    world.cover.points[ci].occ = s.id;
+    s.cover = ci;
+  }
+  u.coverAt = 0;
+}
+
 function findCover(world: World, u: Unit, fit: Soldier[]) {
   if (isCrew(u)) return; // Bedienung bleibt am Geschütz
   if (u.def.mobility === "horse" && u.moving) return;
@@ -279,7 +377,7 @@ function findCover(world: World, u: Unit, fit: Soldier[]) {
   // Steht die Gruppe in oder an einem Haus, besetzt sie es zuerst
   const house = world.map.houses.findIndex((h) => Math.hypot(h.x - u.x, h.y - u.y) < Math.max(h.w, h.h) / 2 + 6 && h.kind !== "barn");
   fit.forEach((s, i) => {
-    if (s.rescue) return;
+    if (s.rescue || s.dig >= 0) return;
     const slot = haltSlot(u, i, u.men.length);
     if (s.cover >= 0) {
       // behalten, wenn die Deckung zur aktuellen Bedrohung noch passt
