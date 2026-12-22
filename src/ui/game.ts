@@ -6,6 +6,7 @@ import { MAX_ZOOM, Renderer, type Overlay, type View } from "../render/renderer"
 import { NATION_COLOR, NATION_NAME, symbolDataUrl } from "../render/symbols";
 import { AI } from "../sim/ai";
 import { TERRAIN_NAME, terrainAt, type Point } from "../sim/map";
+import { COVER_NAME } from "../sim/cover";
 import { RULES, World, enemyOf, type Unit } from "../sim/world";
 import type { GameConfig } from "./menu";
 
@@ -296,6 +297,7 @@ export class Game {
         if (w.inDeployZone(this.player!, q.x, q.y)) {
           u.x = q.x;
           u.y = q.y;
+          w.regroup(u);
         }
       });
       return;
@@ -462,8 +464,17 @@ export class Game {
     const state = u.state === "routed" ? "Rückzug" : u.state === "pinned" ? "Niedergehalten" : u.moving ? "In Bewegung" : u.setupLeft > 0 && d.setup > 0 ? "Geht in Stellung" : "Bereit";
     const strength = u.armored ? `${Math.max(0, Math.ceil(u.strength))}/${d.strength} Strukturpunkte` : `${Math.max(0, Math.ceil(u.strength))}/${d.strength} Mann`;
     const terr = TERRAIN_NAME[terrainAt(this.world.map, u.x, u.y)];
+    const wounded = u.men.filter((m) => m.state === "wounded").length;
+    const fallen = u.men.filter((m) => m.state === "dead").length;
+    const kinds = new Map<string, number>();
+    for (const m of u.men) if (m.state === "ok" && m.cover >= 0) {
+      const k = COVER_NAME[this.world.cover.points[m.cover].kind];
+      kinds.set(k, (kinds.get(k) ?? 0) + 1);
+    }
+    const coverTxt = u.armored ? "" : `<div class="row"><span>In Deckung: <b>${Math.round(u.coverRatio * 100)} %</b>${kinds.size ? " (" + [...kinds].map(([k, n]) => `${n} ${k}`).join(", ") + ")" : ""}</span>${wounded ? `<span style="color:#e0634a">Verwundet: ${wounded}</span>` : ""}${fallen ? `<span>Gefallen: ${fallen}</span>` : ""}</div>`;
     return `<h4 style="color:${NATION_COLOR[d.nation]}">${d.name}</h4>
       <div class="row"><span>${strength}</span><span>Zustand: <b>${state}</b></span><span>Unterdrückung: <b>${Math.round(u.supp)}</b></span><span>Gelände: ${terr}</span>${u.kills ? `<span>Abschüsse: ${u.kills}</span>` : ""}</div>
+      ${coverTxt}
       ${this.statsHtml(d, u)}
       <div class="note">${d.note}</div>
       ${this.buttonsHtml([u])}`;

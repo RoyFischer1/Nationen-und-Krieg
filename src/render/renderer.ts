@@ -10,7 +10,7 @@ import type { Nation } from "../data/types";
 import { unitById } from "../data/units1939";
 import { T, elevAt, type GameMap, type House, type Point } from "../sim/map";
 import type { Unit, World } from "../sim/world";
-import { drawSprite, spriteRadius } from "./sprites";
+import { drawBarrier, drawBody, drawSoft, drawSprite, spriteRadius, type ManView } from "./sprites";
 import { NATION_COLOR, symbolFor } from "./symbols";
 
 export const DETAIL_ZOOM = 1.6;
@@ -94,33 +94,27 @@ function drawCrossings(ctx: CanvasRenderingContext2D, m: GameMap, x0 = 0, y0 = 0
 }
 
 function drawTrees(ctx: CanvasRenderingContext2D, m: GameMap, x0: number, y0: number, x1: number, y1: number, detail: boolean) {
-  const n = detail ? 7 : 5;
+  const X0 = x0 * m.cell, Y0 = y0 * m.cell, X1 = x1 * m.cell, Y1 = y1 * m.cell;
+  const list = m.trees.filter((t) => t.x > X0 && t.x < X1 && t.y > Y0 && t.y < Y1);
   for (const pass of detail ? [0, 1, 2] : [1]) {
-    for (let cy = Math.max(0, y0); cy < Math.min(m.h, y1); cy++)
-      for (let cx = Math.max(0, x0); cx < Math.min(m.w, x1); cx++) {
-        if (m.terrain[cy * m.w + cx] !== T.FOREST) continue;
-        for (let k = 0; k < n; k++) {
-          const x = cx * m.cell + hash(cx * 7 + k, cy) * m.cell, y = cy * m.cell + hash(cx, cy * 5 + k) * m.cell;
-          const rr = 3.5 + hash(cx + k, cy + k) * 4.5;
-          const conifer = hash(cx * 3 + k, cy * 11) > 0.55;
-          if (pass === 0) {
-            ctx.fillStyle = "rgba(20,30,15,0.35)";
-            ctx.beginPath();
-            ctx.arc(x + 2.2, y + 2.2, rr, 0, Math.PI * 2);
-            ctx.fill();
-          } else if (pass === 1) {
-            ctx.fillStyle = conifer ? (k % 2 ? "#2f4a2c" : "#38553a") : k % 2 ? "#4a6a36" : "#5a7a40";
-            ctx.beginPath();
-            ctx.arc(x, y, rr, 0, Math.PI * 2);
-            ctx.fill();
-          } else {
-            ctx.fillStyle = conifer ? "rgba(90,120,80,0.35)" : "rgba(140,170,90,0.35)";
-            ctx.beginPath();
-            ctx.arc(x - rr * 0.3, y - rr * 0.3, rr * 0.5, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
+    list.forEach((t, k) => {
+      if (pass === 0) {
+        ctx.fillStyle = "rgba(20,30,15,0.35)";
+        ctx.beginPath();
+        ctx.arc(t.x + 2.2, t.y + 2.2, t.r, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (pass === 1) {
+        ctx.fillStyle = t.conifer ? (k % 2 ? "#2f4a2c" : "#38553a") : k % 2 ? "#4a6a36" : "#5a7a40";
+        ctx.beginPath();
+        ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = t.conifer ? "rgba(90,120,80,0.35)" : "rgba(140,170,90,0.35)";
+        ctx.beginPath();
+        ctx.arc(t.x - t.r * 0.3, t.y - t.r * 0.3, t.r * 0.5, 0, Math.PI * 2);
+        ctx.fill();
       }
+    });
   }
 }
 
@@ -239,6 +233,7 @@ export function renderTerrain(m: GameMap): TerrainLayers {
   drawRiver(ctx, m);
   drawRoads(ctx, m);
   drawCrossings(ctx, m);
+  for (const b of m.barriers) drawBarrier(ctx, b, false);
   drawTrees(ctx, m, 0, 0, m.w, m.h, false);
   return { base: c, contours: cc };
 }
@@ -266,6 +261,16 @@ function groundPattern(): HTMLCanvasElement {
     g.stroke();
   }
   return c;
+}
+
+/** Länge der Waffe in der Zeichnung */
+function weaponLen(name: string | undefined): number {
+  if (!name) return 0;
+  if (/MG|rkm|ckm/i.test(name)) return 1.4;
+  if (/Ur|ppanc/.test(name)) return 1.9;
+  if (/Flamm/.test(name)) return 0.8;
+  if (/Ladung|Granat/.test(name)) return 0.5;
+  return 0.9;
 }
 
 export class Renderer {
@@ -370,6 +375,10 @@ export class Renderer {
     }
 
     for (const h of m.houses) if (inView(h.x, h.y, 30)) drawHouse(ctx, h, detail);
+    if (detail) {
+      for (const b of m.barriers) if (inView((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, Math.hypot(b.x1 - b.x0, b.y1 - b.y0))) drawBarrier(ctx, b, true);
+      for (const f of w.fx) if (f.kind === "body" && inView(f.x0, f.y0, 5)) drawBody(ctx, f.side, f.x0, f.y0, f.heading ?? 0);
+    }
 
     if (w.phase === "setup") {
       for (const side of ["DE", "PL"] as Nation[]) {
@@ -490,11 +499,20 @@ export class Renderer {
           ctx.arc(u.x, u.y, r, 0, Math.PI * 2);
           ctx.stroke();
         }
-        drawSprite(ctx, {
-          look: u.def.look, side: u.side, id: u.id, x: u.x, y: u.y, heading: u.heading,
-          aim: this.aims.get(u.id) ?? u.heading, men: Math.max(1, u.strength), moving: u.moving,
-          firing: w.time - u.lastFired < 0.12, prone: u.state !== "ok" || !u.moving, time: w.time,
-        });
+        const aim = this.aims.get(u.id) ?? u.heading;
+        if (u.armored) {
+          drawSprite(ctx, {
+            look: u.def.look, side: u.side, id: u.id, x: u.x, y: u.y, heading: u.heading,
+            aim, men: Math.max(1, u.strength), moving: u.moving,
+            firing: w.time - u.lastFired < 0.12, prone: false, time: w.time,
+          });
+        } else {
+          const men: ManView[] = u.men.map((s) => ({
+            x: s.x, y: s.y, face: s.face, prone: s.prone, state: s.state, moving: s.moving, rescuing: !!s.rescue,
+            weaponLen: weaponLen(u.def.weapons[s.weapon]?.name), firing: w.time - s.lastFired < 0.12,
+          }));
+          drawSoft(ctx, { look: u.def.look, side: u.side, id: u.id, x: u.x, y: u.y, heading: u.heading, aim, moving: u.moving, firing: w.time - u.lastFired < 0.12, time: w.time, men });
+        }
         if (u.armored && u.ratio < 0.5) this.smoke(ctx, u.x, u.y, w.time, u.id, 0.5);
       }
       for (const f of w.fx) if (f.kind === "wreck" && w.time - f.t0 < 120 && inView(f.x0, f.y0, 20)) this.smoke(ctx, f.x0, f.y0, w.time, Math.round(f.x0), 1, w.time - f.t0 < 40);

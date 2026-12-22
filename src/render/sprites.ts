@@ -526,3 +526,241 @@ export function spriteRadius(look: Look): number {
   if (look.kind === "inf" || look.kind === "horse" || look.kind === "moto") return 9 * MAN;
   return 5 * MAN;
 }
+
+// ------------------------------------------------------------------ Soldaten aus der Simulation
+
+export interface ManView {
+  x: number;
+  y: number;
+  face: number;
+  prone: boolean;
+  state: "ok" | "wounded" | "stable" | "dead" | "gone";
+  weaponLen: number;
+  firing: boolean;
+  moving: boolean;
+  rescuing: boolean;
+}
+
+export interface SoftView {
+  look: Look;
+  side: Nation;
+  id: number;
+  x: number;
+  y: number;
+  heading: number;
+  aim: number;
+  moving: boolean;
+  firing: boolean;
+  time: number;
+  men: ManView[];
+}
+
+function horseFig(ctx: CanvasRenderingContext2D, p: Palette, x: number, y: number, a: number, rider: boolean, k: number) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(a);
+  ctx.scale(MAN, MAN);
+  ctx.fillStyle = "rgba(0,0,0,0.25)";
+  ctx.beginPath();
+  ctx.ellipse(0.3, 0.3, 1.5, 0.55, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = ["#5a3b25", "#6e4a2c", "#3d2a1d", "#7a5a3a"][k % 4];
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 1.3, 0.45, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.ellipse(1.45, 0, 0.5, 0.2, 0, 0, Math.PI * 2);
+  ctx.fill();
+  if (rider) {
+    ctx.fillStyle = p.uniform;
+    ctx.beginPath();
+    ctx.ellipse(-0.1, 0, 0.28, 0.42, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = p.helmet;
+    ctx.beginPath();
+    ctx.arc(-0.05, 0, 0.22, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function bikeFig(ctx: CanvasRenderingContext2D, p: Palette, x: number, y: number, a: number, riders: boolean) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(a);
+  ctx.scale(MAN, MAN);
+  ctx.fillStyle = "rgba(0,0,0,0.3)";
+  ctx.fillRect(-1.6, -0.4, 3.4, 2.2);
+  ctx.fillStyle = "#2a2a26";
+  ctx.fillRect(-1.7, -0.35, 3.4, 0.7);
+  ctx.fillStyle = p.gun;
+  rrect(ctx, -1.2, 0.55, 2.4, 1.1, 0.4);
+  ctx.fill();
+  if (riders) {
+    ctx.fillStyle = p.helmet;
+    ctx.beginPath();
+    ctx.arc(-0.3, 0, 0.32, 0, Math.PI * 2);
+    ctx.arc(0, 1.1, 0.32, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+/** Soldat, auch verwundet (rote Markierung) oder versorgt (weisser Verband) */
+export function drawMan(ctx: CanvasRenderingContext2D, side: Nation, m: ManView) {
+  const p = PAL[side];
+  const down = m.state !== "ok";
+  soldier(ctx, p, m.x, m.y, m.face, m.prone || down, down ? 0 : m.weaponLen, m.firing);
+  if (m.state === "wounded" || m.state === "stable") {
+    ctx.fillStyle = m.state === "wounded" ? "#c4302b" : "#f2f2ee";
+    ctx.beginPath();
+    ctx.arc(m.x, m.y - 0.4, 0.45, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+/** Gefallener Soldat */
+export function drawBody(ctx: CanvasRenderingContext2D, side: Nation, x: number, y: number, a: number) {
+  const p = PAL[side];
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(a);
+  ctx.scale(BODY, BODY);
+  ctx.globalAlpha *= 0.85;
+  ctx.fillStyle = p.uniform;
+  ctx.beginPath();
+  ctx.ellipse(-0.45, 0, 0.85, 0.26, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = p.helmet;
+  ctx.beginPath();
+  ctx.arc(0.45, 0.1, 0.2, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
+
+/** Ungepanzerte Einheit: Geschütz bzw. Pferde und Motorräder, dazu jeder Soldat an seiner Position */
+export function drawSoft(ctx: CanvasRenderingContext2D, v: SoftView) {
+  const p = PAL[v.side];
+  const k = v.look.kind;
+  const sv: SpriteState = { look: v.look, side: v.side, id: v.id, x: v.x, y: v.y, heading: v.heading, aim: v.aim, men: 0, moving: v.moving, firing: v.firing, prone: false, time: v.time };
+  if (k === "atgun" || k === "fieldgun" || k === "howitzer") gunBody(ctx, sv, p);
+  if (k === "mortar") mortarBody(ctx, sv, p);
+  if (k === "horse" && !v.moving) {
+    // Pferdehalter hinter der Linie
+    const ca = Math.cos(v.aim), sa = Math.sin(v.aim);
+    for (let i = 0; i < 4; i++) {
+      const bx = -22 - (i % 2) * 3, by = (i - 1.5) * 4;
+      horseFig(ctx, p, v.x + bx * ca - by * sa, v.y + bx * sa + by * ca, v.aim + 0.2, i === 0, i);
+    }
+  }
+  v.men.forEach((m, i) => {
+    if (m.state === "dead" || m.state === "gone") return;
+    if (k === "horse" && v.moving && m.state === "ok" && !m.rescuing) {
+      horseFig(ctx, p, m.x, m.y, m.face, true, i);
+      return;
+    }
+    if (k === "moto" && v.moving && m.state === "ok" && !m.rescuing) {
+      if (i % 3 === 0) bikeFig(ctx, p, m.x, m.y, m.face, true);
+      return;
+    }
+    drawMan(ctx, v.side, m);
+  });
+}
+
+function gunBody(ctx: CanvasRenderingContext2D, s: SpriteState, p: Palette) {
+  const big = s.look.kind === "howitzer" || s.look.kind === "fieldgun";
+  const sc = (big ? 1.3 : 1) * GUN;
+  ctx.save();
+  ctx.translate(s.x, s.y);
+  ctx.rotate(s.aim);
+  ctx.fillStyle = "rgba(0,0,0,0.25)";
+  ctx.fillRect(-0.5 * sc + 0.6, -1.3 * sc + 0.6, 1.1 * sc, 2.6 * sc);
+  ctx.strokeStyle = p.dark;
+  ctx.lineWidth = 0.25 * sc;
+  ctx.beginPath();
+  if (s.moving) {
+    ctx.moveTo(0, 0);
+    ctx.lineTo(-3.5 * sc, 0);
+  } else {
+    ctx.moveTo(0, -0.3);
+    ctx.lineTo(-3.4 * sc, -1.4 * sc);
+    ctx.moveTo(0, 0.3);
+    ctx.lineTo(-3.4 * sc, 1.4 * sc);
+  }
+  ctx.stroke();
+  ctx.fillStyle = "#1e1c1a";
+  ctx.fillRect(-0.45 * sc, -1.25 * sc, 0.9 * sc, 0.3 * sc);
+  ctx.fillRect(-0.45 * sc, 0.95 * sc, 0.9 * sc, 0.3 * sc);
+  const bl = (s.look.barrel ?? 2) * GUN * 1.2, bw = (s.look.bore ?? 0.12) * GUN * 2;
+  ctx.fillStyle = p.dark;
+  ctx.fillRect(-0.6, -bw / 2, bl + 0.6, bw);
+  ctx.fillStyle = p.gun;
+  ctx.fillRect(0.1, -1.0 * sc, 0.25, 2.0 * sc);
+  if (s.firing) flash(ctx, bl + 0.4, 0, 1.3 * sc);
+  ctx.restore();
+}
+
+function mortarBody(ctx: CanvasRenderingContext2D, s: SpriteState, p: Palette) {
+  ctx.save();
+  ctx.translate(s.x, s.y);
+  ctx.rotate(s.aim);
+  ctx.scale(GUN, GUN);
+  ctx.fillStyle = p.dark;
+  ctx.fillRect(-0.4, -0.4, 0.8, 0.8);
+  ctx.strokeStyle = p.dark;
+  ctx.lineWidth = 0.18;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(1.1, 0);
+  ctx.stroke();
+  if (s.firing) flash(ctx, 1.2, 0, 0.8);
+  ctx.restore();
+}
+
+const BARRIER_STYLE = {
+  hedge: { color: "#3d5a2c", width: 2.6, top: "#557a3a" },
+  fence: { color: "#6e5638", width: 0.5, top: "#8a6e48" },
+  wall: { color: "#7d7a72", width: 1.1, top: "#9a978e" },
+} as const;
+
+/** Hecken, Zäune, Mauern */
+export function drawBarrier(ctx: CanvasRenderingContext2D, b: { x0: number; y0: number; x1: number; y1: number; kind: "hedge" | "fence" | "wall" }, detail: boolean) {
+  const st = BARRIER_STYLE[b.kind];
+  ctx.lineCap = "round";
+  ctx.strokeStyle = "rgba(0,0,0,0.25)";
+  ctx.lineWidth = st.width + 0.8;
+  ctx.beginPath();
+  ctx.moveTo(b.x0 + 0.8, b.y0 + 0.8);
+  ctx.lineTo(b.x1 + 0.8, b.y1 + 0.8);
+  ctx.stroke();
+  ctx.strokeStyle = st.color;
+  ctx.lineWidth = st.width;
+  ctx.beginPath();
+  ctx.moveTo(b.x0, b.y0);
+  ctx.lineTo(b.x1, b.y1);
+  ctx.stroke();
+  if (!detail) return;
+  const len = Math.hypot(b.x1 - b.x0, b.y1 - b.y0);
+  const ux = (b.x1 - b.x0) / len, uy = (b.y1 - b.y0) / len;
+  if (b.kind === "hedge") {
+    ctx.fillStyle = st.top;
+    for (let d = 0; d < len; d += 1.8) {
+      const r = 0.9 + rnd(Math.round(b.x0 + d), Math.round(b.y0)) * 0.6;
+      ctx.beginPath();
+      ctx.arc(b.x0 + ux * d - uy * 0.3, b.y0 + uy * d + ux * 0.3, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (b.kind === "fence") {
+    ctx.fillStyle = "#4a3a26";
+    for (let d = 0; d < len; d += 2.5) ctx.fillRect(b.x0 + ux * d - 0.25, b.y0 + uy * d - 0.25, 0.5, 0.5);
+  } else {
+    ctx.strokeStyle = "rgba(60,58,52,0.6)";
+    ctx.lineWidth = 0.1;
+    for (let d = 0; d < len; d += 0.9) {
+      ctx.beginPath();
+      ctx.moveTo(b.x0 + ux * d - uy * 0.5, b.y0 + uy * d + ux * 0.5);
+      ctx.lineTo(b.x0 + ux * d + uy * 0.5, b.y0 + uy * d - ux * 0.5);
+      ctx.stroke();
+    }
+  }
+}

@@ -12,12 +12,14 @@ import { isArmored, type Nation, type UnitDef, type Weapon } from "../data/types
 import { ALL_UNITS, unitById } from "../data/units1939";
 import { COVER, CONCEAL, SPEED_FACTOR, cellOf, generateMap, lineOfSight, terrainAt, type GameMap, type Point } from "./map";
 import { findPath } from "./pathfinding";
+import { CoverGrid } from "./cover";
+import { able, blast, fireMen, initMen, isCrew, placeMen, shootSoft, updateMen, type Soldier } from "./soldiers";
 import { Rng } from "./rng";
 
 export const RULES = {
   /** Szenario: Die Wehrmacht greift mit mehr Kräften an, Polen verteidigt näher an den Dörfern */
-  deployBudget: { DE: 1000, PL: 850 } as Record<Nation, number>,
-  incomePerSec: { DE: 0.55, PL: 0.45 } as Record<Nation, number>,
+  deployBudget: { DE: 1050, PL: 850 } as Record<Nation, number>,
+  incomePerSec: { DE: 0.58, PL: 0.45 } as Record<Nation, number>,
   scoreToWin: 1500,
   timeLimit: 25 * 60,
   spotInterval: 0.5,
@@ -69,6 +71,18 @@ export class Unit {
   /** frei für die KI */
   ai: { task: string; until: number; dest: Point | null } = { task: "", until: 0, dest: null };
   kills = 0;
+  /** einzelne Soldaten (nur ungepanzerte Einheiten) */
+  men: Soldier[] = [];
+  /** Anzahl Träger je Waffe */
+  carriers: number[] = [];
+  /** Spur des Ankers, der die Soldaten im Marsch folgen */
+  trail: Point[] = [];
+  /** Richtung der Bedrohung (Winkel) */
+  threat = 0;
+  coverAt = 0;
+  rescueAt = 0;
+  /** Anteil der Soldaten in Deckung */
+  coverRatio = 0;
 
   constructor(id: number, def: UnitDef, side: Nation, x: number, y: number) {
     this.id = id;
@@ -77,6 +91,7 @@ export class Unit {
     this.x = x;
     this.y = y;
     this.heading = side === "DE" ? 0 : Math.PI;
+    this.threat = this.heading;
     this.strength = def.strength;
     this.weapons = def.weapons.map((w) => ({ w, cooldown: 0, ammo: w.ammo ?? Infinity, target: -1 }));
   }
@@ -92,7 +107,7 @@ export class Unit {
 }
 
 export interface Fx {
-  kind: "tracer" | "boom" | "wreck" | "muzzle" | "crater";
+  kind: "tracer" | "boom" | "wreck" | "muzzle" | "crater" | "body";
   x0: number;
   y0: number;
   x1: number;
@@ -144,10 +159,13 @@ export class World {
   private spotTimer = 0;
   private zoneTimer = 0;
   private losCache = new Map<number, boolean>();
+  readonly cover: CoverGrid;
+  private soldierSeq = 1;
 
   constructor(opts: WorldOptions) {
     this.rng = new Rng(opts.seed ?? 1939);
     this.map = generateMap(opts.seed ?? 1939);
+    this.cover = new CoverGrid(this.map);
     this.player = opts.player;
     const mk = (n: Nation): SideState => ({ points: RULES.deployBudget[n], score: 0, ai: opts.player !== n, lost: 0, destroyed: 0 });
     this.sides = { DE: mk("DE"), PL: mk("PL") };
@@ -194,6 +212,7 @@ export class World {
     const u = new Unit(this.nextId++, def, side, px, py);
     u.setupLeft = this.phase === "setup" ? 0 : def.setup;
     for (const ws of u.weapons) ws.cooldown = this.rng.range(0, 2);
+    initMen(this, u);
     this.units.push(u);
     if (this.phase === "battle" && side === this.player) this.log(`Verstärkung eingetroffen: ${def.name}`, side);
     return u;
@@ -295,7 +314,12 @@ export class World {
       this.updateMorale(u, dt);
       this.updateOrder(u);
       this.move(u, dt);
-      this.fire(u, dt);
+      if (u.armored) this.fire(u, dt);
+      else {
+        this.updateThreat(u);
+        updateMen(this, u, dt);
+        fireMen(this, u, dt);
+      }
     }
 
     this.zoneTimer -= dt;
@@ -319,6 +343,7 @@ export class World {
   /** Granattrichter bleiben 15 Minuten sichtbar (höchstens 400 gleichzeitig) */
   private addCrater(x: number, y: number, r: number, t0: number) {
     this.fx.push({ kind: "crater", x0: x, y0: y, x1: x, y1: y, t0, dur: 900, r, hit: false, side: "DE" });
+    if (r >= 1.4) this.cover.add({ x, y, q: 0.5, qHe: 0.45, nx: 0, ny: 0, kind: "crater" });
     if (++this.craters > 400) {
       const i = this.fx.findIndex((f) => f.kind === "crater");
       if (i >= 0) this.fx.splice(i, 1);
@@ -328,9 +353,16 @@ export class World {
 
   private kill(u: Unit) {
     u.dead = true;
+    for (const s of u.men) if (s.state === "wounded" || s.state === "stable") this.addBody(u, s);
     this.sides[u.side].lost += u.def.cost;
     this.sides[enemyOf(u.side)].destroyed += u.def.cost;
-    if (u.armored) this.fx.push({ kind: "wreck", x0: u.x, y0: u.y, x1: u.x, y1: u.y, t0: this.time, dur: 1e9, r: 10, hit: true, side: u.side, defId: u.def.id, heading: u.heading });
+    if (u.armored) {
+      this.fx.push({ kind: "wreck", x0: u.x, y0: u.y, x1: u.x, y1: u.y, t0: this.time, dur: 1e9, r: 10, hit: true, side: u.side, defId: u.def.id, heading: u.heading });
+      for (let k = 0; k < 4; k++) {
+        const a = u.heading + (k * Math.PI) / 2;
+        this.cover.add({ x: u.x + Math.cos(a) * 6, y: u.y + Math.sin(a) * 6, q: 0.35, qHe: 0.5, nx: -Math.cos(a), ny: -Math.sin(a), kind: "wreck" });
+      }
+    }
     const who = u.side === this.player ? "Verloren" : "Vernichtet";
     this.log(`${who}: ${u.def.name}`, u.side);
   }
@@ -351,6 +383,7 @@ export class World {
     if (target.moving) c *= 1.25;
     if (this.time - target.lastFired < 4) c *= 1.8;
     if (target.armored && target.moving) c *= 1.2; // Motorenlärm
+    if (!target.armored) c *= 1 - 0.35 * target.coverRatio; // Hecken und Mauern verbergen
     return Math.max(60, observer.def.vision * Math.min(1.2, c));
   }
 
@@ -465,8 +498,8 @@ export class World {
     if (!u.path.length) {
       u.moving = false;
       u.setupLeft = Math.max(0, u.setupLeft - dt);
-      // stehende Fahrzeuge drehen die Front zum Ziel
-      if (u.armored) {
+      // stehende Fahrzeuge und Geschütze drehen die Front zum Ziel
+      if (u.armored || isCrew(u)) {
         const tid = u.weapons.find((w) => w.target >= 0)?.target;
         const t = tid !== undefined ? this.get(tid) : undefined;
         if (t) this.turn(u, Math.atan2(t.y - u.y, t.x - u.x), dt);
@@ -518,14 +551,14 @@ export class World {
         if (u.moving) continue;
         const p = this.indirectTarget(u, ws.w);
         if (!p) continue;
-        this.shootIndirect(u, ws, p);
+        this.shootIndirectFrom(u, ws, p);
       } else {
         if (ws.target < 0) continue;
         const forced = u.order.type === "attack" && u.order.target === ws.target;
         if (u.holdFire && !forced) continue;
         const t = this.get(ws.target);
         if (!t || t.dead) continue;
-        this.shootDirect(u, ws, t);
+        this.shootDirectFrom(u, ws, t);
       }
       ws.cooldown = (60 / ws.w.rof) * this.rng.range(0.8, 1.2);
     }
@@ -555,27 +588,28 @@ export class World {
     return best ? { x: best.x, y: best.y } : null;
   }
 
-  private shootDirect(u: Unit, ws: WeaponState, t: Unit) {
+  /** Direktfeuer aus (ox, oy). share = Anteil des Schützen an der Gruppenfeuerkraft */
+  shootDirectFrom(u: Unit, ws: WeaponState, t: Unit, ox = u.x, oy = u.y, share = 1, moving = u.moving) {
     const w = ws.w;
-    const d = Math.hypot(t.x - u.x, t.y - u.y);
-    const cover = COVER[terrainAt(this.map, t.x, t.y)];
+    const d = Math.hypot(t.x - ox, t.y - oy);
     let acc = w.acc * (1 - 0.55 * d / w.range);
-    if (u.moving) acc *= u.armored ? 0.5 : 0.35;
+    if (moving) acc *= u.armored ? 0.5 : 0.35;
     acc *= 1 - u.supp / 160;
-    acc *= t.armored ? Math.sqrt(cover.hit) : cover.hit;
-    if (t.armored && t.moving) acc *= 0.8;
     if (t.def.stealth < 0.5) acc *= 0.85; // kleine Ziele
-    const hit = this.rng.next() < acc;
     u.lastFired = this.time;
     t.lastShotAt = this.time;
     ws.ammo -= 1;
     const big = w.he >= 1 || w.ap >= 30;
-    this.fx.push({ kind: "tracer", x0: u.x, y0: u.y, x1: t.x + this.rng.range(-8, 8), y1: t.y + this.rng.range(-8, 8), t0: this.time, dur: big ? 0.25 : 0.12, r: big ? 2 : 1, hit, side: u.side });
 
     if (t.armored) {
+      const cover = COVER[terrainAt(this.map, t.x, t.y)];
+      acc *= Math.sqrt(cover.hit);
+      if (t.moving) acc *= 0.8;
+      const hit = this.rng.next() < acc;
+      this.fx.push({ kind: "tracer", x0: ox, y0: oy, x1: t.x + this.rng.range(-4, 4), y1: t.y + this.rng.range(-4, 4), t0: this.time, dur: big ? 0.25 : 0.12, r: big ? 2 : 1, hit, side: u.side });
       if (!hit) return;
       const pen = w.ap * (1 - 0.35 * d / w.range);
-      if (pen >= this.facingArmor(u, t)) {
+      if (pen >= this.facingArmor({ x: ox, y: oy }, t)) {
         t.strength -= w.dmg;
         t.supp += 20;
         if (big) this.fx.push({ kind: "boom", x0: t.x, y0: t.y, x1: t.x, y1: t.y, t0: this.time, dur: 0.5, r: 8, hit: true, side: u.side });
@@ -585,20 +619,14 @@ export class World {
       if (t.strength <= 0.01 && !t.dead) u.kills++;
       return;
     }
-    const sq = w.squad ? u.ratio : 1;
-    if (hit) {
-      const prone = t.state !== "ok" ? 0.8 : 1;
-      t.strength -= w.he * sq * cover.dmg * prone * RULES.lethality;
-      t.supp += w.supp * sq * cover.supp;
-      if (w.aoe) this.fx.push({ kind: "boom", x0: t.x, y0: t.y, x1: t.x, y1: t.y, t0: this.time, dur: 0.4, r: w.aoe, hit: true, side: u.side });
-      if (w.aoe && w.aoe >= 10) this.addCrater(t.x + this.rng.range(-5, 5), t.y + this.rng.range(-5, 5), 0.8 + w.aoe * 0.08, this.time);
-      if (t.strength <= 0.01 && !t.dead) u.kills++;
-    } else {
-      t.supp += w.supp * 0.5 * sq * cover.supp;
-    }
+    const r = shootSoft(this, { x: ox, y: oy, side: u.side }, t, w, acc, share);
+    this.fx.push({ kind: "tracer", x0: ox, y0: oy, x1: r.x + this.rng.range(-2, 2), y1: r.y + this.rng.range(-2, 2), t0: this.time, dur: big ? 0.25 : 0.12, r: big ? 2 : 1, hit: r.hit, side: u.side });
+    if (w.aoe) this.fx.push({ kind: "boom", x0: r.x, y0: r.y, x1: r.x, y1: r.y, t0: this.time, dur: 0.4, r: w.aoe, hit: true, side: u.side });
+    if (w.aoe && w.aoe >= 10) this.addCrater(r.x, r.y, 0.8 + w.aoe * 0.08, this.time);
+    if (t.strength <= 0 && !t.dead) u.kills++;
   }
 
-  private shootIndirect(u: Unit, ws: WeaponState, p: Point) {
+  shootIndirectFrom(u: Unit, ws: WeaponState, p: Point) {
     const w = ws.w;
     const d = Math.hypot(p.x - u.x, p.y - u.y);
     const disp = 8 + 0.02 * d;
@@ -612,21 +640,94 @@ export class World {
     this.fx.push({ kind: "boom", x0: ix, y0: iy, x1: ix, y1: iy, t0: tImpact, dur: 0.7, r: aoe, hit: true, side: u.side });
     this.addCrater(ix, iy, 0.8 + aoe * 0.08, tImpact);
     if (ws.ammo === 0 && u.side === this.player) this.log(`${u.def.short}: keine Munition mehr.`, u.side);
+    // gepanzerte Ziele: Volltreffer von oben
     for (const t of this.units) {
-      if (t.side === u.side || t.dead) continue;
+      if (t.side === u.side || t.dead || !t.armored) continue;
       const dd = Math.hypot(t.x - ix, t.y - iy);
-      if (dd > aoe * 3) continue; // Splitter wirken eng, Unterdrückung breiter
+      if (dd > aoe * 3) continue;
       t.lastShotAt = this.time;
-      const cover = COVER[terrainAt(this.map, t.x, t.y)];
-      if (t.armored) {
-        if (dd < aoe * 0.25 && w.ap >= t.def.armor.top) t.strength -= w.dmg;
-        t.supp += w.supp * 0.3 * (1 - dd / (3 * aoe));
-      } else {
-        if (dd < aoe) t.strength -= w.he * (1 - dd / aoe) * cover.dmg * (t.state !== "ok" ? 0.7 : 1) * RULES.lethality;
-        t.supp += w.supp * (1 - dd / (3 * aoe)) * cover.supp;
-      }
+      if (dd < aoe * 0.25 && w.ap >= t.def.armor.top) t.strength -= w.dmg;
+      t.supp += w.supp * 0.3 * (1 - dd / (3 * aoe));
       if (t.strength <= 0.01 && !t.dead) u.kills++;
     }
+    // Soldaten: Splitter einzeln
+    blast(this, ix, iy, w, u.side);
+  }
+
+  // ------------------------------------------------------------ Soldaten
+
+  get lethality() {
+    return RULES.lethality;
+  }
+
+  nextSoldierId() {
+    return this.soldierSeq++;
+  }
+
+  indirectTargetFor(u: Unit, w: Weapon) {
+    return this.indirectTarget(u, w);
+  }
+
+  /** Bedrohungsrichtung: zum nächsten sichtbaren Feind, sonst Marschrichtung */
+  private updateThreat(u: Unit) {
+    let best: Unit | null = null, bd = 1200;
+    for (const t of this.units) {
+      if (t.side === u.side || !t.visible[u.side]) continue;
+      const d = Math.hypot(t.x - u.x, t.y - u.y);
+      if (d < bd) {
+        bd = d;
+        best = t;
+      }
+    }
+    if (u.order.type === "fire") u.threat = Math.atan2(u.order.y - u.y, u.order.x - u.x);
+    else if (best) u.threat = Math.atan2(best.y - u.y, best.x - u.x);
+    else if (u.moving) u.threat = u.heading;
+  }
+
+  /** Treffer auf einen Soldaten: tot oder verwundet */
+  casualty(u: Unit, s: Soldier) {
+    if (s.state !== "ok") return;
+    if (this.rng.next() < 0.45) this.soldierDies(u, s, "gefallen");
+    else {
+      s.state = "wounded";
+      s.bleed = this.rng.range(45, 90);
+      s.rescue = 0;
+      if (s.cover >= 0) {
+        const c = this.cover.points[s.cover];
+        if (c.occ === s.id) c.occ = 0;
+        s.cover = -1;
+      }
+      u.supp += 6;
+    }
+    u.strength = u.men.filter(able).length;
+  }
+
+  soldierDies(u: Unit, s: Soldier, _why: string) {
+    s.state = "dead";
+    if (s.cover >= 0) {
+      const c = this.cover.points[s.cover];
+      if (c.occ === s.id) c.occ = 0;
+      s.cover = -1;
+    }
+    this.addBody(u, s);
+    u.supp += 10;
+    for (const o of this.units) if (o !== u && o.side === u.side && Math.hypot(o.x - u.x, o.y - u.y) < 40) o.supp += 3;
+    u.strength = u.men.filter(able).length;
+  }
+
+  private bodies = 0;
+  addBody(u: Unit, s: Soldier) {
+    this.fx.push({ kind: "body", x0: s.x, y0: s.y, x1: s.x, y1: s.y, t0: this.time, dur: 1200, r: 1, hit: false, side: u.side, heading: s.face + this.rng.range(-1, 1) });
+    if (++this.bodies > 500) {
+      const i = this.fx.findIndex((f) => f.kind === "body");
+      if (i >= 0) this.fx.splice(i, 1);
+      this.bodies--;
+    }
+  }
+
+  /** Soldaten neu aufstellen (nach Umstellen in der Aufstellungsphase) */
+  regroup(u: Unit) {
+    placeMen(this, u);
   }
 
   private updateZones() {

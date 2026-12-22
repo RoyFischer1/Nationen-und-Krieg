@@ -1,6 +1,6 @@
 # Nationen und Krieg – Designdokument
 
-Stand: Prototyp 0.2 (19.12.2026). Dieses Dokument ist der gemeinsame Stand für Roy, ChatGPT und Claude.
+Stand: Prototyp 0.3 (22.12.2026). Dieses Dokument ist der gemeinsame Stand für Roy, ChatGPT und Claude.
 Wer eine Grundsatzentscheidung ändert, trägt sie hier ein.
 
 ## Ziel
@@ -20,6 +20,7 @@ Keine Namen, Grafiken oder Werte aus Steel Division.
 | Renderer | vorerst Canvas 2D statt PixiJS | genügt für rund 100 Einheiten; PixiJS erst, wenn es ruckelt |
 | Pathfinding | eigenes A* auf einem 25-m-Raster | Geländekosten je Bewegungsklasse direkt eingebaut |
 | Ablauf | Echtzeit mit Pause (Leertaste) und 1×/2×/4× | |
+| Vorgehen nach Defilade | schrittweise: 1. Soldaten mit Deckung (0.3), 2. Gräben ausheben, 3. isometrische Ansicht | Wunsch Roy |
 | Erster Modus | Zweiter Weltkrieg, Polenfeldzug 1939, Deutsches Reich gegen Polen | Wunsch Roy |
 | Lizenz | noch offen | siehe offene Fragen |
 
@@ -33,9 +34,20 @@ Keine Namen, Grafiken oder Werte aus Steel Division.
 - **Unterdrückung** 0–100: ab 60 niedergehalten (halbes Tempo, schlechter treffen), ab 100 Rückzug um rund 350 m, bis sie unter 40 fällt. Fahrzeuge weichen nicht zurück.
 - **Steilfeuer** (Mörser, Artillerie): braucht nur Sicht einer eigenen Einheit, Streuung 8 m + 2 % der Distanz, Splitter im Radius `aoe`, Unterdrückung bis 3 × `aoe`. Begrenzte Munition.
 - **Gezogene Geschütze und sMG** brauchen nach jeder Bewegung einige Sekunden, um in Stellung zu gehen.
-- **Punkte**: Aufstellung DE 1000 / PL 850, danach 33 bzw. 27 Punkte pro Minute. Verstärkungen erscheinen am Kartenrand.
+- **Punkte**: Aufstellung DE 1050 / PL 850, danach 35 bzw. 27 Punkte pro Minute. Verstärkungen erscheinen am Kartenrand.
 - **Sieg**: Jede gehaltene Zone gibt 1 Siegpunkt pro Sekunde. 1500 Siegpunkte oder die höhere Zahl nach 25 Minuten. Eine Zone wechselt, wenn nur noch eine Seite (ohne Artillerie, ohne zurückweichende Einheiten) darin steht.
 - **Verlustfaktor** gegen Infanterie: × 1,5 (`RULES.lethality`), damit Gefechte nicht zu lange dauern.
+
+## Einzelne Soldaten und Deckung (seit 0.3, angelehnt an Defilade)
+
+- Jede ungepanzerte Einheit besteht aus einzelnen Soldaten. Befehle, Wegsuche, KI und Zonen laufen weiter über die Einheit (den «Anker»).
+- **Marsch**: Die Soldaten folgen dem Anker als Reihe auf seiner Spur.
+- **Halt**: Linie quer zur Bedrohung, danach sucht jeder Mann im Umkreis von 16 m Deckung. Steht die Gruppe an einem Haus, besetzt sie zuerst die Fensterplätze.
+- **Deckungspunkte** (`src/sim/cover.ts`): Hecke (Trefferfaktor 0,55), Zaun (0,75), Mauer (0,3), Baumstamm (0,6), Hausecke (0,4), Fensterplatz im Haus (0,3, rundum), Granattrichter (0,5, rundum), Wrack (0,35). Deckung schützt nur gegen die Seite, auf die sie zeigt; wer flankiert wird, ist fast offen (0,9).
+- **Feuer**: Jeder Mann schiesst mit seiner Waffe auf einen bestimmten Gegner. Gewehre teilen sich die Feuerrate der Gruppe, MG und Geschütze haben einen eigenen Schützen. Fällt er aus, übernimmt nach 3 s ein anderer.
+- **Treffer**: 45 % tot, 55 % verwundet. Verwundete verbluten nach 45–90 s, wenn sie niemand birgt. Ein Kamerad läuft hin, versorgt 6 s lang, danach ist der Verwundete stabil und wird abtransportiert, sobald die Gruppe weiterzieht.
+- **Splitter**: wirken auf jeden Soldaten einzeln, je nach Abstand und Deckung.
+- **Tarnung**: Eine Gruppe in Deckung wird bis zu 35 % später entdeckt.
 
 ## Einheiten 1939
 
@@ -47,7 +59,7 @@ Werte in `src/data/units1939.ts`. Panzerung in mm nach historischen Angaben, Rei
 
 ## Balance-Stand
 
-KI gegen KI, 6 Partien (Testlauf `npm test`): Polen gewinnt 4, Deutschland 2. Für einen Prototyp vertretbar,
+KI gegen KI, 6 Partien (Testlauf `npm test`), Stand 0.3: Deutschland gewinnt 4, Polen 2. Deckung stärkt die Verteidiger, darum wurde das deutsche Budget erhöht. Für einen Prototyp vertretbar,
 aber noch nicht ausgeglichen. Stellschrauben: Aufstellungsbudget, Einkommen, Aufstellungszone Polen (x ≥ 2300 m).
 
 ## Offene Fragen

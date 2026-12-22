@@ -78,6 +78,22 @@ export interface House {
   kind: "house" | "barn" | "church";
 }
 
+export interface Tree {
+  x: number;
+  y: number;
+  r: number;
+  conifer: boolean;
+}
+
+/** Hecke, Zaun oder Mauer: niedrige Hindernisse, hinter denen Infanterie Deckung findet */
+export interface Barrier {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  kind: "hedge" | "fence" | "wall";
+}
+
 export interface GameMap {
   name: string;
   w: number; // Zellen
@@ -90,6 +106,8 @@ export interface GameMap {
   roads: Point[][];
   river: Point[];
   houses: House[];
+  trees: Tree[];
+  barriers: Barrier[];
   zones: Zone[];
   entries: Record<Nation, Point[]>;
   deploy: Record<Nation, { x0: number; x1: number }>;
@@ -341,9 +359,63 @@ export function generateMap(seed = 1939): GameMap {
       }
     }
 
+  // Bäume: einzelne Stämme, damit Soldaten dahinter Deckung finden
+  const trees: Tree[] = [];
+  for (let cy = 0; cy < h; cy++)
+    for (let cx = 0; cx < w; cx++) {
+      if (terrain[cy * w + cx] !== T.FOREST) continue;
+      for (let k = 0; k < 4; k++)
+        trees.push({ x: (cx + rng.next()) * cell, y: (cy + rng.next()) * cell, r: 3.5 + rng.next() * 4.5, conifer: rng.next() > 0.55 });
+    }
+
+  // Hecken entlang von Feldrändern, Zäune in den Dörfern, Mauer um die Kirche
+  const barriers: Barrier[] = [];
+  const openAt = (x: number, y: number) => {
+    if (x < 0 || y < 0 || x >= width || y >= height) return false;
+    const t = terrain[Math.floor(y / cell) * w + Math.floor(x / cell)];
+    return t === T.OPEN;
+  };
+  for (let k = 0; k < 140; k++) {
+    let x = rng.range(100, width - 100), y = rng.range(60, height - 60);
+    if (!openAt(x, y)) continue;
+    const ang = rng.pick([0, Math.PI / 2]) + rng.range(-0.12, 0.12);
+    const len = rng.range(60, 220);
+    const kind = rng.next() < 0.8 ? "hedge" : "fence";
+    let x0 = x, y0 = y;
+    for (let d = 0; d < len; d += 5) {
+      const nx = x + Math.cos(ang) * 5, ny = y + Math.sin(ang) * 5;
+      if (!openAt(nx, ny)) break;
+      x = nx;
+      y = ny;
+    }
+    if (Math.hypot(x - x0, y - y0) > 30) barriers.push({ x0, y0, x1: x, y1: y, kind });
+  }
+  for (const hs of houses) {
+    const ca = Math.cos(hs.a), sa = Math.sin(hs.a);
+    if (hs.kind === "church") {
+      // Kirchhofmauer
+      const W2 = hs.w / 2 + 14, H2 = hs.h / 2 + 12;
+      const c = [[-W2, -H2], [W2, -H2], [W2, H2], [-W2, H2]].map(([a, b]) => ({ x: hs.x + a * ca - b * sa, y: hs.y + a * sa + b * ca }));
+      for (let i = 0; i < 4; i++) {
+        const a = c[i], b = c[(i + 1) % 4];
+        if (i === 2) {
+          // Tor
+          barriers.push({ x0: a.x, y0: a.y, x1: a.x + (b.x - a.x) * 0.4, y1: a.y + (b.y - a.y) * 0.4, kind: "wall" });
+          barriers.push({ x0: a.x + (b.x - a.x) * 0.6, y0: a.y + (b.y - a.y) * 0.6, x1: b.x, y1: b.y, kind: "wall" });
+        } else barriers.push({ x0: a.x, y0: a.y, x1: b.x, y1: b.y, kind: "wall" });
+      }
+    } else if (hs.kind === "house" && rng.next() < 0.6) {
+      // Gartenzaun hinter dem Haus
+      const back = hs.h / 2 + 10, half = hs.w / 2 + 4;
+      const p0 = { x: hs.x + -half * ca - back * sa, y: hs.y + -half * sa + back * ca };
+      const p1 = { x: hs.x + half * ca - back * sa, y: hs.y + half * sa + back * ca };
+      barriers.push({ x0: p0.x, y0: p0.y, x1: p1.x, y1: p1.y, kind: "fence" });
+    }
+  }
+
   return {
     name: "An der Warthe, September 1939",
-    w, h, cell, width, height, terrain, elev, roads, river, houses, zones,
+    w, h, cell, width, height, terrain, elev, roads, river, houses, trees, barriers, zones,
     entries: {
       DE: [{ x: 30, y: 380 }, { x: 30, y: 1000 }, { x: 30, y: 1700 }],
       PL: [{ x: width - 30, y: 620 }, { x: width - 30, y: 1000 }, { x: width - 30, y: 1650 }],

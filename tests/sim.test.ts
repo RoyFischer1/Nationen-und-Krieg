@@ -57,6 +57,7 @@ describe("Befehle", () => {
     const target = w.buy("PL", "pl_druzyna")!;
     target.x = 1300;
     target.y = 1000;
+    w.regroup(target);
     w.orderFire([mortar], { x: 1300, y: 1000 });
     let maxSupp = 0;
     for (let i = 0; i < 20 * 180; i++) {
@@ -73,10 +74,38 @@ describe("Befehle", () => {
     const tks = w.buy("PL", "pl_tks")!;
     tks.x = 450 + 1300;
     tks.y = 1000;
+    w.regroup(tks);
     tks.lastSeen.DE = { t: 0, x: tks.x, y: tks.y };
     w.orderAttack([tank], tks);
     for (let i = 0; i < 20 * 120 && !tks.dead; i++) w.step(0.05);
     expect(tank.x).toBeGreaterThan(600);
+  });
+});
+
+describe("Soldaten und Deckung", () => {
+  it("Gruppe geht hinter einer Hecke in Deckung und ist dort schwerer zu treffen", () => {
+    const w = new World({ seed: 1939, player: "DE" });
+    const b = w.map.barriers.find((x) => x.kind === "hedge" && Math.hypot(x.x1 - x.x0, x.y1 - x.y0) > 80)!;
+    const mx = (b.x0 + b.x1) / 2, my = (b.y0 + b.y1) / 2;
+    const u = w.buy("DE", "de_schuetzen", 300, 1000)!;
+    w.startBattle();
+    u.x = mx;
+    u.y = my;
+    w.regroup(u);
+    for (let i = 0; i < 20 * 15; i++) w.step(0.05);
+    expect(u.coverRatio).toBeGreaterThan(0.4);
+    expect(u.men.length).toBe(10);
+  });
+  it("Verwundete werden geborgen", () => {
+    const w = new World({ seed: 1939, player: "DE" });
+    const u = w.buy("DE", "de_schuetzen", 300, 1000)!;
+    w.startBattle();
+    w.casualty(u, u.men[3]);
+    w.casualty(u, u.men[5]);
+    for (let i = 0; i < 20 * 30; i++) w.step(0.05);
+    const states = u.men.map((s) => s.state);
+    expect(states.filter((s) => s === "stable" || s === "dead").length).toBeGreaterThan(0);
+    expect(states.filter((s) => s === "wounded").length).toBe(0);
   });
 });
 

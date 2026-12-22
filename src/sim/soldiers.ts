@@ -1,0 +1,404 @@
+// Einzelne Soldaten (angelehnt an Defilade).
+//
+// Eine Einheit bleibt für Befehle, Wegsuche, KI und Zonen ein Ganzes (der "Anker").
+// Jede ungepanzerte Einheit besteht aber aus einzelnen Soldaten mit eigener Position.
+//
+// Ablauf pro Schritt für jede Gruppe:
+//  1. Marsch: Die Soldaten folgen dem Anker als Reihe auf seiner Spur (so kommen alle über die Brücke).
+//  2. Halt: Sie bilden eine Linie quer zur Bedrohung und suchen sich danach einzeln Deckung
+//     im Umkreis von 16 m (Hecke, Zaun, Mauer, Baum, Hausecke, Trichter, Fensterplatz im Haus).
+//     Deckung wirkt nur gegen die Seite, vor der sie schützt. Wer flankiert wird, ist offen.
+//  3. Feuer: Jeder Soldat schiesst mit seiner eigenen Waffe auf einen Mann der Zielgruppe.
+//     Ob er trifft, hängt von Distanz, Unterdrückung und der Deckung genau dieses Mannes ab.
+//  4. Treffer: getötet oder verwundet. Verwundete verbluten, wenn sie kein Kamerad birgt.
+//     Ein Kamerad läuft hin (und ist dabei ungedeckt), versorgt ihn 6 s lang, dann ist er stabil.
+
+import { COVER, SPEED_FACTOR, terrainAt } from "./map";
+import type { Point } from "./map";
+import type { Weapon } from "../data/types";
+import type { Unit, World } from "./world";
+
+export type SoldierState = "ok" | "wounded" | "stable" | "dead" | "gone";
+
+export interface Soldier {
+  id: number;
+  x: number;
+  y: number;
+  face: number;
+  state: SoldierState;
+  /** Sekunden bis zum Verbluten */
+  bleed: number;
+  /** Index des Deckungspunkts oder -1 */
+  cover: number;
+  prone: boolean;
+  moving: boolean;
+  /** Index der Waffe in def.weapons oder -1 (Munitionsträger) */
+  weapon: number;
+  cool: number;
+  lastFired: number;
+  /** ID des Verwundeten, den er gerade birgt */
+  rescue: number;
+  rescueT: number;
+}
+
+const CREW = new Set(["atgun", "fieldgun", "howitzer", "mortar", "mg", "atrifle"]);
+
+export const isCrew = (u: Unit) => CREW.has(u.def.look.kind);
+export const able = (s: Soldier) => s.state === "ok";
+
+/** Waffenverteilung: Sonderwaffen an die ersten Männer, Gewehre an alle anderen */
+function assignWeapons(u: Unit): number[] {
+  const n = u.def.strength;
+  const out = new Array(n).fill(-1);
+  const squad = u.def.weapons.findIndex((w) => w.squad);
+  const special = u.def.weapons.map((w, i) => (w.squad ? -1 : i)).filter((i) => i >= 0);
+  const crew = isCrew(u);
+  // Bei Gruppen trägt der Führer (0) ein Gewehr, Sonderwaffen ab Mann 1
+  let k = crew ? 0 : 1;
+  for (const wi of special) if (k < n) out[k++] = wi;
+  if (squad >= 0) for (let i = 0; i < n; i++) if (out[i] === -1) out[i] = squad;
+  return out;
+}
+
+export function initMen(world: World, u: Unit) {
+  if (u.armored) return;
+  const ws = assignWeapons(u);
+  u.men = ws.map((weapon) => ({
+    id: world.nextSoldierId(), x: u.x, y: u.y, face: u.heading, state: "ok" as SoldierState, bleed: 0, cover: -1,
+    prone: false, moving: false, weapon, cool: world.rng.range(0, 3), lastFired: -99, rescue: 0, rescueT: 0,
+  }));
+  // Wie viele Männer tragen jede Waffe? (für die Feuerrate pro Mann)
+  u.carriers = u.def.weapons.map((_, i) => Math.max(1, ws.filter((w) => w === i).length));
+  placeMen(world, u);
+}
+
+/** Soldaten sofort auf ihre Plätze setzen (nach Kauf oder Umstellen in der Aufstellung) */
+export function placeMen(world: World, u: Unit) {
+  u.trail = [];
+  u.men.forEach((s, i) => {
+    const p = haltSlot(u, i, u.men.length);
+    s.x = p.x;
+    s.y = p.y;
+    s.face = u.threat;
+    releaseCover(world, s);
+  });
+}
+
+function releaseCover(world: World, s: Soldier) {
+  if (s.cover >= 0) {
+    const c = world.cover.points[s.cover];
+    if (c.occ === s.id) c.occ = 0;
+    s.cover = -1;
+  }
+}
+
+/** Haltepositionen: Linie quer zur Bedrohung, ab 9 Mann in zwei Reihen. Geschützbedienung hinter dem Geschütz. */
+function haltSlot(u: Unit, i: number, n: number): Point {
+  const a = u.threat;
+  const fx = Math.cos(a), fy = Math.sin(a);
+  if (isCrew(u)) {
+    // Mann 0 am Geschütz, die anderen dahinter versetzt
+    if (i === 0) return { x: u.x - fx * 2, y: u.y - fy * 2 };
+    const back = -4 - Math.floor((i - 1) / 2) * 4;
+    const lat = (i % 2 ? 1 : -1) * 6;
+    return { x: u.x + fx * back - fy * lat, y: u.y + fy * back + fx * lat };
+  }
+  const perRow = n > 8 ? Math.ceil(n / 2) : n;
+  const row = Math.floor(i / perRow), col = i % perRow;
+  const lat = (col - (perRow - 1) / 2) * 5 + (row ? 2.5 : 0);
+  const back = -row * 6;
+  return { x: u.x + fx * back - fy * lat, y: u.y + fy * back + fx * lat };
+}
+
+/** Marschposition: Punkt auf der Spur des Ankers, Abstand je Mann 4 m */
+function marchSlot(u: Unit, i: number): Point {
+  const dist = (i + 1) * 4;
+  let acc = 0;
+  let prev: Point = { x: u.x, y: u.y };
+  for (let k = u.trail.length - 1; k >= 0; k--) {
+    const p = u.trail[k];
+    const d = Math.hypot(p.x - prev.x, p.y - prev.y);
+    if (acc + d >= dist) {
+      const t = (dist - acc) / (d || 1);
+      const x = prev.x + (p.x - prev.x) * t, y = prev.y + (p.y - prev.y) * t;
+      const side = i % 2 ? 1.2 : -1.2;
+      return { x: x - Math.sin(u.heading) * side, y: y + Math.cos(u.heading) * side };
+    }
+    acc += d;
+    prev = p;
+  }
+  return { x: prev.x - Math.cos(u.heading) * (dist - acc), y: prev.y - Math.sin(u.heading) * (dist - acc) };
+}
+
+export function updateMen(world: World, u: Unit, dt: number) {
+  if (u.armored) return;
+  const m = world.map;
+  // Spur des Ankers aufzeichnen
+  const last = u.trail[u.trail.length - 1];
+  if (!last || Math.hypot(last.x - u.x, last.y - u.y) > 2) {
+    u.trail.push({ x: u.x, y: u.y });
+    if (u.trail.length > 40) u.trail.shift();
+  }
+
+  const t = world.time;
+  const alive = u.men.filter((s) => s.state !== "dead" && s.state !== "gone");
+  const fit = alive.filter(able);
+  const pinned = u.state === "pinned";
+  const routed = u.state === "routed";
+
+  // Deckung suchen, sobald die Gruppe steht (alle 3 s neu bewerten)
+  if (!u.moving && t >= u.coverAt && !routed) {
+    u.coverAt = t + 3;
+    findCover(world, u, fit);
+  }
+  if (u.moving) for (const s of fit) releaseCover(world, s);
+
+  // Verwundete bergen
+  if (t >= u.rescueAt) {
+    u.rescueAt = t + 1;
+    for (const w of alive) {
+      if (w.state !== "wounded") continue;
+      if (fit.some((s) => s.rescue === w.id)) continue;
+      if (routed || u.supp >= 60) continue;
+      let best: Soldier | null = null, bd = 50;
+      for (const s of fit) {
+        if (s.rescue) continue;
+        // Geschützführer bleibt am Geschütz
+        if (isCrew(u) && s.weapon >= 0) continue;
+        const d = Math.hypot(s.x - w.x, s.y - w.y);
+        if (d < bd) {
+          bd = d;
+          best = s;
+        }
+      }
+      if (best) {
+        best.rescue = w.id;
+        best.rescueT = 0;
+        releaseCover(world, best);
+      }
+    }
+  }
+
+  // Ausgefallene Waffe aufnehmen (MG, Geschütz)
+  const needed = u.def.weapons.map((w, i) => (!w.squad ? i : -1)).filter((i) => i >= 0);
+  for (const wi of needed) {
+    if (fit.some((s) => s.weapon === wi)) continue;
+    const taker = fit.find((s) => s.weapon === -1 || u.def.weapons[s.weapon]?.squad);
+    if (taker) {
+      taker.weapon = wi;
+      taker.cool = 3;
+    }
+  }
+
+  for (let i = 0; i < u.men.length; i++) {
+    const s = u.men[i];
+    if (s.state === "dead" || s.state === "gone") continue;
+    if (s.state === "wounded") {
+      s.bleed -= dt;
+      s.prone = true;
+      s.moving = false;
+      if (s.bleed <= 0) world.soldierDies(u, s, "verblutet");
+      continue;
+    }
+    if (s.state === "stable") {
+      s.prone = true;
+      // abtransportiert, sobald die Gruppe weitergezogen ist
+      if (Math.hypot(s.x - u.x, s.y - u.y) > 60) s.state = "gone";
+      continue;
+    }
+    // Ziel bestimmen
+    let target: Point;
+    if (s.rescue) {
+      const w = u.men.find((o) => o.id === s.rescue);
+      if (!w || w.state !== "wounded") {
+        s.rescue = 0;
+        continue;
+      }
+      target = { x: w.x + 0.9, y: w.y };
+      if (Math.hypot(s.x - target.x, s.y - target.y) < 1.5) {
+        s.moving = false;
+        s.prone = true;
+        s.rescueT += dt;
+        if (s.rescueT >= 6) {
+          w.state = "stable";
+          s.rescue = 0;
+        }
+        continue;
+      }
+    } else if (u.moving) {
+      target = marchSlot(u, i);
+    } else if (s.cover >= 0) {
+      const c = world.cover.points[s.cover];
+      target = { x: c.x, y: c.y };
+    } else {
+      target = haltSlot(u, i, u.men.length);
+    }
+    const dx = target.x - s.x, dy = target.y - s.y;
+    const d = Math.hypot(dx, dy);
+    if (d < 0.4) {
+      s.moving = false;
+      // liegen, ausser in Gebäuden und an Mauern, Ecken (kniend/stehend am Fenster)
+      const ck = s.cover >= 0 ? world.cover.points[s.cover].kind : null;
+      s.prone = !(ck === "house" || ck === "wall" || ck === "corner") && !isCrew(u);
+      if (isCrew(u)) s.prone = pinned;
+      s.face = u.threat;
+      continue;
+    }
+    s.moving = true;
+    const terr = terrainAt(m, s.x, s.y);
+    let v = u.def.speed * Math.max(0.3, SPEED_FACTOR.foot[terr]);
+    if (u.def.mobility === "horse" || u.def.mobility === "wheel") v = u.def.speed * Math.max(0.2, SPEED_FACTOR[u.def.mobility][terr]);
+    if (pinned) v *= 0.4;
+    if (d > 25) v *= 1.5; // aufschliessen
+    s.prone = pinned && !u.moving;
+    const step = Math.min(d, v * dt);
+    const nx = s.x + (dx / d) * step, ny = s.y + (dy / d) * step;
+    if (SPEED_FACTOR.foot[terrainAt(m, nx, ny)] > 0) {
+      s.x = nx;
+      s.y = ny;
+    } else {
+      // nicht in den Fluss: zum Anker ziehen
+      const ax = u.x - s.x, ay = u.y - s.y, al = Math.hypot(ax, ay) || 1;
+      s.x += (ax / al) * step;
+      s.y += (ay / al) * step;
+    }
+    s.face = Math.atan2(dy, dx);
+  }
+
+  const fitNow = u.men.filter(able);
+  u.strength = fitNow.length;
+  const inCover = fitNow.filter((s) => s.cover >= 0 && !s.moving).length;
+  u.coverRatio = fitNow.length ? inCover / fitNow.length : 0;
+}
+
+function findCover(world: World, u: Unit, fit: Soldier[]) {
+  if (isCrew(u)) return; // Bedienung bleibt am Geschütz
+  if (u.def.mobility === "horse" && u.moving) return;
+  const g = world.cover;
+  const src = { x: u.x + Math.cos(u.threat) * 300, y: u.y + Math.sin(u.threat) * 300 };
+  // Steht die Gruppe in oder an einem Haus, besetzt sie es zuerst
+  const house = world.map.houses.findIndex((h) => Math.hypot(h.x - u.x, h.y - u.y) < Math.max(h.w, h.h) / 2 + 6 && h.kind !== "barn");
+  fit.forEach((s, i) => {
+    if (s.rescue) return;
+    const slot = haltSlot(u, i, u.men.length);
+    if (s.cover >= 0) {
+      // behalten, wenn die Deckung zur aktuellen Bedrohung noch passt
+      if (g.protection(s.cover, src.x, src.y) < 0.8) return;
+      releaseCover(world, s);
+    }
+    let best = -1, bestScore = 0.85;
+    const cands = house >= 0 ? g.near(world.map.houses[house].x, world.map.houses[house].y, 18).concat(g.near(slot.x, slot.y, 16)) : g.near(slot.x, slot.y, 16);
+    for (const ci of cands) {
+      const c = g.points[ci];
+      if (c.occ) continue;
+      if (c.kind === "house" && house >= 0 && c.house !== house) continue;
+      const dist = Math.hypot(c.x - slot.x, c.y - slot.y);
+      let score = g.protection(ci, src.x, src.y) + dist * 0.012;
+      if (house >= 0 && c.house === house) score -= 0.2;
+      if (score < bestScore) {
+        bestScore = score;
+        best = ci;
+      }
+    }
+    if (best >= 0) {
+      g.points[best].occ = s.id;
+      s.cover = best;
+    }
+  });
+}
+
+/** Trefferfaktor für einen Soldaten gegen einen Schützen bei (sx, sy) */
+export function soldierExposure(world: World, s: Soldier, sx: number, sy: number): { hit: number; he: number } {
+  if (s.cover >= 0 && !s.moving) {
+    const c = world.cover.points[s.cover];
+    if (Math.hypot(c.x - s.x, c.y - s.y) < 1.5) return { hit: world.cover.protection(s.cover, sx, sy), he: c.qHe };
+  }
+  const terr = COVER[terrainAt(world.map, s.x, s.y)];
+  const base = s.prone ? 0.6 : 1;
+  return { hit: base * (terr.hit < 1 ? 0.85 : 1) * (s.moving ? 0.9 : 1), he: s.prone ? 0.6 : 1 };
+}
+
+/** Ein Schuss auf eine weiche Einheit: Ziel ist ein bestimmter Soldat */
+export function shootSoft(world: World, shooter: { x: number; y: number; side: Unit["side"] }, t: Unit, w: Weapon, accBase: number, share: number) {
+  const fit = t.men.filter(able);
+  if (!fit.length) return { hit: false, x: t.x, y: t.y };
+  const s = fit[Math.floor(world.rng.next() * fit.length)];
+  const exp = soldierExposure(world, s, shooter.x, shooter.y);
+  const p = Math.min(0.95, accBase * exp.hit * w.he * world.lethality);
+  const hit = world.rng.next() < p;
+  const supp = w.supp * share * (1 - 0.35 * t.coverRatio);
+  t.lastShotAt = world.time;
+  if (w.aoe && w.aoe >= 4) {
+    // Sprenggranate: Einschlag beim Ziel oder knapp daneben
+    const off = hit ? 0 : 6 + world.rng.next() * 10;
+    const a = world.rng.next() * 6.28;
+    const ix = s.x + Math.cos(a) * off, iy = s.y + Math.sin(a) * off;
+    blast(world, ix, iy, w, shooter.side, hit ? s.id : 0);
+    t.supp += supp;
+    return { hit, x: ix, y: iy };
+  }
+  if (hit) {
+    world.casualty(t, s);
+    t.supp += supp;
+  } else t.supp += supp * 0.5;
+  return { hit, x: s.x, y: s.y };
+}
+
+/** Splitterwirkung auf alle Soldaten im Umkreis */
+export function blast(world: World, x: number, y: number, w: Weapon, side: Unit["side"], directHit = 0) {
+  const aoe = w.aoe ?? 8;
+  const center = Math.min(0.9, 0.15 + w.he * 0.1);
+  for (const u of world.units) {
+    if (u.side === side || u.dead || u.armored) continue;
+    if (Math.hypot(u.x - x, u.y - y) > aoe * 3 + 50) continue;
+    let near = 0;
+    for (const s of u.men) {
+      if (s.state === "dead" || s.state === "gone") continue;
+      const d = Math.hypot(s.x - x, s.y - y);
+      if (d > aoe * 3) continue;
+      near = Math.max(near, 1 - d / (aoe * 3));
+      if (d > aoe && s.id !== directHit) continue;
+      const exp = soldierExposure(world, s, x, y);
+      let p = s.id === directHit ? 0.85 : center * Math.pow(1 - d / aoe, 1.2);
+      p *= exp.he;
+      if (s.state === "ok" && world.rng.next() < p) world.casualty(u, s);
+      else if (s.state !== "ok" && world.rng.next() < p * 0.5) world.soldierDies(u, s, "Splitter");
+    }
+    if (near > 0) {
+      u.supp += w.supp * near * (1 - 0.3 * u.coverRatio);
+      u.lastShotAt = world.time;
+    }
+  }
+}
+
+/** Feuer der einzelnen Soldaten */
+export function fireMen(world: World, u: Unit, dt: number) {
+  if (u.state === "routed") return;
+  for (const s of u.men) {
+    if (!able(s) || s.weapon < 0 || s.rescue) continue;
+    s.cool -= dt;
+    if (s.cool > 0) continue;
+    const ws = u.weapons[s.weapon];
+    const w = ws.w;
+    if (ws.ammo <= 0) continue;
+    if (u.def.setup > 0 && u.setupLeft > 0) continue;
+    const rof = w.squad ? w.rof / u.carriers[s.weapon] : w.rof;
+    if (w.indirect) {
+      if (u.moving) continue;
+      const p = world.indirectTargetFor(u, w);
+      if (!p) continue;
+      world.shootIndirectFrom(u, ws, p);
+    } else {
+      if (ws.target < 0) continue;
+      const forced = u.order.type === "attack" && u.order.target === ws.target;
+      if (u.holdFire && !forced) continue;
+      const t = world.get(ws.target);
+      if (!t || t.dead) continue;
+      // Reiter schiessen nicht vom Pferd
+      if (u.def.mobility === "horse" && u.moving) continue;
+      world.shootDirectFrom(u, ws, t, s.x, s.y, w.squad ? 1 / u.carriers[s.weapon] : 1, s.moving);
+    }
+    s.lastFired = world.time;
+    s.cool = (60 / rof) * world.rng.range(0.8, 1.2);
+  }
+}
