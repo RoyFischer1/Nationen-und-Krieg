@@ -112,6 +112,7 @@ export class Unit {
   moving = false;
   lastFired = -99;
   shoutAt = -99;
+  crushAt = 0;
   lastShotAt = -99;
   holdFire = false;
   dead = false;
@@ -636,6 +637,7 @@ export class World {
     this.logistics(dt);
     this.updateTraining(dt);
     this.updateBuildings(dt);
+    this.updateFires(dt);
     this.frontTimer -= dt;
     if (this.frontTimer <= 0) {
       this.frontTimer = 2;
@@ -694,7 +696,7 @@ export class World {
   }
 
   /** Sprenggranaten beschädigen Häuser; ein zerstörtes Haus stürzt ein und trifft die Besatzung (wie in Defilade) */
-  damageHouses(x: number, y: number, aoe: number) {
+  damageHouses(x: number, y: number, aoe: number, fromX?: number, fromY?: number) {
     const m = this.map;
     m.houses.forEach((h, hi) => {
       if (h.ruin) return;
@@ -703,32 +705,140 @@ export class World {
       const d = Math.hypot(Math.max(0, Math.abs(lx) - h.w / 2), Math.max(0, Math.abs(ly) - h.h / 2));
       const R = aoe * 0.4;
       if (d > R) return;
-      h.hp = (h.hp ?? 100) - aoe * 2 * (1 - d / (R + 0.01));
-      if (h.hp > 0) return;
-      h.ruin = true;
-      this.fx.push({ kind: "boom", x0: h.x, y0: h.y, x1: h.x, y1: h.y, t0: this.time, dur: 1.2, r: Math.max(h.w, h.h) * 0.7, hit: true, side: "DE" });
-      const pts = this.cover.points;
-      const inside = new Set<number>();
-      pts.forEach((c, ci) => {
-        if (c.house !== hi) return;
-        inside.add(ci);
-        c.kind = "rubble";
-        c.q = 0.45;
-        c.qHe = 0.5;
-        c.house = -1;
-      });
-      for (const u of this.units) {
-        let hit = false;
-        for (const s of u.men) if (s.state === "ok" && inside.has(s.cover)) {
-          hit = true;
-          if (this.rng.next() < 0.35) this.casualty(u, s);
-        }
-        if (hit) {
-          u.supp += 45;
-          if (u.side === this.player) this.log(`${u.def.short}: Haus eingestürzt!`, u.side);
+      const dmg = aoe * 2 * (1 - d / (R + 0.01));
+      h.hp = (h.hp ?? 100) - dmg;
+      // Einschlag festhalten: innen = Dach, aussen = nächste Wand
+      const inside = Math.abs(lx) < h.w / 2 && Math.abs(ly) < h.h / 2;
+      const cx = Math.max(-h.w / 2, Math.min(h.w / 2, lx)), cy = Math.max(-h.h / 2, Math.min(h.h / 2, ly));
+      (h.hits ??= []).push({ lx: cx, ly: cy, r: Math.min(2.4, 0.5 + aoe * 0.06), roof: inside && this.rng.next() < 0.8 });
+      if (h.hits.length > 14) h.hits.shift();
+      // Stroh fängt leicht Feuer, Holz manchmal, Stein selten
+      const p = h.style === "thatch" || h.kind === "barn" ? 0.4 : h.style === "wood" ? 0.22 : 0.06;
+      if (!h.fire && this.rng.next() < p * (dmg / 40)) h.fire = 0.15;
+      void fromX;
+      void fromY;
+      void hi;
+      if (h.hp <= 0) this.collapseHouse(hi);
+    });
+  }
+
+  /** Haus stürzt ein: Trümmerdeckung, die Besatzung wird getroffen */
+  collapseHouse(hi: number) {
+    const h = this.map.houses[hi];
+    if (h.ruin) return;
+    h.ruin = true;
+    h.hp = 0;
+    if (h.fire) h.burnt = true;
+    this.fx.push({ kind: "boom", x0: h.x, y0: h.y, x1: h.x, y1: h.y, t0: this.time, dur: 1.2, r: Math.max(h.w, h.h) * 0.7, hit: true, side: "DE" });
+    const inside = new Set<number>();
+    this.cover.points.forEach((c, ci) => {
+      if (c.house !== hi) return;
+      inside.add(ci);
+      c.kind = "rubble";
+      c.q = 0.45;
+      c.qHe = 0.5;
+      c.house = -1;
+    });
+    for (const u of this.units) {
+      let hit = false;
+      for (const s of u.men) if (s.state === "ok" && inside.has(s.cover)) {
+        hit = true;
+        if (this.rng.next() < 0.35) this.casualty(u, s);
+      }
+      if (hit) {
+        u.supp += 45;
+        if (u.side === this.player) this.log(`${u.def.short}: Haus eingestürzt!`, u.side);
+      }
+    }
+  }
+
+  /** Besatzung eines Hauses (Soldaten in seinen Fensterplätzen) */
+  houseCrew(hi: number): { unit: Unit; n: number }[] {
+    const res = new Map<Unit, number>();
+    for (const u of this.units) for (const s of u.men) {
+      if (s.state === "dead" || s.state === "gone" || s.cover < 0) continue;
+      if (this.cover.points[s.cover].house === hi) res.set(u, (res.get(u) ?? 0) + 1);
+    }
+    return [...res].map(([unit, n]) => ({ unit, n }));
+  }
+
+  /** Plätze an Fenstern und Türen */
+  private slots: Int16Array | null = null;
+  houseSlots(hi: number) {
+    if (!this.slots) {
+      this.slots = new Int16Array(this.map.houses.length);
+      for (const c of this.cover.points) if (c.house >= 0) this.slots[c.house]++;
+    }
+    return this.map.houses[hi].ruin ? 0 : this.slots[hi];
+  }
+
+  private fireTimer = 0;
+  /** Brände: wachsen, fressen das Haus, springen auf Nachbarhäuser über, vertreiben die Besatzung */
+  private updateFires(dt: number) {
+    this.fireTimer += dt;
+    if (this.fireTimer < 0.5) return;
+    const t = this.fireTimer;
+    this.fireTimer = 0;
+    const hs = this.map.houses;
+    hs.forEach((h, hi) => {
+      if (!h.fire) return;
+      if (h.ruin) {
+        h.fire = Math.max(0, h.fire - t / 60);
+        if (!h.fire) h.fire = undefined;
+        return;
+      }
+      const fuel = h.style === "thatch" || h.kind === "barn" ? 1.6 : h.style === "wood" ? 1.2 : 0.6;
+      h.fire = Math.min(1, h.fire + t * 0.03 * fuel);
+      h.hp = (h.hp ?? 100) - t * h.fire * 2.2 * fuel;
+      if (h.hp <= 0) {
+        h.burnt = true;
+        this.collapseHouse(hi);
+        return;
+      }
+      // Funkenflug auf Häuser in der Nähe
+      if (h.fire > 0.5) for (const o of hs) {
+        if (o === h || o.ruin || o.fire) continue;
+        const gap = Math.hypot(o.x - h.x, o.y - h.y) - (Math.max(o.w, o.h) + Math.max(h.w, h.h)) / 2;
+        const p = (o.style === "thatch" || o.kind === "barn" ? 0.03 : o.style === "wood" ? 0.015 : 0.003) * t;
+        if (gap < 9 && this.rng.next() < p) o.fire = 0.1;
+      }
+      // Besatzung: Rauch und Hitze, ab einem Viertel Brand räumen sie das Haus
+      for (const { unit } of this.houseCrew(hi)) {
+        unit.supp += t * 10 * h.fire;
+        if (h.fire > 0.25 && unit.order.type !== "move") {
+          const ang = Math.atan2(unit.y - h.y, unit.x - h.x) || 0;
+          const r = Math.max(h.w, h.h) / 2 + 14;
+          this.orderMove([unit], { x: h.x + Math.cos(ang) * r, y: h.y + Math.sin(ang) * r });
+          if (unit.side === this.player) this.log(`${unit.def.short}: Haus brennt, Gruppe räumt es.`, unit.side);
         }
       }
     });
+  }
+
+  /** Panzer walzen Zäune nieder (Hecken und Mauern halten) */
+  private crushFences(u: Unit) {
+    const m = this.map;
+    const L = (u.def.look.len ?? 4.5) / 2 + 0.8;
+    for (let i = m.barriers.length - 1; i >= 0; i--) {
+      const b = m.barriers[i];
+      if (b.kind !== "fence") continue;
+      if (Math.max(b.x0, b.x1) < u.x - 30 || Math.min(b.x0, b.x1) > u.x + 30 || Math.max(b.y0, b.y1) < u.y - 30 || Math.min(b.y0, b.y1) > u.y + 30) continue;
+      const dx = b.x1 - b.x0, dy = b.y1 - b.y0, l2 = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((u.x - b.x0) * dx + (u.y - b.y0) * dy) / l2));
+      const qx = b.x0 + dx * t, qy = b.y0 + dy * t;
+      if (Math.hypot(u.x - qx, u.y - qy) > L) continue;
+      // Zaun an der Stelle teilen: ein Stück von ~5 m fällt um
+      const len = Math.sqrt(l2), cut = 2.6 / len;
+      const keep: typeof m.barriers = [];
+      if (t - cut > 0.02) keep.push({ ...b, x1: b.x0 + dx * (t - cut), y1: b.y0 + dy * (t - cut) });
+      if (t + cut < 0.98) keep.push({ ...b, x0: b.x0 + dx * (t + cut), y0: b.y0 + dy * (t + cut) });
+      m.barriers.splice(i, 1, ...keep);
+      (m.flattened ??= []).push({ x0: qx - (dx / len) * 2.6, y0: qy - (dy / len) * 2.6, x1: qx + (dx / len) * 2.6, y1: qy + (dy / len) * 2.6, a: u.heading });
+      for (const c of this.cover.points) if (c.kind === "fence" && Math.hypot(c.x - qx, c.y - qy) < 3.2) {
+        c.q = 1;
+        c.qHe = 1;
+      }
+    }
   }
 
   /** Infanterie besetzt ein Haus: jede Gruppe in ein eigenes, nahe gelegenes Haus */
@@ -755,6 +865,33 @@ export class World {
     const rest = units.filter((u) => !inf.includes(u));
     if (rest.length) this.orderMove(rest, { x: m.houses[hi].x, y: m.houses[hi].y + 20 });
     return inf.length > 0;
+  }
+
+  /** In welchem Haus die Gruppe überwiegend sitzt (-1: keinem) */
+  unitHouse(u: Unit): number {
+    const cnt = new Map<number, number>();
+    for (const s of u.men) if (s.state === "ok" && s.cover >= 0) {
+      const hi = this.cover.points[s.cover].house;
+      if (hi >= 0) cnt.set(hi, (cnt.get(hi) ?? 0) + 1);
+    }
+    let best = -1, bn = 0;
+    for (const [hi, n] of cnt) if (n > bn) {
+      bn = n;
+      best = hi;
+    }
+    return best;
+  }
+
+  /** Haus verlassen: zur eigenen Seite hin hinaus, hinter das Haus */
+  orderLeaveHouse(units: Unit[]) {
+    for (const u of units) {
+      const hi = this.unitHouse(u);
+      if (hi < 0) continue;
+      const h = this.map.houses[hi], hq = this.map.hq[u.side];
+      const a = Math.atan2(hq.y - h.y, hq.x - h.x);
+      const r = Math.max(h.w, h.h) / 2 + 8;
+      this.orderMove([u], { x: h.x + Math.cos(a) * r, y: h.y + Math.sin(a) * r });
+    }
   }
 
   /** Haus an einem Weltpunkt (keine Ruinen) */
@@ -949,6 +1086,10 @@ export class World {
     }
     u.moving = true;
     u.setupLeft = u.def.setup;
+    if (u.def.mobility === "track" && (u.crushAt = (u.crushAt ?? 0) - dt) <= 0) {
+      u.crushAt = 0.3;
+      this.crushFences(u);
+    }
     const p = u.path[0];
     const dx = p.x - u.x, dy = p.y - u.y;
     const d = Math.hypot(dx, dy);

@@ -34,8 +34,22 @@ Keine Namen, Grafiken oder Werte aus Defilade oder Steel Division.
 - **Zurufe und Ton** (seit 0.7): Soldaten rufen bei Verwundung, Niederhalten, Rückzug, Feind- und Panzersichtung
   («Sanitäter!», «Kryj się!»), sichtbar als Sprechblase nur nah heran. Gefechtslärm ohne Tondateien (WebAudio), nach Entfernung
   gedämpft und mit Schallverzögerung. M schaltet den Ton.
+- **Grafik 0.8**: Schatten von Häusern, Bäumen und Fahrzeugen (Sonne im Nordwesten), Grasbüschel, Blumen und Steine
+  nah heran, Laubbäume aus mehreren Blätterballen, Häuser mit Sockel, Bretter- oder Putzstruktur, Eckbalken, Fenstern mit
+  Rahmen, Kreuz und Läden, Tür, Kamin, Stroh-, Ziegel- oder Schindeldach. Panzer mit Lauf-, Treib- und Leitrad, mitlaufenden
+  Kettengliedern, Kotflügeln, Bugplatte, Motordeck, Auspuff, Spaten, Turm mit Blende, Kuppel und Balkenkreuz; Staub beim Fahren.
+  Lastwagen mit Plane, Führerhaus und Scheiben; Spähwagen mit Handgranatengitter.
 - **Dörfer** (seit 0.7, wie Defilades Ostfront-Dorf): kleine Häuser 11–16 × 7–9 m (Strohdach, Holzhaus, selten Ziegel), dicht
   an der Dorfstrasse, jedes mit Lattenzaun, Tor und Garten oder Obstwiese dahinter; Scheunen, Kirche mit Kirchhofmauer.
+- **Häuser in 0.8**: Fensterplätze passen zu den gezeichneten Fenstern (Längsseiten alle ~3,2 m ein Fenster, je Giebel eines,
+  je Fenster zwei Mann; ein Dorfhaus fasst 12–16 Mann, Scheunen weniger und schlechter geschützt, Ziegel und Kirche am besten).
+  Über besetzten Häusern steht die Belegung «Mann/Plätze» in Teamfarbe; mit ausgewählter Infanterie zeigt die Maus das Haus als
+  Ziel. Knopf «Haus verlassen» führt die Gruppe zur eigenen Seite hinaus.
+  Schaden wird sichtbar: jeder Einschlag ein Loch in Wand oder Dach (Sparren sichtbar), Fenster daneben zerspringen, unter 40 %
+  bricht ein Dachstück ein. Brände: Stroh und Scheunen fangen bei Sprenggranaten leicht Feuer (40 %·Schaden/40), Holz 22 %,
+  Stein 6 %. Feuer wächst, frisst das Haus (Stroh am schnellsten), springt auf Häuser in < 9 m über und vertreibt die Besatzung
+  ab einem Viertel Brand. Ausgebrannte Häuser bleiben als geschwärzte Ruine; Holzhäuser brennen bis auf den Sockel ab.
+  Panzer walzen Lattenzäune nieder (Hecken und Mauern halten); die umgefallenen Latten bleiben liegen.
 - **Häuser besetzen und zerstören** (seit 0.7): Rechtsklick auf ein Haus schickt Infanterie hinein (mehrere Gruppen verteilen sich
   auf Nachbarhäuser). Sprenggranaten ab 7,5 cm beschädigen Häuser (Holz 100, Ziegel 140, Scheune 80, Kirche 260; je Treffer
   bis 2 × Wirkungsradius). Stürzt ein Haus ein, trifft es 35 % der Besatzung, der Rest wird stark niedergehalten; die Ruine

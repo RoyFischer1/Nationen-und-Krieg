@@ -99,7 +99,15 @@ export interface House {
   style?: "brick" | "wood" | "thatch";
   /** Haltbarkeit gegen Sprenggranaten; bei 0 Ruine */
   hp?: number;
+  /** Anfangswert von hp, für die Schadensstufen */
+  maxHp?: number;
   ruin?: boolean;
+  /** Einschläge in Hauskoordinaten (lx entlang w, ly entlang h), für Löcher in Wand und Dach */
+  hits?: { lx: number; ly: number; r: number; roof: boolean }[];
+  /** Brand 0..1; brennt weiter, bis das Haus fällt, dann glimmt es aus */
+  fire?: number;
+  /** ausgebrannt (geschwärzte Ruine) */
+  burnt?: boolean;
   /** nur beim Erzeugen: auf welcher Strassenseite (Garten dahinter) */
   side?: number;
 }
@@ -140,6 +148,8 @@ export interface GameMap {
   height: number;
   terrain: Uint8Array;
   yards: Yard[];
+  /** niedergewalzte Zaunstücke (nur Darstellung) */
+  flattened?: { x0: number; y0: number; x1: number; y1: number; a: number }[];
   elev: Float32Array;
   roads: Point[][];
   river: Point[];
@@ -503,7 +513,7 @@ export function generateMap(seed = 1939, opts: MapOptions = DEFAULT_MAP): GameMa
     return true;
   };
   for (const hs of houses) {
-    hs.hp = hs.kind === "church" ? 260 : hs.kind === "barn" ? 80 : hs.style === "brick" ? 140 : 100;
+    hs.hp = hs.maxHp = hs.kind === "church" ? 260 : hs.kind === "barn" ? 80 : hs.style === "brick" ? 140 : 100;
     const ca = Math.cos(hs.a), sa = Math.sin(hs.a);
     if (hs.kind === "church") {
       // Kirchhofmauer

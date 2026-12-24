@@ -535,6 +535,7 @@ export class Game {
       if (a === "hold") this.world.setHoldFire(sel, !sel.every((u) => u.holdFire));
       if (a === "fire") this.ov.fireMode = true;
       if (a === "dig") this.world.orderDig(sel);
+      if (a === "leave") this.world.orderLeaveHouse(sel);
       if (a === "build") this.ov.build = "base";
       if (a === "barracks" || a === "depot" || a === "medic") this.ov.build = a;
       if (a === "trench") this.ov.trenchMode = true;
@@ -666,7 +667,8 @@ export class Game {
     if (this.world.phase !== "battle" || !this.player) return "";
     const hold = sel.every((u) => u.holdFire);
     const arty = sel.some((u) => u.def.weapons.some((w) => w.indirect));
-    return `<div class="btns"><button data-act="stop">Halt (X)</button><button data-act="hold" class="${hold ? "on" : ""}">Feuer halten (H)</button>${arty ? `<button data-act="fire" class="${this.ov.fireMode ? "on" : ""}">Feuerauftrag (F)</button>` : ""}${sel.some((u) => this.world.isEngineer(u)) ? `<button data-act="build" class="${this.ov.build === "base" ? "on" : ""}">Stützpunkt (B)</button>${(["barracks", "depot", "medic"] as BuildingKind[]).map((k) => `<button data-act="${k}" class="${this.ov.build === k ? "on" : ""}" title="${BUILDINGS[k].text}">${BUILDINGS[k].name} ${BUILDINGS[k].cost}</button>`).join("")}` : ""}${sel.some((u) => !u.armored) ? `<button data-act="dig" class="${sel.some((u) => u.dig?.kind === "hole") ? "on" : ""}">Eingraben (G)</button><button data-act="trench" class="${this.ov.trenchMode ? "on" : ""}">Graben ziehen (T)</button>` : ""}</div>`;
+    const inHouse = sel.some((u) => this.world.unitHouse(u) >= 0);
+    return `<div class="btns"><button data-act="stop">Halt (X)</button>${inHouse ? `<button data-act="leave">Haus verlassen</button>` : ""}<button data-act="hold" class="${hold ? "on" : ""}">Feuer halten (H)</button>${arty ? `<button data-act="fire" class="${this.ov.fireMode ? "on" : ""}">Feuerauftrag (F)</button>` : ""}${sel.some((u) => this.world.isEngineer(u)) ? `<button data-act="build" class="${this.ov.build === "base" ? "on" : ""}">Stützpunkt (B)</button>${(["barracks", "depot", "medic"] as BuildingKind[]).map((k) => `<button data-act="${k}" class="${this.ov.build === k ? "on" : ""}" title="${BUILDINGS[k].text}">${BUILDINGS[k].name} ${BUILDINGS[k].cost}</button>`).join("")}` : ""}${sel.some((u) => !u.armored) ? `<button data-act="dig" class="${sel.some((u) => u.dig?.kind === "hole") ? "on" : ""}">Eingraben (G)</button><button data-act="trench" class="${this.ov.trenchMode ? "on" : ""}">Graben ziehen (T)</button>` : ""}</div>`;
   }
 
   private unitHtml(u: Unit): string {

@@ -122,14 +122,21 @@ export class CoverGrid {
         const n = { x: h.x - p.x, y: h.y - p.y }, l = Math.hypot(n.x, n.y);
         this.add({ x: p.x, y: p.y, q: 0.4, qHe: 0.6, nx: n.x / l, ny: n.y / l, kind: "corner" });
       }
-      if (h.kind === "barn") return;
-      // Fensterplätze: entlang der Innenwände, rundum geschützt
-      for (let lx = -hw + 2.5; lx <= hw - 2.5; lx += 4) {
-        for (const ly of [-hh + 2, hh - 2]) {
-          const p = toW(lx, ly);
-          this.add({ x: p.x, y: p.y, q: 0.3, qHe: 0.55, nx: 0, ny: 0, kind: "house", house: hi });
-        }
+      // Fensterplätze wie in der Darstellung: Längsseiten alle ~3,2 m ein Fenster, je Giebel eines,
+      // je Fenster zwei Mann; Scheunen nur Tor und Luken, schlechter geschützt
+      const q = h.kind === "barn" ? 0.45 : h.kind === "church" || h.style === "brick" ? 0.25 : 0.32;
+      const qHe = h.kind === "barn" ? 0.7 : h.style === "brick" || h.kind === "church" ? 0.45 : 0.55;
+      const n = Math.max(1, Math.floor((h.w - 1.5) / 3.2));
+      const step = h.w / (n + 1);
+      const at = (lx: number, ly: number) => {
+        const p = toW(lx, ly);
+        this.add({ x: p.x, y: p.y, q, qHe, nx: 0, ny: 0, kind: "house", house: hi });
+      };
+      for (let k = 1; k <= n; k++) {
+        if (h.kind === "barn" && k % 2 === 0) continue;
+        for (const sy of [-1, 1]) for (const d of [-0.55, 0.55]) at(-hw + k * step + d, sy * (hh - 1));
       }
+      if (h.kind !== "barn") for (const sx of [-1, 1]) for (const d of [-0.55, 0.55]) at(sx * (hw - 1), d);
     });
   }
 }

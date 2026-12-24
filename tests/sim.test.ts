@@ -155,6 +155,38 @@ describe("KI gegen KI (kleine Stichprobe)", () => {
     expect(u.men.every((s) => s.cover < 0 || w.cover.points[s.cover].kind !== "house")).toBe(true);
   });
 
+  it("Brand frisst ein Strohhaus und vertreibt die Besatzung; Panzer walzen Zäune nieder", () => {
+    const w = new World({ seed: 1939, player: "DE" });
+    const hi = w.map.houses.findIndex((h) => h.kind === "house" && h.style === "thatch" && h.x < 600);
+    const h = w.map.houses[hi];
+    const u = w.buy("DE", "de_schuetzen", 160, h.y)!;
+    w.startBattle();
+    w.orderGarrison([u], hi);
+    for (let i = 0; i < 2400 && (u.moving || i < 200); i++) w.step(0.1);
+    for (let i = 0; i < 50; i++) w.step(0.1);
+    expect(w.unitHouse(u)).toBe(hi);
+    h.fire = 0.3;
+    let left = false;
+    for (let i = 0; i < 3000 && !h.ruin; i++) {
+      w.step(0.1);
+      if (w.unitHouse(u) !== hi) left = true;
+    }
+    expect(left).toBe(true);
+    expect(h.ruin).toBe(true);
+    expect(h.burnt).toBe(true);
+    // Zaun
+    const f = w.map.barriers.find((b) => b.kind === "fence" && Math.hypot(b.x1 - b.x0, b.y1 - b.y0) > 12 && b.x0 < 700)!;
+    const n0 = w.map.barriers.length;
+    const tank = w.buy("PL", "pl_7tp")!;
+    const mx = (f.x0 + f.x1) / 2, my = (f.y0 + f.y1) / 2, nx = -(f.y1 - f.y0), ny = f.x1 - f.x0, l = Math.hypot(nx, ny);
+    tank.x = mx + (nx / l) * 15;
+    tank.y = my + (ny / l) * 15;
+    w.orderMove([tank], { x: mx - (nx / l) * 15, y: my - (ny / l) * 15 });
+    for (let i = 0; i < 300; i++) w.step(0.1);
+    expect(w.map.flattened?.length ?? 0).toBeGreaterThan(0);
+    expect(w.map.barriers.length).toBeGreaterThanOrEqual(n0);
+  });
+
   it("Partien laufen ohne Fehler bis zum Ende", () => {
     const results: string[] = [];
     for (const seed of [1, 2, 3, 4, 5, 6]) {

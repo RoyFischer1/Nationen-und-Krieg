@@ -21,6 +21,9 @@ import { drawCrossings, drawHouse, drawRiver, drawRoads, groundPattern, weaponLe
 import { PAL, drawBarrier, drawBody, type Palette } from "./sprites";
 import { drawBasesGround, drawFlag, teamColor, zoneLabel } from "./bases";
 import { BUILDINGS, type Building } from "../sim/world";
+import { V, flash, hash, line3, onGround, prism, rect, shade } from "./prim";
+import { drawVehicle } from "./vehicles";
+import { drawIsoHouse, drawYards, drawHouseShadows, houseOverlay } from "./houses";
 import type { Nation as N2 } from "../data/types";
 
 /** ab hier volle Figuren, darunter vereinfacht */
@@ -29,11 +32,11 @@ export const ISO_DETAIL = 0.75;
 let E_MAN = 2.5;
 let E_VEH = 2.7;
 /** Blickrichtung (aus der Kamera, für Drehung mit Q/E) */
-let VX = Math.SQRT1_2, VY = Math.SQRT1_2;
 /** Nah heran: Figuren fast im echten Massstab wie in Defilade, weiter weg leicht vergrössert */
 function setScale(cam: Camera) {
-  VX = cam.vx;
-  VY = cam.vy;
+  V.x = cam.vx;
+  V.y = cam.vy;
+  V.zoom = cam.zoom;
   const t = Math.max(0, Math.min(1, (cam.zoom - 2) / 5));
   E_MAN = 2.4 - 0.6 * t;
   E_VEH = 2.3 - 0.9 * t;
@@ -48,258 +51,82 @@ export interface IsoHelpers {
 }
 
 let pattern: CanvasPattern | null = null;
+let detailPat: CanvasPattern | null = null;
+
+/** Kachel 32 × 32 m (8 px je m) mit Grasbüschel, Feldblumen und Steinen */
+function groundDetail(): HTMLCanvasElement {
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const g = c.getContext("2d")!;
+  g.lineCap = "round";
+  for (let k = 0; k < 900; k++) {
+    const x = hash(k, 1) * 256, y = hash(k, 2) * 256;
+    const dark = hash(k, 3) < 0.55;
+    g.strokeStyle = dark ? "rgba(55,75,35,0.35)" : "rgba(170,190,110,0.3)";
+    g.lineWidth = 1;
+    g.beginPath();
+    for (let j = -1; j <= 1; j++) {
+      g.moveTo(x + j * 1.2, y);
+      g.lineTo(x + j * 2 + (hash(k, j + 5) - 0.5) * 2, y - 3 - hash(k, 4) * 3);
+    }
+    g.stroke();
+  }
+  for (let k = 0; k < 70; k++) {
+    const x = hash(k, 11) * 256, y = hash(k, 12) * 256;
+    g.fillStyle = ["rgba(240,235,210,0.7)", "rgba(230,200,70,0.7)", "rgba(160,120,200,0.6)"][k % 3];
+    g.beginPath();
+    g.arc(x, y, 1.1, 0, Math.PI * 2);
+    g.fill();
+  }
+  for (let k = 0; k < 40; k++) {
+    const x = hash(k, 21) * 256, y = hash(k, 22) * 256;
+    g.fillStyle = "rgba(130,125,115,0.55)";
+    g.beginPath();
+    g.ellipse(x, y, 1.6 + hash(k, 23) * 1.5, 1 + hash(k, 24), hash(k, 25) * 3, 0, Math.PI * 2);
+    g.fill();
+  }
+  return c;
+}
+let hoverHouse = -1;
 
 const SHOUT: Record<Nation, Record<"medic" | "cover" | "tank" | "retreat" | "contact", string>> = {
   DE: { medic: "Sanitäter!", cover: "Deckung!", tank: "Panzer!", retreat: "Zurück!", contact: "Feind!" },
   PL: { medic: "Sanitariusz!", cover: "Kryj się!", tank: "Czołg!", retreat: "Odwrót!", contact: "Nieprzyjaciel!" },
 };
 
-function hash(a: number, b: number) {
-  let h = (a * 374761393 + b * 668265263) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
-
-function shade(hex: string, f: number): string {
-  const n = parseInt(hex.slice(1), 16);
-  const r = Math.min(255, Math.round(((n >> 16) & 255) * f)), g = Math.min(255, Math.round(((n >> 8) & 255) * f)), b = Math.min(255, Math.round((n & 255) * f));
-  return `rgb(${r},${g},${b})`;
-}
-
-// ------------------------------------------------------------------ Grundformen
-
-type P3 = { x: number; y: number };
-
-/** Prisma über einem Bodenpolygon von Höhe z0 bis z1. Sichtbar sind Seiten, die zum Betrachter (+x, +y) zeigen. */
-function prism(ctx: CanvasRenderingContext2D, cam: Camera, poly: P3[], z0: number, z1: number, top: string, side: string, alpha = 1) {
-  const n = poly.length;
-  ctx.globalAlpha = alpha;
-  // Umlaufsinn bestimmen, damit die Aussennormalen stimmen
-  let area = 0;
-  for (let i = 0; i < n; i++) {
-    const a = poly[i], b = poly[(i + 1) % n];
-    area += a.x * b.y - b.x * a.y;
-  }
-  const sgn = area > 0 ? 1 : -1;
-  for (let i = 0; i < n; i++) {
-    const a = poly[i], b = poly[(i + 1) % n];
-    const nx = (b.y - a.y) * sgn, ny = -(b.x - a.x) * sgn;
-    const facing = nx * VX + ny * VY;
-    if (facing <= 0) continue;
-    const l = Math.hypot(nx, ny) || 1;
-    // linke Seiten (Normale nach +y) heller als rechte (+x)
-    const light = 0.78 + 0.22 * (ny / l);
-    const p0 = cam.toScreen(a.x, a.y, z0), p1 = cam.toScreen(b.x, b.y, z0), p2 = cam.toScreen(b.x, b.y, z1), p3 = cam.toScreen(a.x, a.y, z1);
-    ctx.fillStyle = shade(side, light);
-    ctx.beginPath();
-    ctx.moveTo(p0.x, p0.y);
-    ctx.lineTo(p1.x, p1.y);
-    ctx.lineTo(p2.x, p2.y);
-    ctx.lineTo(p3.x, p3.y);
-    ctx.closePath();
-    ctx.fill();
-  }
-  ctx.fillStyle = top;
-  ctx.beginPath();
-  poly.forEach((p, i) => {
-    const s = cam.toScreen(p.x, p.y, z1);
-    if (i) ctx.lineTo(s.x, s.y);
-    else ctx.moveTo(s.x, s.y);
-  });
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = "rgba(0,0,0,0.35)";
-  ctx.lineWidth = Math.max(0.5, cam.zoom * 0.08);
-  ctx.stroke();
-  ctx.globalAlpha = 1;
-}
-
-/** Rechteck um (cx, cy) mit Drehung a, Länge l (entlang a) und Breite w */
-function rect(cx: number, cy: number, a: number, l: number, w: number, ox = 0, oy = 0): P3[] {
-  const ca = Math.cos(a), sa = Math.sin(a);
-  return [[-l / 2, -w / 2], [l / 2, -w / 2], [l / 2, w / 2], [-l / 2, w / 2]].map(([x, y]) => ({
-    x: cx + (x + ox) * ca - (y + oy) * sa,
-    y: cy + (x + ox) * sa + (y + oy) * ca,
-  }));
-}
-
-function line3(ctx: CanvasRenderingContext2D, cam: Camera, x0: number, y0: number, h0: number, x1: number, y1: number, h1: number, color: string, width: number) {
-  const a = cam.toScreen(x0, y0, h0), b = cam.toScreen(x1, y1, h1);
-  ctx.strokeStyle = color;
-  ctx.lineWidth = width;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.moveTo(a.x, a.y);
-  ctx.lineTo(b.x, b.y);
-  ctx.stroke();
-}
-
-function flash(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
-  ctx.fillStyle = "rgba(255,225,130,0.95)";
-  ctx.beginPath();
-  for (let i = 0; i < 10; i++) {
-    const rr = i % 2 ? r * 0.35 : r;
-    const a = (i / 10) * Math.PI * 2;
-    ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr);
-  }
-  ctx.fill();
-}
-
-/** In der Bodenebene zeichnen (exakte Projektion für liegende Dinge) */
-function onGround(ctx: CanvasRenderingContext2D, cam: Camera, x: number, y: number, a: number, h: number, fn: () => void) {
-  const [ma, mb, mc, md, me, mf] = cam.matrix();
-  ctx.save();
-  ctx.setTransform(ma, mb, mc, md, me, mf - h * ISO_H * cam.zoom);
-  ctx.translate(x, y);
-  ctx.rotate(a);
-  fn();
-  ctx.restore();
-}
-
 // ------------------------------------------------------------------ Häuser und Bäume
 
-function houseColors(h: House) {
-  const seed = hash(Math.round(h.x), Math.round(h.y));
-  if (h.kind === "church") return { wall: "#cfc8b8", roofA: "#7d7d76", roofB: "#5f5f59", H: 7 };
-  if (h.kind === "barn") return { wall: "#6e5438", roofA: seed > 0.5 ? "#a08a58" : "#7a6a52", roofB: seed > 0.5 ? "#7c6a42" : "#5f523f", H: 3.6 };
-  // Dorfhäuser 1939: Strohdach auf gekalkten Wänden, Holzhaus mit Schindeln, seltener Ziegel
-  if (h.style === "thatch") return { wall: seed > 0.5 ? "#e8e2d0" : "#dcd3bb", roofA: "#a8925e", roofB: "#86724a", H: 2.7 };
-  if (h.style === "wood") return { wall: seed > 0.5 ? "#8a6a48" : "#7a5c3e", roofA: "#7c776a", roofB: "#5e5a50", H: 2.8 };
-  const roof = seed > 0.55 ? ["#b05a42", "#874332"] : seed > 0.25 ? ["#946050", "#6e463a"] : ["#85807a", "#64605a"];
-  return { wall: seed > 0.4 ? "#e2dccb" : "#d3c7a8", roofA: roof[0], roofB: roof[1], H: 3.6 };
-}
-
-/** Ruine: Mauerreste unterschiedlicher Höhe, Schutt, kein Dach */
-function drawIsoRuin(ctx: CanvasRenderingContext2D, cam: Camera, h: House) {
-  const c = houseColors(h);
-  onGround(ctx, cam, h.x, h.y, h.a, 0, () => {
-    ctx.fillStyle = "rgba(70,62,52,0.85)";
-    ctx.fillRect(-h.w / 2 - 1.5, -h.h / 2 - 1.5, h.w + 3, h.h + 3);
-    ctx.fillStyle = "rgba(120,108,92,0.9)";
-    for (let k = 0; k < 14; k++) {
-      const a = hash(k, Math.round(h.x)), b = hash(Math.round(h.y), k);
-      ctx.fillRect((a - 0.5) * h.w, (b - 0.5) * h.h, 1 + a * 1.5, 0.8 + b);
-    }
-  });
-  const ca = Math.cos(h.a), sa = Math.sin(h.a);
-  const t = 0.45;
-  const walls: [number, number, number, number][] = [
-    [-h.w / 2, -h.h / 2, h.w / 2, -h.h / 2], [h.w / 2, -h.h / 2, h.w / 2, h.h / 2],
-    [h.w / 2, h.h / 2, -h.w / 2, h.h / 2], [-h.w / 2, h.h / 2, -h.w / 2, -h.h / 2],
-  ];
-  const toW = (lx: number, ly: number) => ({ x: h.x + lx * ca - ly * sa, y: h.y + lx * sa + ly * ca });
-  walls.forEach(([x0, y0, x1, y1], wi) => {
-    const len = Math.hypot(x1 - x0, y1 - y0), n = Math.max(2, Math.round(len / 2.5));
-    for (let k = 0; k < n; k++) {
-      const hgt = c.H * (0.15 + 0.75 * hash(wi * 31 + k, Math.round(h.x + h.y)));
-      if (hgt < c.H * 0.25) continue;
-      const f0 = k / n, f1 = (k + 1) / n;
-      const a = toW(x0 + (x1 - x0) * f0, y0 + (y1 - y0) * f0), b = toW(x0 + (x1 - x0) * f1, y0 + (y1 - y0) * f1);
-      const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1;
-      const nx = (-dy / l) * t, ny = (dx / l) * t;
-      prism(ctx, cam, [{ x: a.x + nx, y: a.y + ny }, { x: b.x + nx, y: b.y + ny }, { x: b.x - nx, y: b.y - ny }, { x: a.x - nx, y: a.y - ny }], 0, hgt, c.wall, c.wall);
-    }
-  });
-  // verkohlte Balken
-  const p0 = toW(-h.w * 0.3, -h.h * 0.1), p1 = toW(h.w * 0.2, h.h * 0.2);
-  line3(ctx, cam, p0.x, p0.y, 0.3, p1.x, p1.y, 1.4, "#2a2420", Math.max(1.5, 0.3 * cam.zoom));
-}
-
-/** Höfe und Gärten am Boden */
-function drawYards(ctx: CanvasRenderingContext2D, m: World["map"], B: { x0: number; y0: number; x1: number; y1: number }) {
-  for (const y of m.yards) {
-    if (y.x < B.x0 - 30 || y.x > B.x1 + 30 || y.y < B.y0 - 30 || y.y > B.y1 + 30) continue;
-    ctx.save();
-    ctx.translate(y.x, y.y);
-    ctx.rotate(y.a);
-    if (y.kind === "garden") {
-      ctx.fillStyle = "#8c7650";
-      ctx.fillRect(-y.w / 2, -y.h / 2, y.w, y.h);
-      ctx.fillStyle = "#6f8a45";
-      for (let lx = -y.w / 2 + 1; lx < y.w / 2 - 0.5; lx += 1.8) ctx.fillRect(lx, -y.h / 2 + 0.8, 0.7, y.h - 1.6);
-    } else {
-      ctx.fillStyle = "rgba(120,150,80,0.7)";
-      ctx.fillRect(-y.w / 2, -y.h / 2, y.w, y.h);
-    }
-    ctx.restore();
+// Bäume sind von allen Seiten gleich: einmal je Zoomstufe in ein Bild zeichnen und dann nur noch kopieren
+const treeCache = new Map<string, { c: HTMLCanvasElement; ox: number; oy: number }>();
+let treeZoom = 0;
+function drawTreeCached(ctx: CanvasRenderingContext2D, cam: Camera, t: Tree, k: number, alpha: number) {
+  const zq = Math.round(Math.log(cam.zoom) * 40) / 40;
+  if (zq !== treeZoom) {
+    treeCache.clear();
+    treeZoom = zq;
   }
-}
-
-function drawIsoHouse(ctx: CanvasRenderingContext2D, cam: Camera, h: House, cutaway: boolean) {
-  if (h.ruin) return drawIsoRuin(ctx, cam, h);
-  const c = houseColors(h);
-  const foot = rect(h.x, h.y, h.a, h.w, h.h);
-  prism(ctx, cam, foot, 0, c.H, c.wall, c.wall, cutaway ? 0.45 : 1);
-  // Fenster auf den sichtbaren Längsseiten
-  const ca = Math.cos(h.a), sa = Math.sin(h.a);
-  ctx.fillStyle = "rgba(40,40,45,0.75)";
-  for (const side of [-1, 1]) {
-    const nx = -sa * side, ny = ca * side;
-    if (nx * VX + ny * VY <= 0) continue;
-    for (let lx = -h.w / 2 + 2.5; lx < h.w / 2 - 1.5; lx += 3.5) {
-      const bx = h.x + lx * ca - (side * h.h / 2) * sa, by = h.y + lx * sa + (side * h.h / 2) * ca;
-      const p0 = cam.toScreen(bx, by, c.H * 0.35), p1 = cam.toScreen(bx + ca * 1.1, by + sa * 1.1, c.H * 0.75);
-      ctx.fillRect(Math.min(p0.x, p1.x), Math.min(p0.y, p1.y), Math.abs(p1.x - p0.x) + 1, Math.abs(p1.y - p0.y) + 1);
-    }
+  const z = Math.exp(zq);
+  const rq = Math.round(t.r * 4) / 4;
+  const variant = Math.floor(hash(Math.round(t.x * 3), Math.round(t.y * 3)) * 4);
+  const key = `${t.conifer ? 1 : 0}${k % 2}${variant}${rq}`;
+  let e = treeCache.get(key);
+  if (!e) {
+    const w = Math.ceil(rq * 2.6 * z + 4), h = Math.ceil((t.conifer ? 13 : 3.5 + rq * 2.6 + 1) * 0.9 * z + rq * z + 6);
+    const c = document.createElement("canvas");
+    c.width = w;
+    c.height = h;
+    const g = c.getContext("2d")!;
+    const ox = w / 2, oy = h - 2;
+    const fake = { zoom: z, toScreen: (_x: number, _y: number, hh = 0) => ({ x: ox, y: oy - hh * ISO_H * z }) } as unknown as Camera;
+    // Variante über die Lage festlegen (gleiche Form für gleiche Variante)
+    drawIsoTree(g, fake, { x: variant * 0.37, y: variant * 0.21, r: rq, conifer: t.conifer }, k, 1);
+    e = { c, ox, oy };
+    treeCache.set(key, e);
   }
-  // Satteldach: First entlang der Längsachse
-  const rh = h.kind === "church" ? 5 : h.style === "thatch" ? h.h * 0.62 : h.h * 0.45;
-  const r1 = { x: h.x - ca * h.w / 2, y: h.y - sa * h.w / 2 }, r2 = { x: h.x + ca * h.w / 2, y: h.y + sa * h.w / 2 };
-  const alpha = cutaway ? 0.3 : 1;
-  const planes = [-1, 1].map((side) => {
-    const e1 = { x: r1.x - sa * side * (h.h / 2 + 0.4), y: r1.y + ca * side * (h.h / 2 + 0.4) };
-    const e2 = { x: r2.x - sa * side * (h.h / 2 + 0.4), y: r2.y + ca * side * (h.h / 2 + 0.4) };
-    const facing = -sa * side * VX + ca * side * VY;
-    return { side, facing, pts: [cam.toScreen(e1.x, e1.y, c.H), cam.toScreen(e2.x, e2.y, c.H), cam.toScreen(r2.x, r2.y, c.H + rh), cam.toScreen(r1.x, r1.y, c.H + rh)] };
-  });
-  planes.sort((a, b) => a.facing - b.facing);
-  // Giebeldreiecke
-  for (const [rr, sign] of [[r1, -1], [r2, 1]] as const) {
-    if (ca * sign * VX + sa * sign * VY <= 0) continue;
-    const g1 = cam.toScreen(rr.x - sa * h.h / 2, rr.y + ca * h.h / 2, c.H), g2 = cam.toScreen(rr.x + sa * h.h / 2, rr.y - ca * h.h / 2, c.H), g3 = cam.toScreen(rr.x, rr.y, c.H + rh);
-    ctx.fillStyle = shade(c.wall, 0.85);
-    ctx.globalAlpha = alpha;
-    ctx.beginPath();
-    ctx.moveTo(g1.x, g1.y);
-    ctx.lineTo(g2.x, g2.y);
-    ctx.lineTo(g3.x, g3.y);
-    ctx.fill();
-  }
-  for (const pl of planes) {
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = pl.facing > 0 ? c.roofA : c.roofB;
-    ctx.beginPath();
-    pl.pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = "rgba(0,0,0,0.3)";
-    ctx.lineWidth = Math.max(0.5, cam.zoom * 0.08);
-    ctx.stroke();
-  }
+  const b = cam.toScreen(t.x, t.y, 0);
+  ctx.globalAlpha = alpha;
+  ctx.drawImage(e.c, b.x - e.ox, b.y - e.oy);
   ctx.globalAlpha = 1;
-  if (h.kind === "church") {
-    // Turm am Ende
-    const tx = h.x + ca * (h.w / 2 + 3), ty = h.y + sa * (h.w / 2 + 3);
-    prism(ctx, cam, rect(tx, ty, h.a, 7, 7), 0, 16, "#a9a59a", "#bdb8aa", alpha);
-    const top = cam.toScreen(tx, ty, 23);
-    const corners = rect(tx, ty, h.a, 7, 7).map((p) => cam.toScreen(p.x, p.y, 16));
-    ctx.globalAlpha = alpha;
-    ctx.fillStyle = "#4e4e49";
-    ctx.beginPath();
-    ctx.moveTo(corners[0].x, corners[0].y);
-    for (const k of [1, 2, 3]) ctx.lineTo(corners[k].x, corners[k].y);
-    ctx.closePath();
-    ctx.fill();
-    for (let k = 0; k < 4; k++) {
-      ctx.fillStyle = k % 2 ? "#5f5f59" : "#45453f";
-      ctx.beginPath();
-      ctx.moveTo(corners[k].x, corners[k].y);
-      ctx.lineTo(corners[(k + 1) % 4].x, corners[(k + 1) % 4].y);
-      ctx.lineTo(top.x, top.y);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
-  }
 }
 
 function drawIsoTree(ctx: CanvasRenderingContext2D, cam: Camera, t: Tree, k: number, alpha: number) {
@@ -307,28 +134,58 @@ function drawIsoTree(ctx: CanvasRenderingContext2D, cam: Camera, t: Tree, k: num
   const trunkH = t.conifer ? 2.5 : 3.5;
   line3(ctx, cam, t.x, t.y, 0, t.x, t.y, trunkH + 1, "#4a3826", Math.max(1, 0.45 * z));
   ctx.globalAlpha = alpha;
+  const sh = hash(Math.round(t.x * 3), Math.round(t.y * 3));
   if (t.conifer) {
-    for (let i = 0; i < 3; i++) {
-      const base = cam.toScreen(t.x, t.y, trunkH + i * 2.6), tip = cam.toScreen(t.x, t.y, trunkH + i * 2.6 + 4.2);
-      const r = (t.r * (1 - i * 0.25)) * z * 0.75;
-      ctx.fillStyle = i % 2 ? "#2f4a2c" : "#3a5838";
+    // Kiefern und Fichten: Etagen, Schattenseite dunkler
+    for (let i = 0; i < 4; i++) {
+      const base = cam.toScreen(t.x, t.y, trunkH + i * 2.1), tip = cam.toScreen(t.x, t.y, trunkH + i * 2.1 + 3.6);
+      const r = t.r * (1 - i * 0.2) * z * 0.8;
+      ctx.fillStyle = "#2a4228";
       ctx.beginPath();
       ctx.moveTo(base.x - r, base.y);
-      ctx.lineTo(base.x + r, base.y);
+      ctx.lineTo(base.x + r, base.y + r * 0.12);
+      ctx.lineTo(tip.x, tip.y);
+      ctx.fill();
+      ctx.fillStyle = sh > 0.5 ? "#3c5c38" : "#36553a";
+      ctx.beginPath();
+      ctx.moveTo(base.x - r, base.y);
+      ctx.lineTo(base.x - r * 0.05, base.y + r * 0.08);
       ctx.lineTo(tip.x, tip.y);
       ctx.fill();
     }
   } else {
+    // Laubbaum: mehrere Blätterballen, oben links Licht, unten rechts Schatten
     const c = cam.toScreen(t.x, t.y, trunkH + t.r * 0.8);
     const r = t.r * z * 0.8;
-    ctx.fillStyle = k % 2 ? "#4c6c37" : "#577a40";
-    ctx.beginPath();
-    ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = "rgba(150,180,95,0.4)";
-    ctx.beginPath();
-    ctx.arc(c.x - r * 0.3, c.y - r * 0.35, r * 0.5, 0, Math.PI * 2);
-    ctx.fill();
+    const base = k % 2 ? "#4c6c37" : "#577a40";
+    const blobs: [number, number, number][] = [[0, 0, 1], [-0.45, 0.15, 0.7], [0.45, 0.2, 0.7], [0.05, -0.45, 0.65], [-0.2, 0.4, 0.55]];
+    ctx.fillStyle = "#3b5530";
+    for (const [dx, dy, rr] of blobs) {
+      ctx.beginPath();
+      ctx.arc(c.x + dx * r + r * 0.08, c.y + dy * r + r * 0.1, r * rr * 0.75, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = base;
+    for (const [dx, dy, rr] of blobs) {
+      ctx.beginPath();
+      ctx.arc(c.x + dx * r, c.y + dy * r, r * rr * 0.68, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.fillStyle = "rgba(160,190,100,0.45)";
+    for (const [dx, dy, rr] of blobs.slice(0, 4)) {
+      ctx.beginPath();
+      ctx.arc(c.x + dx * r - r * rr * 0.2, c.y + dy * r - r * rr * 0.25, r * rr * 0.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    if (z > 6) {
+      // einzelne Blattflecken
+      ctx.fillStyle = "rgba(40,60,30,0.35)";
+      for (let i = 0; i < 8; i++) {
+        ctx.beginPath();
+        ctx.arc(c.x + (hash(k, i) - 0.5) * r * 1.4, c.y + (hash(i, k) - 0.5) * r * 1.2, r * 0.08, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
   }
   ctx.globalAlpha = 1;
 }
@@ -389,7 +246,7 @@ function isoMan(ctx: CanvasRenderingContext2D, cam: Camera, p: Palette, s: Soldi
   const de = p === PAL.DE;
   // Blickrichtung auf dem Bildschirm: dreht der Mann sich von uns weg, liegt das Gepäck vorne
   const fx = Math.cos(s.face), fy = Math.sin(s.face);
-  const away = fx * VX + fy * VY < 0;
+  const away = fx * V.x + fy * V.y < 0;
   const scr = cam.toScreen(s.x + fx, s.y + fy, 0);
   const sideX = Math.sign(scr.x - foot.x) || 1;
   // Beine
@@ -531,102 +388,7 @@ function isoHorse(ctx: CanvasRenderingContext2D, cam: Camera, p: Palette, x: num
 }
 
 function isoVehicle(ctx: CanvasRenderingContext2D, cam: Camera, u: { def: Unit["def"]; side: Nation; x: number; y: number; heading: number; moving?: boolean }, aim: number, firing: boolean, burnt: boolean, id: number) {
-  const p = PAL[u.side];
-  const lk = u.def.look;
-  const L = (lk.len ?? 4.5) * E_VEH, W = (lk.wid ?? 2.2) * E_VEH;
-  const hull = burnt ? "#2b2622" : p.hull, dark = burnt ? "#1a1714" : p.dark;
-  const camo = burnt ? "#2b2622" : p.camo[0];
-  // Schatten
-  onGround(ctx, cam, u.x, u.y, u.heading, 0, () => {
-    ctx.fillStyle = "rgba(0,0,0,0.3)";
-    ctx.fillRect(-L / 2 + 0.8, -W / 2 + 0.8, L, W);
-  });
-  if (lk.kind === "truck") {
-    const ca0 = Math.cos(u.heading), sa0 = Math.sin(u.heading);
-    for (const fx of [-0.32, 0.3]) for (const sy of [-0.5, 0.5]) {
-      const wx = u.x + fx * L * ca0 - sy * W * sa0, wy = u.y + fx * L * sa0 + sy * W * ca0;
-      const c = cam.toScreen(wx, wy, 0.45 * E_VEH);
-      ctx.fillStyle = "#1e1c1a";
-      ctx.beginPath();
-      ctx.ellipse(c.x, c.y, 0.45 * E_VEH * cam.zoom, 0.45 * E_VEH * cam.zoom, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    // Ladefläche mit Plane, Führerhaus vorn
-    prism(ctx, cam, rect(u.x - ca0 * L * 0.15, u.y - sa0 * L * 0.15, u.heading, L * 0.68, W), 0.5 * E_VEH, 1.9 * E_VEH, burnt ? hull : "#8a8468", burnt ? hull : "#7a7458");
-    prism(ctx, cam, rect(u.x + ca0 * L * 0.33, u.y + sa0 * L * 0.33, u.heading, L * 0.28, W * 0.9), 0.5 * E_VEH, 1.6 * E_VEH, hull, hull);
-    return;
-  }
-  if (lk.kind === "car") {
-    for (const fx of [-0.3, 0.3]) for (const sy of [-0.5, 0.5]) {
-      const ca = Math.cos(u.heading), sa = Math.sin(u.heading);
-      const wx = u.x + fx * L * ca - sy * W * sa, wy = u.y + fx * L * sa + sy * W * ca;
-      const c = cam.toScreen(wx, wy, 0.45 * E_VEH);
-      ctx.fillStyle = "#1e1c1a";
-      ctx.beginPath();
-      ctx.ellipse(c.x, c.y, 0.5 * E_VEH * cam.zoom, 0.45 * E_VEH * cam.zoom, 0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    prism(ctx, cam, rect(u.x, u.y, u.heading, L, W * 0.9), 0.35 * E_VEH, 1.4 * E_VEH, hull, hull);
-  } else {
-    // Ketten und Wanne
-    const tankette = lk.kind === "tankette";
-    prism(ctx, cam, rect(u.x, u.y, u.heading, L, W), 0, 0.55 * E_VEH, dark, "#2a2622");
-    prism(ctx, cam, rect(u.x, u.y, u.heading, L * 0.94, W * 0.7), 0.55 * E_VEH, (tankette ? 0.95 : 1.15) * E_VEH, hull, hull);
-    // Tarnflecken auf dem Deck
-    if (!burnt) onGround(ctx, cam, u.x, u.y, u.heading, (tankette ? 0.95 : 1.15) * E_VEH, () => {
-      ctx.fillStyle = camo;
-      for (let i = 0; i < 3; i++) {
-        ctx.beginPath();
-        ctx.ellipse((hash(id, i) - 0.5) * L * 0.7, (hash(id + 1, i) - 0.5) * W * 0.5, L * 0.12, W * 0.12, hash(id, i + 9) * 3, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    });
-  }
-  const deck = (lk.kind === "car" ? 1.4 : lk.kind === "tankette" ? 0.95 : 1.15) * E_VEH;
-  const ca = Math.cos(u.heading), sa = Math.sin(u.heading);
-  if (lk.kind === "tankette") {
-    // Aufbau vorn, Waffe rechts vorne
-    const fx = u.x + ca * L * 0.15, fy = u.y + sa * L * 0.15;
-    prism(ctx, cam, rect(fx, fy, u.heading, L * 0.4, W * 0.6), deck, deck + 0.45 * E_VEH, hull, hull);
-    const gx = u.x + ca * L * 0.35 - sa * W * 0.12, gy = u.y + sa * L * 0.35 + ca * W * 0.12;
-    const bl = (lk.barrel ?? 0.4) * E_VEH;
-    line3(ctx, cam, gx, gy, deck + 0.2 * E_VEH, gx + ca * bl, gy + sa * bl, deck + 0.2 * E_VEH, dark, Math.max(1.5, (lk.bore ?? 0.08) * E_VEH * cam.zoom * 1.6));
-    if (firing && !burnt) {
-      const t = cam.toScreen(gx + ca * bl, gy + sa * bl, deck + 0.2 * E_VEH);
-      flash(ctx, t.x, t.y, 1.0 * cam.zoom * E_VEH);
-    }
-    return;
-  }
-  // Turm
-  const R = (lk.turret ?? 0.8) * E_VEH;
-  const tx = u.x + ca * L * 0.06, ty = u.y + sa * L * 0.06;
-  const th = (lk.kind === "car" ? 0.55 : 0.75) * E_VEH;
-  const bl = (lk.barrel ?? 1) * E_VEH + R;
-  const ba = Math.cos(aim), bs = Math.sin(aim);
-  const barrelW = Math.max(1.5, (lk.bore ?? 0.1) * E_VEH * cam.zoom * 1.8);
-  const bh = deck + th * 0.5;
-  // Rohr nach hinten zeigend zuerst zeichnen (wird vom Turm verdeckt), sonst danach
-  const behind = ba + bs < 0;
-  const drawBarrel = () => line3(ctx, cam, tx, ty, bh, tx + ba * bl, ty + bs * bl, bh, dark, barrelW);
-  if (behind) drawBarrel();
-  prism(ctx, cam, rect(tx, ty, aim, R * 2, R * 1.7), deck, deck + th, hull, hull);
-  if (!behind) drawBarrel();
-  if (u.side === "DE" && !burnt) {
-    const c = cam.toScreen(tx - ba * R * 0.2, ty - bs * R * 0.2, deck + th);
-    ctx.strokeStyle = "#fff";
-    ctx.lineWidth = Math.max(1, 0.12 * cam.zoom * E_VEH);
-    const s = 0.3 * cam.zoom * E_VEH;
-    ctx.beginPath();
-    ctx.moveTo(c.x - s, c.y);
-    ctx.lineTo(c.x + s, c.y);
-    ctx.moveTo(c.x, c.y - s * 0.6);
-    ctx.lineTo(c.x, c.y + s * 0.6);
-    ctx.stroke();
-  }
-  if (firing && !burnt) {
-    const t = cam.toScreen(tx + ba * (bl + 0.4), ty + bs * (bl + 0.4), bh);
-    flash(ctx, t.x, t.y, 1.1 * cam.zoom * E_VEH);
-  }
+  drawVehicle(ctx, cam, u, aim, firing, burnt, id, E_VEH, performance.now() / 1000);
 }
 
 function isoGun(ctx: CanvasRenderingContext2D, cam: Camera, u: Unit, aim: number, firing: boolean) {
@@ -662,7 +424,7 @@ function isoGun(ctx: CanvasRenderingContext2D, cam: Camera, u: Unit, aim: number
   const bl = (lk.barrel ?? 2) * E_VEH * 1.1;
   const bh = 0.95 * sc;
   const barrel = () => line3(ctx, cam, u.x - ca * 0.5, u.y - sa * 0.5, bh, u.x + ca * bl, u.y + sa * bl, bh + (big ? 0.6 : 0.1), p.dark, Math.max(1.5, (lk.bore ?? 0.12) * E_VEH * cam.zoom * 2));
-  const behind = ca * VX + sa * VY < 0;
+  const behind = ca * V.x + sa * V.y < 0;
   if (behind) barrel();
   // Schild
   const s0 = { x: u.x + ca * 0.3 - sa * 1.0 * sc, y: u.y + sa * 0.3 + ca * 1.0 * sc };
@@ -866,6 +628,17 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
       ctx.fillStyle = pattern;
       ctx.fillRect(B.x0, B.y0, B.x1 - B.x0, B.y1 - B.y0);
     }
+    // Nah heran: Grasbüschel, Blumen, Steine (unter Strassen und Höfen)
+    if (z > 3.5) {
+      if (!detailPat) detailPat = ctx.createPattern(groundDetail(), "repeat");
+      if (detailPat) {
+        detailPat.setTransform(new DOMMatrix().scale(1 / 8, 1 / 8));
+        ctx.globalAlpha = Math.min(1, (z - 3.5) / 2.5);
+        ctx.fillStyle = detailPat;
+        ctx.fillRect(B.x0, B.y0, B.x1 - B.x0, B.y1 - B.y0);
+        ctx.globalAlpha = 1;
+      }
+    }
     ctx.save();
     ctx.beginPath();
     ctx.rect(B.x0, B.y0, B.x1 - B.x0, B.y1 - B.y0);
@@ -874,6 +647,24 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
     drawYards(ctx, m, B);
     drawRoads(ctx, m);
     drawCrossings(ctx, m, Math.floor(B.x0 / m.cell), Math.floor(B.y0 / m.cell), Math.ceil(B.x1 / m.cell), Math.ceil(B.y1 / m.cell));
+    // niedergewalzte Zäune: umgefallene Latten
+    if (m.flattened) {
+      ctx.strokeStyle = "rgba(90,70,45,0.9)";
+      ctx.lineWidth = 0.18;
+      ctx.beginPath();
+      for (const f of m.flattened) {
+        if (!inB(f.x0, f.y0, 6)) continue;
+        const len = Math.hypot(f.x1 - f.x0, f.y1 - f.y0);
+        for (let d = 0; d <= len; d += 0.6) {
+          const x = f.x0 + ((f.x1 - f.x0) * d) / len, y = f.y0 + ((f.y1 - f.y0) * d) / len;
+          const a = f.a + (hash(Math.round(x * 10), Math.round(y * 10)) - 0.5) * 0.6;
+          ctx.moveTo(x, y);
+          ctx.lineTo(x + Math.cos(a) * 1.1, y + Math.sin(a) * 1.1);
+        }
+      }
+      ctx.stroke();
+    }
+    drawHouseShadows(ctx, m.houses, m.trees, B, w.buildings.filter((b) => b.built > 0.15).map((b) => ({ x: b.x, y: b.y, a: b.a, w: BUILDINGS[b.kind].w, h: BUILDINGS[b.kind].h, H: b.kind === "medic" ? 2.4 : 4 })));
     ctx.restore();
   }
   // Rand der Karte
@@ -1065,6 +856,9 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
         if (c.kind === "house" && c.house >= 0) occupied.add(c.house);
       }
     }
+    // Haus unter der Maus abdecken, wenn Infanterie ausgewählt ist (Vorschau zum Besetzen)
+    const selInf = [...ov.selected].some((id) => { const u = w.get(id); return !!u && !u.armored && u.def.mobility === "foot" && u.def.category !== "art"; });
+    hoverHouse = selInf && ov.hoverWorld ? w.houseAt(ov.hoverWorld.x, ov.hoverWorld.y) : -1;
     // Einheiten hinter einem Haus: Haus durchsichtig, damit man sie sieht
     const shownUnits = w.units.filter((u) => hp.isShown(u) && inB(u.x, u.y, 30));
     m.houses.forEach((h, hi) => {
@@ -1079,12 +873,12 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
         const c = cam.toScreen(u.x, u.y, 1);
         return c.x > x0 && c.x < x1 && c.y > y0 && c.y < y1;
       });
-      items.push({ d: depth - Math.min(h.w, h.h) * 0.3, f: () => drawIsoHouse(ctx, cam, h, occupied.has(hi) || hidesUnit) });
+      items.push({ d: depth - Math.min(h.w, h.h) * 0.3, f: () => drawIsoHouse(ctx, cam, h, occupied.has(hi) || hidesUnit || hoverHouse === hi, w.time) });
     });
     // Bäume: halbtransparent, wenn eigene Einheiten im Wald stehen
     m.trees.forEach((t, k) => {
       if (!inB(t.x, t.y, 10)) return;
-      items.push({ d: cam.depth(t.x, t.y), f: () => drawIsoTree(ctx, cam, t, k, z > 2.5 ? 0.8 : 0.95) });
+      items.push({ d: cam.depth(t.x, t.y), f: () => drawTreeCached(ctx, cam, t, k, z > 2.5 ? 0.8 : 0.95) });
     });
     // Hauptquartier: Gutshaus als Gefechtsstand, Zelte, Lastwagenplatz
     for (const side of ["DE", "PL"] as Nation[]) {
@@ -1275,6 +1069,27 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
       ctx.fillText(label, c.x, y0 - 4);
     }
   }
+  // Besatzung der Häuser und Brände
+  if (z >= 2.2) {
+    const crew = new Map<number, { n: number; side: Nation }>();
+    for (const u of w.units) {
+      if (viewer && u.side !== viewer && !u.visible[viewer]) continue;
+      for (const s of u.men) {
+        if (s.state === "dead" || s.state === "gone" || s.cover < 0) continue;
+        const hi = w.cover.points[s.cover].house;
+        if (hi < 0) continue;
+        const e = crew.get(hi);
+        if (e) e.n++;
+        else crew.set(hi, { n: 1, side: u.side });
+      }
+    }
+    m.houses.forEach((h, hi) => {
+      if (!inB(h.x, h.y, 10)) return;
+      const e = crew.get(hi);
+      if (!e && hi !== hoverHouse && !(h.fire && !h.ruin)) return;
+      houseOverlay(ctx, cam, h, e?.n ?? 0, w.houseSlots(hi), e ? teamColor(e.side, viewer) : null, hi === hoverHouse);
+    });
+  }
   // Zurufe als Sprechblasen, nur nah heran (wie man sie in Defilade hört)
   if (z >= 3.2) {
     ctx.font = "600 12px system-ui, sans-serif";
@@ -1331,7 +1146,7 @@ function drawTent(ctx: CanvasRenderingContext2D, cam: Camera, x: number, y: numb
     cam.toScreen(r2.x, r2.y, H),
     cam.toScreen(r1.x, r1.y, H),
   ];
-  const order = (-sa * VX + ca * VY) > 0 ? [-1, 1] : [1, -1];
+  const order = (-sa * V.x + ca * V.y) > 0 ? [-1, 1] : [1, -1];
   for (const sgn of order) {
     const pts = side(sgn);
     ctx.fillStyle = shade(col, sgn > 0 ? 1.15 : 0.85);
