@@ -8,7 +8,8 @@
 //     nach ihrer Tiefe sortiert (x + y = weiter vorne) und von hinten nach vorne gezeichnet.
 //     So verdecken Häuser die Soldaten dahinter, und vordere Soldaten stehen vor hinteren.
 //  4. Taktische Zeichen und Balken in Bildschirmkoordinaten darüber.
-// In der Weitsicht (Zoom < ISO_DETAIL) gibt es statt Figuren nur Zeichen, wie in der Lagekarte.
+// Wie in Defilade gibt es keine taktischen Zeichen: Man sieht immer die Soldaten und Fahrzeuge selbst,
+// mit Teamfarbe am Boden (eigene blau, feindliche rot). Weit herausgezoomt werden sie vereinfacht gezeichnet.
 
 import type { Nation } from "../data/types";
 import { unitById } from "../data/units1939";
@@ -18,10 +19,12 @@ import type { Unit, World } from "../sim/world";
 import { ISO_H, type Camera } from "./camera";
 import { drawCrossings, drawHouse, drawRiver, drawRoads, groundPattern, weaponLen, type Overlay, type TerrainLayers } from "./renderer";
 import { PAL, drawBarrier, drawBody, type Palette } from "./sprites";
-import { drawBasesGround, drawFlag, zoneColor, zoneLabel } from "./bases";
-import { NATION_COLOR } from "./symbols";
+import { drawBasesGround, drawFlag, teamColor, zoneLabel } from "./bases";
+import { BUILDINGS, type Building } from "../sim/world";
+import type { Nation as N2 } from "../data/types";
 
-export const ISO_DETAIL = 1.1;
+/** ab hier volle Figuren, darunter vereinfacht */
+export const ISO_DETAIL = 0.75;
 /** Vergrösserung der Figuren gegenüber dem Massstab */
 const E_MAN = 2.5;
 const E_VEH = 2.7;
@@ -573,12 +576,133 @@ export function drawWork(ctx: CanvasRenderingContext2D, wk: Work) {
   ctx.restore();
 }
 
+// ------------------------------------------------------------------ Front, Gebäude
+
+/** Grund, warum am Mauszeiger nicht gebaut werden kann (für die Anzeige) */
+export let placeHint: string | null = null;
+
+function onGroundRaw(ctx: CanvasRenderingContext2D, x: number, y: number, a: number, fn: () => void) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(a);
+  fn();
+  ctx.restore();
+}
+
+let frontCanvas: HTMLCanvasElement | null = null;
+let frontDrawn = 0;
+
+/** Front als weiche blaue und rote Fläche (Bodenebene) */
+function drawFront(ctx: CanvasRenderingContext2D, w: World, viewer: N2 | null) {
+  const W = w.frontW;
+  if (!W) return;
+  const H = w.front.length / W;
+  if (!frontCanvas || frontCanvas.width !== W) {
+    frontCanvas = document.createElement("canvas");
+    frontCanvas.width = W;
+    frontCanvas.height = H;
+  }
+  const now = performance.now();
+  if (now - frontDrawn > 500) {
+    frontDrawn = now;
+    const fc = frontCanvas.getContext("2d")!;
+    const img = fc.createImageData(W, H);
+    const ownDE = viewer ? viewer === "DE" : true;
+    for (let i = 0; i < W * H; i++) {
+      const v = w.front[i] * (ownDE ? 1 : -1); // > 0 eigene Seite
+      const a = Math.min(1, Math.abs(v) * 1.6);
+      // an der Linie (v nahe 0) fast durchsichtig, dahinter kräftiger
+      if (v > 0) img.data.set([61, 139, 255, 70 * a], i * 4);
+      else img.data.set([255, 74, 61, 70 * a], i * 4);
+    }
+    fc.putImageData(img, 0, 0);
+  }
+  ctx.imageSmoothingEnabled = true;
+  ctx.drawImage(frontCanvas, 0, 0, W * 50, H * 50);
+}
+
+function drawBuilding(ctx: CanvasRenderingContext2D, cam: Camera, b: Building) {
+  const spec = BUILDINGS[b.kind];
+  const done = b.built >= 1;
+  if (b.built < 0.15) {
+    // Baustelle: abgesteckter Grundriss mit Pflöcken und Baumaterial
+    const pts = rect(b.x, b.y, b.a, spec.w, spec.h);
+    const sp = pts.map((p) => cam.toScreen(p.x, p.y));
+    ctx.setLineDash([5, 4]);
+    ctx.strokeStyle = "rgba(240,230,190,0.9)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    sp.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.closePath();
+    ctx.stroke();
+    ctx.setLineDash([]);
+    for (const p of pts) line3(ctx, cam, p.x, p.y, 0, p.x, p.y, 1.4, "#6b4a2b", Math.max(1.5, 0.35 * cam.zoom));
+    prism(ctx, cam, rect(b.x, b.y, b.a, 4, 2), 0, 0.8, "#a07a4c", "#7a5a36");
+    const c = cam.toScreen(b.x, b.y, 3);
+    progressBar(ctx, c, b.built, "#e8c860");
+    return;
+  }
+  ctx.globalAlpha = done ? 1 : 0.45 + 0.4 * b.built;
+  if (b.kind === "medic") {
+    drawTent(ctx, cam, b.x, b.y, b.a, "#e8e6de");
+    const c = cam.toScreen(b.x, b.y, 3.6);
+    const s = 1.2 * cam.zoom;
+    ctx.fillStyle = "#c8102e";
+    ctx.fillRect(c.x - s * 1.5, c.y - s * 0.5, s * 3, s);
+    ctx.fillRect(c.x - s * 0.5, c.y - s * 1.5, s, s * 3);
+  } else {
+    const house: House = { x: b.x, y: b.y, w: spec.w, h: spec.h, a: b.a, kind: "barn" };
+    if (b.kind === "depot") {
+      // offener Schuppen: Dach auf Pfosten, darunter Fahrzeugspuren
+      onGround(ctx, cam, b.x, b.y, b.a, 0, () => {
+        ctx.fillStyle = "rgba(60,50,40,0.45)";
+        ctx.fillRect(-spec.w / 2, -spec.h / 2, spec.w, spec.h);
+      });
+      const pts = rect(b.x, b.y, b.a, spec.w, spec.h);
+      for (const p of pts) line3(ctx, cam, p.x, p.y, 0, p.x, p.y, 4, "#4a3826", Math.max(1.5, 0.3 * cam.zoom));
+      const roof = pts.map((p) => cam.toScreen(p.x, p.y, 4.6));
+      ctx.fillStyle = "#6e6a5e";
+      ctx.beginPath();
+      roof.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "rgba(0,0,0,0.4)";
+      ctx.stroke();
+    } else drawIsoHouse(ctx, cam, house, false);
+  }
+  ctx.globalAlpha = 1;
+  if (!done) progressBar(ctx, cam.toScreen(b.x, b.y, 9), b.built, "#e8c860");
+  if (b.raze > 0) progressBar(ctx, cam.toScreen(b.x, b.y, 11), b.raze / 10, "#ff4a3d");
+}
+
+/** Stützpunkt: Sandsackring, Gefechtsstand-Zelt, Funkmast */
+function drawOutpost(ctx: CanvasRenderingContext2D, cam: Camera, x: number, y: number, built: number, col: string) {
+  const n = 14;
+  for (let i = 0; i < Math.round(n * Math.max(0.15, built)); i++) {
+    const a = (i / n) * Math.PI * 2 + 0.3;
+    if (i === 3) continue; // Eingang
+    const cx = x + Math.cos(a) * 10, cy = y + Math.sin(a) * 10;
+    prism(ctx, cam, rect(cx, cy, a + Math.PI / 2, 4.6, 1.6), 0, 1.1, "#b9a77c", "#a8966b");
+  }
+  if (built >= 0.5) drawTent(ctx, cam, x - 2, y - 1, 0.5, col);
+  if (built >= 1) line3(ctx, cam, x + 4, y - 4, 0, x + 4, y - 4, 11, "#3a3026", Math.max(1, 0.18 * cam.zoom));
+}
+
+function progressBar(ctx: CanvasRenderingContext2D, c: Point, f: number, col: string) {
+  ctx.fillStyle = "rgba(0,0,0,0.6)";
+  ctx.fillRect(c.x - 21, c.y - 3, 42, 6);
+  ctx.fillStyle = col;
+  ctx.fillRect(c.x - 20, c.y - 2, 40 * Math.max(0, Math.min(1, f)), 4);
+}
+
 // ------------------------------------------------------------------ Szene
 
 export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: World, ov: Overlay, hp: IsoHelpers) {
   const m = w.map;
   const z = cam.zoom;
-  const detail = z >= ISO_DETAIL;
+  const detail = true;
+  const simple = z < ISO_DETAIL;
+  const viewer = hp.viewer;
   const ground = cam.matrix();
   const B = cam.bounds(40);
   const inB = (x: number, y: number, r = 0) => x + r > B.x0 && x - r < B.x1 && y + r > B.y0 && y - r < B.y1;
@@ -592,7 +716,7 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
   ctx.setTransform(...ground);
   ctx.imageSmoothingEnabled = true;
   ctx.drawImage(hp.terrain.base, 0, 0);
-  if (!detail) ctx.drawImage(hp.terrain.contours, 0, 0);
+  if (simple) ctx.drawImage(hp.terrain.contours, 0, 0);
   else {
     if (!pattern) pattern = ctx.createPattern(groundPattern(), "repeat");
     if (pattern) {
@@ -614,26 +738,69 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
   ctx.lineWidth = 6 * px;
   ctx.strokeRect(0, 0, m.width, m.height);
 
+  // Front als Fläche: eigene Seite blau, Gegner rot (wie Defilade)
+  drawFront(ctx, w, viewer);
   if (w.phase === "setup" && w.player) {
-      // vor Beginn: Umstellen im Umkreis von 180 m um das eigene HQ
-      const hq = m.hq[w.player];
-      ctx.fillStyle = "rgba(255,255,255,0.12)";
-      ctx.beginPath();
-      ctx.arc(hq.x, hq.y, 180, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    drawBasesGround(ctx, w, px, w.player);
-  for (const zn of m.zones) {
-    const col = zn.owner ? NATION_COLOR[zn.owner] : "#dddddd";
-    ctx.fillStyle = col + "18";
+    const hq = m.hq[w.player];
+    ctx.fillStyle = "rgba(255,255,255,0.12)";
     ctx.beginPath();
-    ctx.arc(zn.x, zn.y, zn.r, 0, Math.PI * 2);
+    ctx.arc(hq.x, hq.y, 180, 0, Math.PI * 2);
     ctx.fill();
-    ctx.strokeStyle = col;
-    ctx.lineWidth = 3 * px;
-    ctx.setLineDash([14 * px, 8 * px]);
-    ctx.stroke();
-    ctx.setLineDash([]);
+  }
+  // Bauzonen (grün) im Bau-Modus
+  if (ov.build && w.player) {
+    ctx.fillStyle = "rgba(90,220,110,0.16)";
+    ctx.strokeStyle = "rgba(90,220,110,0.7)";
+    ctx.lineWidth = 2 * px;
+    const zonesToShow: [number, number, number][] = [];
+    if (ov.build === "base") {
+      for (const zn of m.zones) if (!zn.base || (zn.base.side === w.player && zn.base.built === 0)) zonesToShow.push([zn.x, zn.y, zn.r * 0.9]);
+    } else {
+      zonesToShow.push([m.hq[w.player].x, m.hq[w.player].y, 160]);
+      for (const zn of m.zones) if (zn.owner === w.player) zonesToShow.push([zn.site.x, zn.site.y, 130]);
+    }
+    for (const [x, y, r] of zonesToShow) {
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+    if (ov.hoverWorld) {
+      const hv = ov.hoverWorld;
+      let why: string | null;
+      if (ov.build === "base") {
+        const zn = m.zones.find((q) => Math.hypot(q.x - hv.x, q.y - hv.y) < q.r);
+        why = zn ? w.cannotPlaceBase(w.player, zn, hv.x, hv.y) : "nur in einem Ort";
+      } else why = w.cannotPlace(w.player, ov.build, hv.x, hv.y);
+      ctx.fillStyle = why ? "rgba(255,70,60,0.4)" : "rgba(90,220,110,0.5)";
+      ctx.beginPath();
+      ctx.arc(hv.x, hv.y, ov.build === "base" ? 14 : Math.max(BUILDINGS[ov.build].w, BUILDINGS[ov.build].h) / 2, 0, Math.PI * 2);
+      ctx.fill();
+      placeHint = why;
+    }
+  }
+  drawBasesGround(ctx, w, px, w.player);
+  // Teamfarbe am Boden unter jeder Figur
+  for (const u of w.units) {
+    if (!hp.isShown(u) || !inB(u.x, u.y, 30)) continue;
+    ctx.fillStyle = teamColor(u.side, viewer) + (simple ? "cc" : "70");
+    if (u.armored) {
+      onGroundRaw(ctx, u.x, u.y, u.heading, () => ctx.fillRect(-(u.def.look.len ?? 4) * E_VEH * 0.6, -(u.def.look.wid ?? 2) * E_VEH * 0.65, (u.def.look.len ?? 4) * E_VEH * 1.2, (u.def.look.wid ?? 2) * E_VEH * 1.3));
+    } else {
+      for (const sl of u.men) {
+        if (sl.state === "dead" || sl.state === "gone") continue;
+        ctx.beginPath();
+        ctx.ellipse(sl.x, sl.y, simple ? 3.2 : 1.1 * E_MAN, simple ? 3.2 : 1.1 * E_MAN, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    if (ov.selected.has(u.id)) {
+      ctx.strokeStyle = "rgba(255,255,255,0.9)";
+      ctx.lineWidth = 2 * px;
+      ctx.beginPath();
+      ctx.arc(u.x, u.y, u.armored ? (u.def.look.len ?? 4) * E_VEH * 0.75 : 14, 0, Math.PI * 2);
+      ctx.stroke();
+    }
   }
   // Trichter, Erdarbeiten, Gefallene
   for (const f of w.fx) {
@@ -648,7 +815,7 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
     ctx.fill();
   }
   for (const wk of w.works) if ((wk.done || wk.progress > 0) && inB(wk.x, wk.y, 4)) drawWork(ctx, wk);
-  if (detail) for (const f of w.fx) if (f.kind === "body" && inB(f.x0, f.y0, 3)) drawBody(ctx, f.side, f.x0, f.y0, f.heading ?? 0);
+  if (!simple) for (const f of w.fx) if (f.kind === "body" && inB(f.x0, f.y0, 3)) drawBody(ctx, f.side, f.x0, f.y0, f.heading ?? 0);
   // geplante Grabenstücke, Grabenlinie in Arbeit
   ctx.strokeStyle = "rgba(255,255,255,0.5)";
   ctx.lineWidth = 1.5 * px;
@@ -670,7 +837,7 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
     ctx.stroke();
   }
   // Flache Häuser in der Weitsicht
-  if (!detail) for (const h of m.houses) if (inB(h.x, h.y, 30)) drawHouse(ctx, h, false);
+  void drawHouse;
   // Wege, Feueraufträge, Reichweiten der Auswahl
   for (const id of ov.selected) {
     const u = w.get(id);
@@ -701,20 +868,6 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
         ctx.stroke();
       }
     }
-    // Auswahlring am Boden
-    ctx.strokeStyle = "rgba(255,255,255,0.85)";
-    ctx.lineWidth = 2 * px;
-    ctx.beginPath();
-    ctx.arc(u.x, u.y, u.armored ? 8 : 14, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-  if (ov.placing && ov.hoverWorld && w.player) {
-    const ok = w.inDeployZone(w.player, ov.hoverWorld.x, ov.hoverWorld.y);
-    ctx.strokeStyle = ok ? "rgba(255,255,255,0.9)" : "rgba(255,60,60,0.9)";
-    ctx.lineWidth = 2 * px;
-    ctx.beginPath();
-    ctx.arc(ov.hoverWorld.x, ov.hoverWorld.y, 14, 0, Math.PI * 2);
-    ctx.stroke();
   }
   if (ov.fireMode && ov.hoverWorld) {
     ctx.strokeStyle = "rgba(255,80,50,0.9)";
@@ -754,7 +907,7 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
   }
 
   // ---------------------------------------------------------- 3. Aufrechte Dinge nach Tiefe
-  const viewer = hp.viewer;
+  
   if (detail) {
     const items: { d: number; f: () => void }[] = [];
     // Häuser: durchsichtiges Dach, wenn eigene Soldaten drin sind
@@ -787,21 +940,30 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
       if (!inB(t.x, t.y, 10)) return;
       items.push({ d: t.x + t.y, f: () => drawIsoTree(ctx, cam, t, k, z > 2.5 ? 0.8 : 0.95) });
     });
-    // Zelte und Material im HQ und an Stützpunkten
+    // Hauptquartier: Gutshaus als Gefechtsstand, Zelte, Lastwagenplatz
     for (const side of ["DE", "PL"] as Nation[]) {
       const h = m.hq[side];
-      const tents: [number, number, number][] = [[-22, -12, 0.2], [18, -16, -0.3], [-6, 18, 0.5], [26, 14, 0]];
+      if (!inB(h.x, h.y, 60)) continue;
+      const manor: House = { x: h.x - 4, y: h.y - 26, w: 20, h: 12, a: 0, kind: "house" };
+      items.push({ d: manor.x + manor.y, f: () => drawIsoHouse(ctx, cam, manor, false) });
+      const tents: [number, number, number][] = [[-24, 10, 0.2], [20, 14, -0.3], [-4, 26, 0.5]];
       for (const [ox, oy, a] of tents) {
         const tx = h.x + ox, ty = h.y + oy;
-        if (!inB(tx, ty, 10)) continue;
         items.push({ d: tx + ty, f: () => drawTent(ctx, cam, tx, ty, a, PAL[side].hull) });
       }
     }
-    for (const z of m.zones) {
-      if (!z.base || z.base.built < 0.3 || !inB(z.site.x, z.site.y, 10)) continue;
-      const tx = z.site.x + 4, ty = z.site.y - 4;
-      const col = PAL[z.base.side].hull;
-      items.push({ d: tx + ty, f: () => drawTent(ctx, cam, tx, ty, 0.4, col) });
+    // Stützpunkte in den Orten
+    for (const zn of m.zones) {
+      const b = zn.base;
+      if (!b || b.built <= 0 || !inB(zn.site.x, zn.site.y, 15)) continue;
+      const col = PAL[b.side].hull;
+      items.push({ d: zn.site.x + zn.site.y, f: () => drawOutpost(ctx, cam, zn.site.x, zn.site.y, b.built, col) });
+    }
+    // Gebäude
+    for (const bd of w.buildings) {
+      if (viewer && bd.side !== viewer && !bd.seen?.[viewer]) continue;
+      if (!inB(bd.x, bd.y, 20)) continue;
+      items.push({ d: bd.x + bd.y, f: () => drawBuilding(ctx, cam, bd) });
     }
     // Wracks
     for (const f of w.fx) {
@@ -892,61 +1054,92 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
     }
   }
 
-  // ---------------------------------------------------------- 4. Zeichen und Beschriftungen
-  const flagH = Math.max(22, 9 * ISO_H * z);
+  // ---------------------------------------------------------- 4. Beschriftungen (keine taktischen Zeichen)
+  const flagH = Math.max(18, 8 * ISO_H * z);
   for (const zn of m.zones) {
-    const f = cam.toScreen(zn.site.x, zn.site.y);
-    drawFlag(ctx, f.x, f.y, flagH, zn.base && zn.base.built >= 1 ? zn.base.side : null);
-    const c = cam.toScreen(zn.x, zn.y - zn.r);
-    const col = zoneColor(zn);
-    ctx.font = "bold 15px system-ui, sans-serif";
+    const owner = zn.base && zn.base.built >= 1 ? zn.base.side : null;
+    if (zn.base && zn.base.built > 0) {
+      const f = cam.toScreen(zn.site.x, zn.site.y);
+      drawFlag(ctx, f.x + 4 * z, f.y - 4 * z, flagH, owner);
+      if (zn.base.built < 1) progressBar(ctx, cam.toScreen(zn.site.x, zn.site.y, 14), zn.base.built, "#e8c860");
+      if (zn.base.capture > 0) progressBar(ctx, cam.toScreen(zn.site.x, zn.site.y, 17), zn.base.capture / 8, "#ff4a3d");
+    }
+    const c = cam.toScreen(zn.x, zn.y - zn.r * 0.8);
+    ctx.font = "600 14px system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.lineWidth = 4;
-    ctx.strokeStyle = "rgba(0,0,0,0.6)";
+    ctx.strokeStyle = "rgba(0,0,0,0.65)";
     const label = zoneLabel(w, zn);
-    ctx.strokeText(label, c.x, c.y - 8);
-    ctx.fillStyle = col;
-    ctx.fillText(label, c.x, c.y - 8);
+    ctx.strokeText(label, c.x, c.y);
+    ctx.fillStyle = owner ? teamColor(owner, viewer) : "#e8e4d4";
+    ctx.fillText(label, c.x, c.y);
   }
   for (const side of ["DE", "PL"] as Nation[]) {
-    const f = cam.toScreen(m.hq[side].x, m.hq[side].y);
+    const f = cam.toScreen(m.hq[side].x + 10, m.hq[side].y - 10);
     drawFlag(ctx, f.x, f.y, flagH * 1.5, side);
-    ctx.font = "bold 13px system-ui, sans-serif";
+    ctx.font = "600 13px system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.lineWidth = 4;
-    ctx.strokeStyle = "rgba(0,0,0,0.6)";
+    ctx.strokeStyle = "rgba(0,0,0,0.65)";
     ctx.strokeText("Hauptquartier", f.x, f.y + 16);
-    ctx.fillStyle = NATION_COLOR[side];
+    ctx.fillStyle = teamColor(side, viewer);
     ctx.fillText("Hauptquartier", f.x, f.y + 16);
   }
+  // zuletzt gesehene Feinde: rotes Fragezeichen
   if (viewer) {
     for (const u of w.units) {
       if (u.side === viewer || u.visible[viewer]) continue;
       const ls = u.lastSeen[viewer];
       if (!ls || w.time - ls.t > 20) continue;
-      const c = cam.toScreen(ls.x, ls.y);
-      hp.drawSymbolAt(ctx, u, c.x, c.y, 0.35, 1);
-    }
-  }
-  for (const u of w.units) {
-    if (!hp.isShown(u) || !cam.visible(u.x, u.y, 20)) continue;
-    if (detail) {
-      const c = cam.toScreen(u.x, u.y, u.armored ? 7 : 6);
-      hp.drawSymbolAt(ctx, u, c.x, c.y - 10, 1, 0.55);
-    } else {
-      const c = cam.toScreen(u.x, u.y);
-      hp.drawSymbolAt(ctx, u, c.x, c.y, 1, 1);
-    }
-  }
-  if (w.player) {
-    for (const e of m.entries[w.player]) {
-      const c = cam.toScreen(e.x, e.y);
-      ctx.fillStyle = "rgba(255,255,255,0.8)";
+      const c = cam.toScreen(ls.x, ls.y, 2);
+      ctx.globalAlpha = 1 - (w.time - ls.t) / 20;
+      ctx.fillStyle = "rgba(255,74,61,0.85)";
       ctx.beginPath();
-      ctx.arc(c.x, c.y, 6, 0, Math.PI * 2);
+      ctx.arc(c.x, c.y, 8, 0, Math.PI * 2);
       ctx.fill();
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 11px system-ui, sans-serif";
+      ctx.fillText("?", c.x, c.y + 4);
+      ctx.globalAlpha = 1;
     }
   }
+  // Balken nur für ausgewählte und bedrängte Einheiten, wie in Defilade
+  for (const u of w.units) {
+    if (!hp.isShown(u) || !cam.visible(u.x, u.y, 20) || u.lorry) continue;
+    const sel = ov.selected.has(u.id);
+    const hurt = u.ratio < 1 || u.supp > 15;
+    if (!sel && !hurt) continue;
+    const c = cam.toScreen(u.x, u.y, u.armored ? 7 : 5);
+    const bw = 34, y0 = c.y - 14;
+    ctx.fillStyle = "rgba(0,0,0,0.6)";
+    ctx.fillRect(c.x - bw / 2 - 1, y0 - 1, bw + 2, 9);
+    const r = Math.max(0, u.ratio);
+    ctx.fillStyle = r > 0.6 ? "#7ccf5a" : r > 0.3 ? "#e3c344" : "#e05a3a";
+    ctx.fillRect(c.x - bw / 2, y0, bw * r, 3);
+    ctx.fillStyle = u.state === "routed" ? "#ff3b2f" : u.state === "pinned" ? "#ff9b2f" : "#f0d890";
+    ctx.fillRect(c.x - bw / 2, y0 + 4, (bw * Math.min(100, u.supp)) / 100, 3);
+    if (sel || u.state !== "ok") {
+      ctx.font = "12px system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = "rgba(0,0,0,0.7)";
+      const label = u.state === "routed" ? `${u.def.short} – Rückzug` : u.state === "pinned" ? `${u.def.short} – NIEDERGEHALTEN` : `${u.def.short}${u.armored ? "" : " · " + u.strength}`;
+      ctx.strokeText(label, c.x, y0 - 4);
+      ctx.fillStyle = u.state === "ok" ? "#fff" : "#ffb070";
+      ctx.fillText(label, c.x, y0 - 4);
+    }
+  }
+  if (placeHint && ov.build && ov.hoverWorld) {
+    const c = cam.toScreen(ov.hoverWorld.x, ov.hoverWorld.y);
+    ctx.font = "600 13px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "rgba(0,0,0,0.7)";
+    ctx.strokeText(placeHint.toUpperCase(), c.x, c.y - 22);
+    ctx.fillStyle = "#ff8070";
+    ctx.fillText(placeHint.toUpperCase(), c.x, c.y - 22);
+  }
+  if (!ov.build) placeHint = null;
 
   if (ov.box) {
     const { x0, y0, x1, y1 } = ov.box;

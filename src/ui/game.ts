@@ -4,7 +4,9 @@ import type { Category, Nation, UnitDef } from "../data/types";
 import { armySize, menCost, unitById } from "../data/units1939";
 import { MAX_ZOOM, Renderer, type Overlay } from "../render/renderer";
 import { Camera } from "../render/camera";
-import { NATION_COLOR, NATION_NAME, symbolDataUrl } from "../render/symbols";
+import { NATION_COLOR, NATION_NAME } from "../render/symbols";
+import { unitIcon } from "../render/icons";
+import { BUILDINGS, type BuildingKind } from "../sim/world";
 import { AI } from "../sim/ai";
 import { TERRAIN_NAME, terrainAt, type Point } from "../sim/map";
 import { COVER_NAME } from "../sim/cover";
@@ -30,7 +32,7 @@ export class Game {
   world: World;
   private renderer: Renderer;
   cam = new Camera();
-  private ov: Overlay = { selected: new Set(), box: null, hoverWorld: null, placing: null, fireMode: false, showRanges: false, trenchMode: false, trenchLine: null };
+  private ov: Overlay = { selected: new Set(), box: null, hoverWorld: null, placing: null, fireMode: false, showRanges: false, trenchMode: false, trenchLine: null, build: null };
   private ais: AI[] = [];
   private speed = 1;
   private paused = false;
@@ -127,7 +129,7 @@ export class Game {
 
   private zoomBy(f: number, sx = this.cam.W / 2, sy = this.cam.H / 2) {
     const before = this.toWorld(sx, sy);
-    this.cam.zoom = Math.max(0.2, Math.min(MAX_ZOOM, this.cam.zoom * f));
+    this.cam.zoom = Math.max(0.35, Math.min(MAX_ZOOM, this.cam.zoom * f));
     const after = this.toWorld(sx, sy);
     this.cam.cx += before.x - after.x;
     this.cam.cy += before.y - after.y;
@@ -266,7 +268,8 @@ export class Game {
         this.paused = !this.paused;
       } else if (k === "1" || k === "2" || k === "3") this.speed = k === "1" ? 1 : k === "2" ? 2 : 4;
       else if (k === "escape") {
-        if (this.ov.placing || this.ov.fireMode || this.ov.trenchMode) {
+        if (this.ov.placing || this.ov.fireMode || this.ov.trenchMode || this.ov.build) {
+          this.ov.build = null;
           this.ov.placing = null;
           this.ov.fireMode = false;
           this.ov.trenchMode = false;
@@ -277,9 +280,9 @@ export class Game {
       else if (k === "r") this.ov.showRanges = !this.ov.showRanges;
       else if (k === "+" || k === "=") this.zoomBy(1.2);
       else if (k === "-") this.zoomBy(1 / 1.2);
-      else if (k === "v") this.cam.iso = !this.cam.iso;
+
       else if (k === "g") this.world.orderDig(sel);
-      else if (k === "b") this.buildNearest(sel);
+      else if (k === "b") this.ov.build = sel.some((u) => this.world.isEngineer(u)) ? "base" : null;
       else if (k === "t") this.ov.trenchMode = sel.some((u) => !u.armored);
       this.updateUI(true);
     });
@@ -302,6 +305,17 @@ export class Game {
       this.ov.fireMode = false;
       return;
     }
+    if (this.ov.build) {
+      const sel = this.selectedUnits();
+      let ok = false;
+      if (this.ov.build === "base") {
+        const z = w.map.zones.find((q) => Math.hypot(q.x - p.x, q.y - p.y) < q.r);
+        ok = !!z && w.orderBuildBase(sel, z, p);
+      } else ok = w.orderBuilding(sel, this.ov.build, p.x, p.y);
+      if (ok && !shift) this.ov.build = null;
+      this.updateUI(true);
+      return;
+    }
     const u = this.unitAt(sx, sy, this.isOwn);
     if (!shift) this.ov.selected.clear();
     if (u) {
@@ -315,8 +329,9 @@ export class Game {
   private command(sx: number, sy: number) {
     const w = this.world;
     const p = this.toWorld(sx, sy);
-    if (this.ov.placing) {
+    if (this.ov.placing || this.ov.build) {
       this.ov.placing = null;
+      this.ov.build = null;
       this.updateUI(true);
       return;
     }
@@ -378,8 +393,8 @@ export class Game {
         Rechtsklick: bewegen · auf Feind: angreifen<br>
         <kbd>F</kbd> Feuerauftrag (Mörser, Artillerie) · <kbd>H</kbd> Feuer halten<br>
         <kbd>G</kbd> Eingraben · <kbd>T</kbd> + Linie ziehen: Graben ausheben<br>
-        <kbd>B</kbd> Pioniere: Stützpunkt im nächsten freien Ort bauen<br>
-        <kbd>V</kbd> isometrisch / Draufsicht<br>
+        <kbd>B</kbd> Pioniere: Stützpunkt im Ort bauen (grüne Fläche), Gebäude im Infofeld<br>
+
         <kbd>X</kbd> Halt · <kbd>R</kbd> Reichweiten · <kbd>Leertaste</kbd> Pause<br>
         <kbd>WASD</kbd>/Pfeile, mittlere Maustaste: Kamera<br>Mausrad: von der Lagekarte bis zur Nahansicht<br>
         <a href="#" id="hidehelp" style="color:var(--muted)">ausblenden</a>
@@ -404,7 +419,8 @@ export class Game {
       if (a === "hold") this.world.setHoldFire(sel, !sel.every((u) => u.holdFire));
       if (a === "fire") this.ov.fireMode = true;
       if (a === "dig") this.world.orderDig(sel);
-      if (a === "build") this.buildNearest(sel);
+      if (a === "build") this.ov.build = "base";
+      if (a === "barracks" || a === "depot" || a === "medic") this.ov.build = a;
       if (a === "trench") this.ov.trenchMode = true;
       this.updateUI(true);
     });
@@ -417,13 +433,15 @@ export class Game {
     const defs = this.world.defsFor(side).filter((d) => d.category !== "log");
     box.innerHTML = `
       <div id="buyhint" class="hint"></div>
+      <div id="prodbox" class="hint" style="display:none">Ausbildung bei <select id="producer"></select></div>
+      <div id="queues" class="hint"></div>
       <button class="primary start" id="startbtn">Beginnen</button>
       ${CAT_ORDER.map((c) => {
         const list = defs.filter((d) => d.category === c);
         if (!list.length) return "";
         return `<h3>${CAT_NAME[c]}</h3>${list.map((d) => `
           <button class="unitbtn" data-def="${d.id}" title="${d.note.replace(/"/g, "&quot;")}">
-            <img src="${symbolDataUrl(d, true)}" alt=""><span class="n">${d.name}<br><small style="color:var(--muted)">${menCost(d)} Mann · Armee ${armySize(d)}</small></span><span class="c">${d.cost}</span>
+            <img src="${unitIcon(d)}" alt=""><span class="n">${d.name}<br><small style="color:var(--muted)">${menCost(d)} Mann · Armee ${armySize(d)}</small></span><span class="c">${d.cost}</span>
           </button>`).join("")}`;
       }).join("")}`;
     box.querySelector("#startbtn")!.addEventListener("click", () => {
@@ -435,9 +453,16 @@ export class Game {
       this.buyButtons.set(b.dataset.def!, b);
       b.addEventListener("click", () => {
         const id = b.dataset.def!;
-        if (this.world.phase !== "ended") {
+        if (this.world.phase === "setup") {
           const u = this.world.buy(side, id);
           if (u) this.ov.selected = new Set([u.id]);
+        } else if (this.world.phase === "battle") {
+          const def = unitById(id);
+          const prods = this.world.producers(side, def);
+          const choice = (this.root.querySelector<HTMLSelectElement>("#producer")?.value ?? "auto");
+          let key = prods.find((q) => q.key === choice)?.key;
+          if (!key) key = prods.sort((a, b) => Math.hypot(a.x - this.cam.cx, a.y - this.cam.cy) - Math.hypot(b.x - this.cam.cx, b.y - this.cam.cy))[0].key;
+          this.world.train(side, id, key);
         }
         this.updateUI(true);
       });
@@ -470,13 +495,33 @@ export class Game {
         b.disabled = !!why;
         b.title = why ?? "";
       }
+      const prodbox = this.root.querySelector<HTMLElement>("#prodbox")!;
+      prodbox.style.display = w.phase === "battle" ? "block" : "none";
+      const sel = this.root.querySelector<HTMLSelectElement>("#producer")!;
+      const hq = { key: "hq-" + this.player, name: "Hauptquartier" };
+      const opts = [{ key: "auto", name: "nächster zur Bildschirmmitte" }, hq, ...w.buildings.filter((b) => b.side === this.player && b.built >= 1 && b.kind !== "medic").map((b) => ({ key: String(b.id), name: BUILDINGS[b.kind].name + " (" + w.map.zones.reduce((a, c) => (Math.hypot(c.x - b.x, c.y - b.y) < Math.hypot(a.x - b.x, a.y - b.y) ? c : a)).name + ")" }))];
+      const sig = opts.map((o) => o.key).join(",");
+      if (sel.dataset.sig !== sig) {
+        const cur = sel.value || "auto";
+        sel.innerHTML = opts.map((o) => `<option value="${o.key}">${o.name}</option>`).join("");
+        sel.value = opts.some((o) => o.key === cur) ? cur : "auto";
+        sel.dataset.sig = sig;
+      }
+      const qbox = this.root.querySelector<HTMLElement>("#queues")!;
+      const lines: string[] = [];
+      for (const [key, q] of w.queues) {
+        if (!q.length || !(key === "hq-" + this.player || w.buildings.some((b) => String(b.id) === key && b.side === this.player))) continue;
+        const name = key.startsWith("hq-") ? "HQ" : BUILDINGS[w.buildings.find((b) => String(b.id) === key)!.kind].name;
+        lines.push(`<b>${name}:</b> ${unitById(q[0].defId).short} ${Math.ceil(q[0].left)} s${q.length > 1 ? ` (+${q.length - 1})` : ""}`);
+      }
+      qbox.innerHTML = lines.join("<br>");
       const hint = this.root.querySelector<HTMLElement>("#buyhint")!;
       const start = this.root.querySelector<HTMLElement>("#startbtn")!;
       start.style.display = w.phase === "setup" ? "block" : "none";
       hint.innerHTML =
         w.phase === "setup"
           ? `<b>Vorbereitung.</b> Einheiten kaufen, sie stehen beim Hauptquartier bereit. Rechtsklick auf eigene Einheit: zurückgeben.<br><b>Ziel:</b> Stützpunkte des Gegners einnehmen (8 s darauf stehen, kein Verteidiger in 60 m), bis seine Moral bei 0 ist. Pioniere bauen neue Stützpunkte in neutralen Orten (B).`
-          : `<b>Verstärkung</b> erscheint beim Hauptquartier. Gruppen beim HQ oder an einem Stützpunkt füllen sich auf. Lastwagen bringen Versorgung zu den Stützpunkten – schützt die Nachschublinien.`;
+          : `<b>Ausbildung</b> im HQ oder in Kasernen (Infanterie) und Fahrzeugparks (Fahrzeuge, Geschütze). Pioniere bauen diese Gebäude nahe den Stützpunkten. Lastwagen bringen Versorgung – schützt die Nachschublinien.`;
     }
 
     // Meldungen
@@ -501,26 +546,11 @@ export class Game {
     }
   }
 
-  /** Pioniere bauen im nächstgelegenen Ort ohne (fertigen) eigenen Stützpunkt */
-  private buildNearest(sel: Unit[]) {
-    const eng = sel.filter((u) => this.world.isEngineer(u));
-    if (!eng.length) return;
-    const cx = eng.reduce((s, u) => s + u.x, 0) / eng.length, cy = eng.reduce((s, u) => s + u.y, 0) / eng.length;
-    const z = this.world.map.zones
-      .filter((q) => !q.base || (q.base.side === eng[0].side && q.base.built < 1))
-      .sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy))[0];
-    if (!z) {
-      this.world.log("Kein Ort ohne Stützpunkt in Reichweite.", eng[0].side);
-      return;
-    }
-    this.world.orderBuildBase(eng, z);
-  }
-
   private buttonsHtml(sel: Unit[]): string {
     if (this.world.phase !== "battle" || !this.player) return "";
     const hold = sel.every((u) => u.holdFire);
     const arty = sel.some((u) => u.def.weapons.some((w) => w.indirect));
-    return `<div class="btns"><button data-act="stop">Halt (X)</button><button data-act="hold" class="${hold ? "on" : ""}">Feuer halten (H)</button>${arty ? `<button data-act="fire" class="${this.ov.fireMode ? "on" : ""}">Feuerauftrag (F)</button>` : ""}${sel.some((u) => this.world.isEngineer(u)) ? `<button data-act="build">Stützpunkt bauen (B)</button>` : ""}${sel.some((u) => !u.armored) ? `<button data-act="dig" class="${sel.some((u) => u.dig?.kind === "hole") ? "on" : ""}">Eingraben (G)</button><button data-act="trench" class="${this.ov.trenchMode ? "on" : ""}">Graben ziehen (T)</button>` : ""}</div>`;
+    return `<div class="btns"><button data-act="stop">Halt (X)</button><button data-act="hold" class="${hold ? "on" : ""}">Feuer halten (H)</button>${arty ? `<button data-act="fire" class="${this.ov.fireMode ? "on" : ""}">Feuerauftrag (F)</button>` : ""}${sel.some((u) => this.world.isEngineer(u)) ? `<button data-act="build" class="${this.ov.build === "base" ? "on" : ""}">Stützpunkt (B)</button>${(["barracks", "depot", "medic"] as BuildingKind[]).map((k) => `<button data-act="${k}" class="${this.ov.build === k ? "on" : ""}" title="${BUILDINGS[k].text}">${BUILDINGS[k].name} ${BUILDINGS[k].cost}</button>`).join("")}` : ""}${sel.some((u) => !u.armored) ? `<button data-act="dig" class="${sel.some((u) => u.dig?.kind === "hole") ? "on" : ""}">Eingraben (G)</button><button data-act="trench" class="${this.ov.trenchMode ? "on" : ""}">Graben ziehen (T)</button>` : ""}</div>`;
   }
 
   private unitHtml(u: Unit): string {

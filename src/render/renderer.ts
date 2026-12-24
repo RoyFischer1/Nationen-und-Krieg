@@ -34,6 +34,8 @@ export interface Overlay {
   showRanges: boolean;
   trenchMode: boolean;
   trenchLine: { a: Point; b: Point } | null;
+  /** Bau-Modus: Stützpunkt oder Gebäude platzieren */
+  build: "base" | "barracks" | "depot" | "medic" | null;
 }
 
 function hash(a: number, b: number) {

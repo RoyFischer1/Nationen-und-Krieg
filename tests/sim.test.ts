@@ -152,7 +152,7 @@ describe("KI gegen KI (kleine Stichprobe)", () => {
         w.step(0.05);
         steps++;
       }
-      results.push(`seed ${seed}: ${w.winner} nach ${(w.time / 60).toFixed(1)} min, Moral DE ${Math.round(w.sides.DE.morale)} PL ${Math.round(w.sides.PL.morale)}, Orte ${w.map.zones.map((z) => z.id + ':' + (z.owner ?? '-')).join(' ')}, Verluste DE ${w.sides.DE.lost} PL ${w.sides.PL.lost}`);
+      results.push(`seed ${seed}: ${w.winner} nach ${(w.time / 60).toFixed(1)} min, Moral DE ${Math.round(w.sides.DE.morale)} PL ${Math.round(w.sides.PL.morale)}, Orte ${w.map.zones.map((z) => z.id + ':' + (z.owner ?? '-')).join(' ')}, Gebäude ${w.buildings.map((b) => b.side + ':' + b.kind + (b.built < 1 ? '(Bau)' : '')).join(' ')}, Verluste DE ${w.sides.DE.lost} PL ${w.sides.PL.lost}`);
       expect(w.phase).toBe("ended");
     }
     console.log(results.join("\n"));

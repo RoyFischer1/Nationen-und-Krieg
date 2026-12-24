@@ -14,7 +14,7 @@
 import type { Category, Nation, UnitDef } from "../data/types";
 import type { Point, Zone } from "./map";
 import { SPEED_FACTOR, terrainAt } from "./map";
-import type { Unit, World } from "./world";
+import type { BuildingKind, Unit, World } from "./world";
 
 const MIX: Record<Category, number> = { inf: 0.4, sup: 0.16, at: 0.12, recon: 0.06, tank: 0.18, art: 0.08, log: 0 };
 
@@ -94,7 +94,10 @@ export class AI {
     if (w.time < this.nextBuy) return;
     const d = this.pickDef();
     if (!d || w.sides[this.side].points < d.cost + 20) return;
-    w.buy(this.side, d.id);
+    // am Ausbildungsort, der am nächsten beim Feind liegt
+    const ehq = w.map.hq[this.enemy];
+    const prods = w.producers(this.side, d).sort((a, b) => Math.hypot(a.x - ehq.x, a.y - ehq.y) - Math.hypot(b.x - ehq.x, b.y - ehq.y));
+    w.train(this.side, d.id, prods[0].key);
     this.nextBuy = w.time + w.rng.range(6, 15);
   }
 
@@ -105,6 +108,7 @@ export class AI {
   private taskValid(u: Unit): boolean {
     const [kind, id] = u.ai.task.split(":");
     const z = id ? this.zone(id) : undefined;
+    if (kind === "construct") return this.world.buildings.some((b) => String(b.id) === id && b.built < 1);
     if (kind === "build") return !!z && (!z.base || (z.base.side === this.side && z.base.built < 1));
     if (kind === "garrison") return !!z && z.owner === this.side;
     if (kind === "attack") return !!z && z.base?.side === this.enemy;
@@ -134,6 +138,30 @@ export class AI {
       if (z && w.orderBuildBase([u], z)) {
         u.ai.task = "build:" + z.id;
         return;
+      }
+    }
+    // Pioniere ohne Bauplatz: Gebäude beim vordersten eigenen Stützpunkt
+    if (w.isEngineer(u)) {
+      const open = w.buildings.find((b) => b.side === this.side && b.built < 1);
+      if (open) {
+        u.ai.task = "construct:" + open.id;
+        this.go(u, { x: open.x + 10, y: open.y + 10 });
+        return;
+      }
+      const want = this.wantBuilding();
+      if (want) {
+        const own = m.zones.filter((z) => z.owner === this.side);
+        const ehq = m.hq[this.enemy];
+        const base = own.sort((a, b) => Math.hypot(a.x - ehq.x, a.y - ehq.y) - Math.hypot(b.x - ehq.x, b.y - ehq.y))[0];
+        const c = base ? base.site : hq;
+        for (let t = 0; t < 30; t++) {
+          const a = w.rng.range(0, Math.PI * 2), d = w.rng.range(40, 110);
+          const x = c.x + Math.cos(a) * d, y = c.y + Math.sin(a) * d;
+          if (!w.cannotPlace(this.side, want, x, y) && w.orderBuilding([u], want, x, y)) {
+            u.ai.task = "construct:" + w.buildings[w.buildings.length - 1].id;
+            return;
+          }
+        }
       }
     }
     // 2. Besatzung für eigene Stützpunkte
@@ -170,6 +198,17 @@ export class AI {
         this.go(u, { x: tgt.x + Math.cos(a) * d, y: tgt.y + Math.sin(a) * d });
       }
     }
+  }
+
+  /** Welches Gebäude fehlt? Kaserne zuerst, dann Sanitätszelt, dann Fahrzeugpark */
+  private wantBuilding(): BuildingKind | null {
+    const w = this.world;
+    const has = (k: BuildingKind) => w.buildings.some((b) => b.side === this.side && b.kind === k);
+    const pts = w.sides[this.side].points;
+    if (!has("barracks") && pts > 150) return "barracks";
+    if (!has("medic") && pts > 120) return "medic";
+    if (!has("depot") && pts > 260) return "depot";
+    return null;
   }
 
   private go(u: Unit, p: Point) {

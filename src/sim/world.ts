@@ -51,6 +51,37 @@ export const RULES = {
 
 export type UnitState = "ok" | "pinned" | "routed";
 
+/** Gebäude nach Defilade (Kaserne, Fahrzeugpark, Sanitätszelt), von Pionieren gebaut */
+export type BuildingKind = "barracks" | "depot" | "medic";
+
+export const BUILDINGS: Record<BuildingKind, { name: string; cost: number; time: number; w: number; h: number; text: string }> = {
+  barracks: { name: "Kaserne", cost: 80, time: 40, w: 22, h: 9, text: "Bildet Infanterie, MG-Trupps, Panzerabwehr, Mörser und Reiter nahe der Front aus." },
+  depot: { name: "Fahrzeugpark", cost: 140, time: 60, w: 24, h: 14, text: "Stellt Panzer, Spähwagen, Kräder und Geschütze nahe der Front bereit." },
+  medic: { name: "Sanitätszelt", cost: 60, time: 25, w: 10, h: 7, text: "Verwundete im Umkreis von 150 m verbluten nicht und werden in 6 statt 11,5 s versorgt." },
+};
+
+export interface Building {
+  id: number;
+  side: Nation;
+  kind: BuildingKind;
+  x: number;
+  y: number;
+  a: number;
+  /** Baufortschritt 0..1 */
+  built: number;
+  /** Fortschritt der Zerstörung durch Feinde daneben (s) */
+  raze: number;
+  /** vom Gegner schon entdeckt */
+  seen?: Partial<Record<Nation, boolean>>;
+}
+
+/** Ausbildung: eine Warteschlange je Ausbildungsort (HQ oder Gebäude) */
+export interface TrainJob {
+  defId: string;
+  left: number;
+  total: number;
+}
+
 export interface WeaponState {
   w: Weapon;
   cooldown: number;
@@ -193,6 +224,13 @@ export class World {
   /** Schützenlöcher und Gräben */
   works: Work[] = [];
   private soldierSeq = 1;
+  buildings: Building[] = [];
+  /** Warteschlangen: Schlüssel "hq-DE", "hq-PL" oder Gebäude-ID */
+  queues = new Map<string, TrainJob[]>();
+  /** Frontfläche: Raster 50 m, Wert > 0 deutsch, < 0 polnisch */
+  front: Float32Array = new Float32Array(0);
+  frontW = 0;
+  private frontTimer = 0;
 
   constructor(opts: WorldOptions) {
     this.rng = new Rng(opts.seed ?? 1939);
@@ -206,6 +244,7 @@ export class World {
     A.base = { side: "DE", built: 1, capture: 0, capBy: null };
     C.base = { side: "PL", built: 1, capture: 0, capBy: null };
     for (const z of this.map.zones) this.refreshOwner(z);
+    this.updateFront();
   }
 
   // ------------------------------------------------------------ Abfragen
@@ -245,7 +284,7 @@ export class World {
     if (this.phase === "ended") return "Gefecht beendet";
     if (this.sides[side].points < def.cost) return "zu wenig Versorgung";
     if (this.sides[side].men < menCost(def)) return "keine Männer";
-    if (this.armySize(side) + armySize(def) > RULES.armyCap) return "Armeegrenze erreicht";
+    if (this.armySize(side) + this.pendingArmy[side] + armySize(def) > RULES.armyCap) return "Armeegrenze erreicht";
     return null;
   }
 
@@ -265,6 +304,176 @@ export class World {
     const u = this.spawn(def, side, px, py);
     if (this.phase === "battle" && side === this.player) this.log(`Verstärkung beim Hauptquartier: ${def.name}`, side);
     return u;
+  }
+
+  // ------------------------------------------------------------ Ausbildung
+
+  /** Ausbildungsorte einer Seite für eine Einheit: HQ immer, dazu fertige Kasernen bzw. Fahrzeugparks */
+  producers(side: Nation, def: UnitDef): { key: string; name: string; x: number; y: number }[] {
+    const hq = this.map.hq[side];
+    const out = [{ key: "hq-" + side, name: "Hauptquartier", x: hq.x, y: hq.y }];
+    const kind: BuildingKind = def.mobility === "foot" || def.mobility === "horse" ? "barracks" : "depot";
+    for (const b of this.buildings) {
+      if (b.side !== side || b.kind !== kind || b.built < 1) continue;
+      const z = this.map.zones.reduce((a, c) => (Math.hypot(c.x - b.x, c.y - b.y) < Math.hypot(a.x - b.x, a.y - b.y) ? c : a));
+      out.push({ key: String(b.id), name: `${BUILDINGS[b.kind].name} bei ${z.name}`, x: b.x, y: b.y });
+    }
+    return out;
+  }
+
+  trainTime(def: UnitDef) {
+    return Math.round(12 + def.cost * 0.25);
+  }
+
+  /** Im Gefecht: Einheit in Auftrag geben. Kosten werden sofort abgezogen, die Einheit erscheint nach der Ausbildungszeit. */
+  train(side: Nation, defId: string, producerKey?: string): boolean {
+    const def = unitById(defId);
+    if (def.nation !== side || this.cannotBuy(side, def)) return false;
+    if (this.phase === "setup") return !!this.buy(side, defId);
+    const prods = this.producers(side, def);
+    const p = prods.find((q) => q.key === producerKey) ?? prods[0];
+    this.sides[side].points -= def.cost;
+    this.sides[side].men -= menCost(def);
+    const q = this.queues.get(p.key) ?? [];
+    const t = this.trainTime(def);
+    q.push({ defId, left: t, total: t });
+    this.queues.set(p.key, q);
+    this.pendingArmy[side] += armySize(def);
+    return true;
+  }
+
+  pendingArmy: Record<Nation, number> = { DE: 0, PL: 0 };
+
+  private updateTraining(dt: number) {
+    for (const [key, q] of this.queues) {
+      if (!q.length) continue;
+      const job = q[0];
+      job.left -= dt;
+      if (job.left > 0) continue;
+      q.shift();
+      const def = unitById(job.defId);
+      const side = def.nation;
+      this.pendingArmy[side] -= armySize(def);
+      let x: number, y: number;
+      if (key.startsWith("hq-")) {
+        const hq = this.map.hq[side];
+        x = hq.x + (side === "DE" ? 45 : -45);
+        y = hq.y + this.rng.range(-30, 30);
+      } else {
+        const b = this.buildings.find((v) => String(v.id) === key);
+        if (!b) continue;
+        x = b.x + Math.cos(b.a + Math.PI / 2) * (BUILDINGS[b.kind].h / 2 + 12);
+        y = b.y + Math.sin(b.a + Math.PI / 2) * (BUILDINGS[b.kind].h / 2 + 12);
+      }
+      this.spawn(def, side, x, y);
+      if (side === this.player) this.log(`Bereit: ${def.name}`, side);
+    }
+  }
+
+  // ------------------------------------------------------------ Gebäude
+
+  /** Darf hier gebaut werden? Liefert den Grund, wenn nicht. */
+  cannotPlace(side: Nation, kind: BuildingKind, x: number, y: number): string | null {
+    const m = this.map;
+    if (this.sides[side].points < BUILDINGS[kind].cost) return "zu wenig Versorgung";
+    const hq = m.hq[side];
+    const inZone = Math.hypot(x - hq.x, y - hq.y) < 160 || m.zones.some((z) => z.owner === side && Math.hypot(x - z.site.x, y - z.site.y) < 130);
+    if (!inZone) return "braucht einen eigenen Stützpunkt in der Nähe";
+    const t = terrainAt(m, x, y);
+    if (t !== 0 && t !== 2) return "nur auf offenem Gelände oder im Ort";
+    if (m.roads.some((r) => r.some((p, i) => i > 0 && distSeg(x, y, r[i - 1], p) < 14))) return "auf der Nachschubstrasse";
+    if (m.houses.some((h) => Math.hypot(h.x - x, h.y - y) < Math.max(h.w, h.h) / 2 + 12)) return "zu nah an einem Haus";
+    if (this.buildings.some((b) => Math.hypot(b.x - x, b.y - y) < 30)) return "zu nah an einem Gebäude";
+    if (m.zones.some((z) => Math.hypot(z.site.x - x, z.site.y - y) < 25) || Math.hypot(x - hq.x, y - hq.y) < 35) return "versperrt den Stützpunkt";
+    return null;
+  }
+
+  /** Pioniere bauen ein Gebäude an (x, y) */
+  orderBuilding(units: Unit[], kind: BuildingKind, x: number, y: number): boolean {
+    const eng = units.filter((u) => this.isEngineer(u) && u.state !== "routed");
+    if (!eng.length) return false;
+    const side = eng[0].side;
+    if (this.cannotPlace(side, kind, x, y)) return false;
+    this.sides[side].points -= BUILDINGS[kind].cost;
+    const hq = this.map.hq[side];
+    const a = Math.atan2(y - hq.y, x - hq.x) + Math.PI / 2;
+    const b: Building = { id: this.nextId++, side, kind, x, y, a, built: 0, raze: 0 };
+    this.buildings.push(b);
+    this.orderMove(eng, { x: x + 12, y: y + 12 });
+    if (side === this.player) this.log(`${BUILDINGS[kind].name} geplant.`, side);
+    return true;
+  }
+
+  private updateBuildings(dt: number) {
+    for (const b of this.buildings) {
+      const enemy: Nation = b.side === "DE" ? "PL" : "DE";
+      const own = this.near(b.side, b.x, b.y, 45);
+      const foes = this.near(enemy, b.x, b.y, 25, (u) => u.state === "ok");
+      if (b.built < 1) {
+        const eng = own.filter((u) => this.isEngineer(u) && !u.moving).length;
+        if (eng && !this.near(enemy, b.x, b.y, 80).length) {
+          b.built = Math.min(1, b.built + (dt / BUILDINGS[b.kind].time) * (1 + 0.5 * (eng - 1)));
+          if (b.built >= 1) {
+            if (b.side === this.player) this.log(`${BUILDINGS[b.kind].name} fertig.`, b.side);
+            // Pioniere gehen selbständig zur nächsten geplanten Baustelle
+            const next = this.buildings
+              .filter((o) => o.side === b.side && o.built < 1 && o !== b && Math.hypot(o.x - b.x, o.y - b.y) < 300)
+              .sort((p, q) => Math.hypot(p.x - b.x, p.y - b.y) - Math.hypot(q.x - b.x, q.y - b.y))[0];
+            const crew = own.filter((u) => this.isEngineer(u) && !u.moving);
+            if (next && crew.length) this.orderMove(crew, { x: next.x + 12, y: next.y + 12 });
+          }
+        }
+      }
+      // Zerstörung: Feinde direkt am Gebäude, kein Verteidiger
+      if (foes.length && !own.length) {
+        b.raze += dt;
+        if (b.raze >= 10) {
+          b.built = -1; // markiert zum Entfernen
+          this.log(`${BUILDINGS[b.kind].name} (${b.side === "DE" ? "deutsch" : "polnisch"}) zerstört.`, enemy);
+          this.sides[b.side].morale -= 3;
+          this.queues.delete(String(b.id));
+          this.fx.push({ kind: "wreck", x0: b.x, y0: b.y, x1: b.x, y1: b.y, t0: this.time, dur: 120, r: 12, hit: true, side: b.side });
+        }
+      } else b.raze = Math.max(0, b.raze - dt);
+    }
+    this.buildings = this.buildings.filter((b) => b.built >= 0);
+  }
+
+  /** Steht ein Sanitätszelt der Seite in Reichweite? */
+  medicNear(side: Nation, x: number, y: number): boolean {
+    return this.buildings.some((b) => b.side === side && b.kind === "medic" && b.built >= 1 && Math.hypot(b.x - x, b.y - y) < 150);
+  }
+
+  // ------------------------------------------------------------ Frontfläche
+
+  /** Wie in Defilade: blaue und rote Flächen. Jede Zelle gehört der Seite, deren Kräfte näher sind. */
+  private updateFront() {
+    const m = this.map;
+    const C = 50;
+    const W = Math.ceil(m.width / C), H = Math.ceil(m.height / C);
+    if (this.front.length !== W * H) {
+      this.front = new Float32Array(W * H);
+      this.frontW = W;
+    }
+    const anchors: { x: number; y: number; s: number; w: number }[] = [];
+    for (const side of ["DE", "PL"] as Nation[]) {
+      const sg = side === "DE" ? 1 : -1;
+      anchors.push({ ...m.hq[side], s: sg, w: 1.6 });
+      for (const z of m.zones) if (z.owner === side) anchors.push({ x: z.site.x, y: z.site.y, s: sg, w: 1.3 });
+    }
+    for (const u of this.units) if (!u.lorry && u.state !== "routed" && u.def.category !== "art") anchors.push({ x: u.x, y: u.y, s: u.side === "DE" ? 1 : -1, w: 1 });
+    for (let cy = 0; cy < H; cy++)
+      for (let cx = 0; cx < W; cx++) {
+        const x = (cx + 0.5) * C, y = (cy + 0.5) * C;
+        let de = Infinity, pl = Infinity;
+        for (const a of anchors) {
+          const d = Math.hypot(a.x - x, a.y - y) / a.w;
+          if (a.s > 0) de = Math.min(de, d);
+          else pl = Math.min(pl, d);
+        }
+        // -1..1, nahe 0 an der Frontlinie
+        this.front[cy * W + cx] = Math.max(-1, Math.min(1, (pl - de) / 250));
+      }
   }
 
   private spawn(def: UnitDef, side: Nation, x: number, y: number): Unit {
@@ -414,6 +623,13 @@ export class World {
     }
     this.updateTowns(dt);
     this.logistics(dt);
+    this.updateTraining(dt);
+    this.updateBuildings(dt);
+    this.frontTimer -= dt;
+    if (this.frontTimer <= 0) {
+      this.frontTimer = 2;
+      this.updateFront();
+    }
 
     this.spotTimer -= dt;
     if (this.spotTimer <= 0) {
@@ -509,6 +725,10 @@ export class World {
   }
 
   private updateSpotting() {
+    for (const b of this.buildings) {
+      const enemy: Nation = b.side === "DE" ? "PL" : "DE";
+      if (!b.seen?.[enemy] && this.units.some((u) => u.side === enemy && Math.hypot(u.x - b.x, u.y - b.y) < 250)) b.seen = { ...b.seen, [enemy]: true };
+    }
     for (const side of ["DE", "PL"] as Nation[]) {
       const obs = this.units.filter((u) => u.side === side);
       for (const t of this.units) {
@@ -811,7 +1031,7 @@ export class World {
     if (this.rng.next() < 0.45) this.soldierDies(u, s, "gefallen");
     else {
       s.state = "wounded";
-      s.bleed = this.rng.range(45, 90);
+      s.bleed = this.rng.range(90, 115); // Defilade: rund 104 s
       s.rescue = 0;
       if (s.cover >= 0) {
         const c = this.cover.points[s.cover];
@@ -865,15 +1085,42 @@ export class World {
     return u.def.fn === "UCE---";
   }
 
-  /** Pioniere bauen in einem Ort ohne Stützpunkt einen neuen (Defilade: Digger baut Forward base) */
-  orderBuildBase(units: Unit[], z: Zone): boolean {
+  /** Darf hier ein Stützpunkt gebaut werden? (grüne Fläche im Ort wie in Defilade) */
+  cannotPlaceBase(side: Nation, z: Zone, x: number, y: number): string | null {
+    if (z.base && z.base.side !== side) return "feindlicher Stützpunkt im Ort";
+    if (z.base && z.base.built > 0) return "schon ein Stützpunkt im Ort";
+    if (Math.hypot(x - z.x, y - z.y) > z.r * 0.9) return "nur innerhalb des Orts";
+    const t = terrainAt(this.map, x, y);
+    if (t !== 0 && t !== 2) return "nur auf offenem Gelände oder im Ort";
+    if (this.map.houses.some((h) => Math.hypot(h.x - x, h.y - y) < Math.max(h.w, h.h) / 2 + 10)) return "zu nah an einem Haus";
+    if (this.map.roads.some((r) => r.some((p, i) => i > 0 && distSeg(x, y, r[i - 1], p) < 10))) return "auf der Strasse";
+    if (this.buildings.some((b) => Math.hypot(b.x - x, b.y - y) < 25)) return "zu nah an einem Gebäude";
+    return null;
+  }
+
+  /** Pioniere bauen in einem Ort einen Stützpunkt, an der gewählten Stelle oder einer freien nahe der Ortsmitte */
+  orderBuildBase(units: Unit[], z: Zone, at?: Point): boolean {
     const eng = units.filter((u) => this.isEngineer(u) && u.state !== "routed");
     if (!eng.length) return false;
     const side = eng[0].side;
     if (z.base && z.base.side !== side) return false;
-    if (!z.base) z.base = { side, built: 0, capture: 0, capBy: null };
+    if (!z.base || z.base.built === 0) {
+      let p = at;
+      if (p && this.cannotPlaceBase(side, z, p.x, p.y)) return false;
+      if (!p) {
+        if (!this.cannotPlaceBase(side, z, z.site.x, z.site.y)) p = z.site;
+        for (let t = 0; t < 60 && !p; t++) {
+          const a = this.rng.range(0, Math.PI * 2), d = this.rng.range(10, z.r * 0.7);
+          const q = { x: z.x + Math.cos(a) * d, y: z.y + Math.sin(a) * d };
+          if (!this.cannotPlaceBase(side, z, q.x, q.y)) p = q;
+        }
+      }
+      if (!p) return false;
+      z.site = { x: p.x, y: p.y };
+      if (!z.base) z.base = { side, built: 0, capture: 0, capBy: null };
+    }
     if (side === this.player) this.log(`Stützpunkt in ${z.name} geplant.`, side);
-    this.orderMove(eng, z.site);
+    this.orderMove(eng, { x: z.site.x + 14, y: z.site.y + 10 });
     return true;
   }
 
@@ -1029,4 +1276,10 @@ export class World {
     const [cx, cy] = cellOf(this.map, x, y);
     return this.map.terrain[cy * this.map.w + cx];
   }
+}
+
+function distSeg(x: number, y: number, a: Point, b: Point) {
+  const vx = b.x - a.x, vy = b.y - a.y, l2 = vx * vx + vy * vy || 1;
+  const t = Math.max(0, Math.min(1, ((x - a.x) * vx + (y - a.y) * vy) / l2));
+  return Math.hypot(x - (a.x + vx * t), y - (a.y + vy * t));
 }

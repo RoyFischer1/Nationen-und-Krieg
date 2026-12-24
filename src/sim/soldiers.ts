@@ -218,7 +218,7 @@ export function updateMen(world: World, u: Unit, dt: number) {
     const s = u.men[i];
     if (s.state === "dead" || s.state === "gone") continue;
     if (s.state === "wounded") {
-      s.bleed -= dt;
+      if (!world.medicNear(u.side, s.x, s.y)) s.bleed -= dt;
       s.prone = true;
       s.moving = false;
       if (s.bleed <= 0) world.soldierDies(u, s, "verblutet");
@@ -257,7 +257,8 @@ export function updateMen(world: World, u: Unit, dt: number) {
         s.moving = false;
         s.prone = true;
         s.rescueT += dt;
-        if (s.rescueT >= 6) {
+        // Defilade: ein Sanitäter braucht 6 s, andere 11,5 s
+        if (s.rescueT >= (world.medicNear(u.side, s.x, s.y) ? 6 : 11.5)) {
           w.state = "stable";
           s.rescue = 0;
         }

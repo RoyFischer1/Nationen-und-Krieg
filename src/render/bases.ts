@@ -18,6 +18,12 @@ export function zoneLabel(w: World, z: Zone): string {
   return `${z.id} · ${z.name} – ${state}`;
 }
 
+/** Teamfarben wie in Defilade: eigene blau, feindliche rot (beim Zuschauen DE blau, PL rot) */
+export function teamColor(side: Nation, viewer: Nation | null): string {
+  const own = viewer ? side === viewer : side === "DE";
+  return own ? "#3d8bff" : "#ff4a3d";
+}
+
 export function zoneColor(z: Zone): string {
   return z.owner ? NATION_COLOR[z.owner] : "#dddddd";
 }
@@ -37,37 +43,17 @@ export function drawBasesGround(ctx: CanvasRenderingContext2D, w: World, px: num
     ctx.stroke();
     ctx.setLineDash([]);
   }
-  // Hauptquartiere
-  for (const side of ["DE", "PL"] as Nation[]) {
-    const h = m.hq[side];
-    ctx.fillStyle = NATION_COLOR[side] + "30";
-    ctx.strokeStyle = NATION_COLOR[side];
-    ctx.lineWidth = 3 * px;
-    ctx.beginPath();
-    ctx.arc(h.x, h.y, 120, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.setLineDash([6 * px, 6 * px]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.fillStyle = "rgba(120,100,70,0.6)";
-    ctx.fillRect(h.x - 30, h.y - 22, 60, 44);
-  }
   // Bauplätze
   for (const z of m.zones) {
     const s = z.site;
     const b = z.base;
-    ctx.fillStyle = "rgba(120,100,70,0.45)";
-    ctx.beginPath();
-    ctx.arc(s.x, s.y, 14, 0, Math.PI * 2);
-    ctx.fill();
-    // Sandsackring
-    ctx.strokeStyle = b && b.built > 0 ? "#b9a77c" : "rgba(220,220,220,0.5)";
-    ctx.lineWidth = b && b.built >= 1 ? 3 : 1.5;
-    ctx.setLineDash(b && b.built >= 1 ? [] : [3, 3]);
-    ctx.beginPath();
-    ctx.arc(s.x, s.y, 12, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
+    if (b) {
+      // festgetretener Platz
+      ctx.fillStyle = "rgba(120,100,70,0.45)";
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, 14, 0, Math.PI * 2);
+      ctx.fill();
+    }
     if (b && b.built < 1) {
       ctx.strokeStyle = NATION_COLOR[b.side];
       ctx.lineWidth = 4 * px;
@@ -82,12 +68,6 @@ export function drawBasesGround(ctx: CanvasRenderingContext2D, w: World, px: num
       ctx.arc(s.x, s.y, 30, -Math.PI / 2, -Math.PI / 2 + (b.capture / 8) * Math.PI * 2);
       ctx.stroke();
     }
-    // Wirkungskreis der Einnahme
-    ctx.strokeStyle = "rgba(255,255,255,0.25)";
-    ctx.lineWidth = 1 * px;
-    ctx.beginPath();
-    ctx.arc(s.x, s.y, 30, 0, Math.PI * 2);
-    ctx.stroke();
   }
 }
 

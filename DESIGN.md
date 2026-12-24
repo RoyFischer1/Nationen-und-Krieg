@@ -43,6 +43,17 @@ Keine Namen, Grafiken oder Werte aus Defilade oder Steel Division.
 - **Moral** 100: −12 je verlorenem Stützpunkt (nicht, wenn er erst vor weniger als 90 s erobert wurde), −0,06 je Gefallenem, −0,6 je Fahrzeug,
   −0,5 je Lastwagen. Ab Minute 10 verliert die Seite mit weniger Stützpunkten 2 pro Minute je Stützpunkt Unterschied. Feind am eigenen HQ
   ohne Verteidiger: −6 pro Minute. Bei 0 ist die Armee gebrochen. Nach 45 Minuten gewinnt die höhere Moral.
+- **Gebäude** (seit 0.6, wie in Defilade): Pioniere bauen innerhalb von 160 m ums HQ oder 130 m um einen eigenen Stützpunkt, auf offenem Gelände
+  oder im Ort, nicht auf Strassen. Kaserne 80 Versorgung / 40 s (bildet Infanterie und Reiter aus), Fahrzeugpark 140 / 60 s (Fahrzeuge,
+  Geschütze), Sanitätszelt 60 / 25 s (Verwundete in 150 m bluten nicht aus, Bergen dauert 6 statt 11,5 s). Mehrere Baustellen planen:
+  die Pioniere gehen nach jedem fertigen Gebäude selbst zur nächsten. Feinde direkt am Gebäude ohne Verteidiger zerstören es nach 10 s (−3 Moral).
+- **Ausbildung** (seit 0.6): Vor Beginn sofort verfügbar. Im Gefecht kommt jede Einheit aus einer Warteschlange: HQ, Kaserne oder Fahrzeugpark,
+  Dauer 12 s + ¼ s je Versorgungspunkt. Die Auswahl «Ausbildung bei» bestimmt den Ort; voreingestellt ist der nächste zur Bildschirmmitte.
+- **Front als Fläche** (seit 0.6): Alle 2 s wird für 50-m-Zellen bestimmt, wessen Truppen, Stützpunkte und Gebäude näher sind; eigene Fläche blau,
+  gegnerische rot. Keine Kreise mehr um die Orte.
+- **Darstellung** (seit 0.6): nur noch die isometrische Nahansicht, keine taktischen Zeichen. Soldaten und Fahrzeuge stehen auf einer blauen
+  bzw. roten Bodenmarke; Balken und Namen nur bei Auswahl, Verlusten oder Beschuss. Zuletzt gesehene Feinde als rotes Fragezeichen.
+  Stützpunkte als Sandsackring mit Zelt und Fahne, das HQ als Gutshof mit Zelten. Kaufmenü mit gezeichneten Seitenansichten.
 - **Massstab**: Reichweiten direkt × 0,6, Steilfeuer × 0,7, Sicht × 0,62, Tempo × 0,85 gegenüber den Grundwerten in `units1939.ts`.
 - **Sichtlinie, Entdeckung, Treffer, Panzerung, Unterdrückung, Steilfeuer** wie bisher (siehe unten).
 
@@ -75,7 +86,7 @@ Werte in `src/data/units1939.ts`. Panzerung in mm nach historischen Angaben, Rei
 
 ## Balance-Stand
 
-KI gegen KI, 6 Partien (Testlauf `npm test`), Stand 0.5: Deutschland 3, Polen 3; Partien dauern 15–22 Minuten. Polen erhält dafür mehr Versorgung (900 statt 700) und mehr Männer. Für einen Prototyp vertretbar,
+KI gegen KI, 6 Partien (Testlauf `npm test`), Stand 0.6: Deutschland 4, Polen 2; Partien dauern 15–17 Minuten, die KI baut Kasernen, Sanitätszelte und Fahrzeugparks. Vorher (0.5) 3:3. Polen erhält dafür mehr Versorgung (900 statt 700) und mehr Männer. Für einen Prototyp vertretbar,
 aber noch nicht ausgeglichen. Stellschrauben: Aufstellungsbudget, Einkommen, Aufstellungszone Polen (x ≥ 2300 m).
 
 ## Offene Fragen
@@ -85,8 +96,8 @@ aber noch nicht ausgeglichen. Stellschrauben: Aufstellungsbudget, Einkommen, Auf
 1. **Lizenz**: MIT (frei nutzbar) oder «All rights reserved»?
 2. **Nachschub**: Artillerie hat begrenzte Munition, aber noch keine Versorgung. Versorgungsfahrzeuge einbauen?
 3. **Transport**: Infanterie zu Fuss ist langsam. Lastwagen bzw. Pferdewagen als Transport einbauen?
-4. **Gebäude wie in Defilade** (Kaserne, Fabrik, Sanitätszelt, Vorposten) statt Kauf beim HQ?
-5. **Frontlinie als Fläche** (blaue und rote Zonen) zusätzlich zu den Orten?
+4. **Gebäude**: Kaserne, Fahrzeugpark, Sanitätszelt sind drin (0.6). Fehlen noch: Munitionslager, Beobachtungsposten, Stacheldraht, Minen.
+5. **Front als Fläche** ist drin (0.6). Soll das Gebiet selbst Einkommen geben oder nur anzeigen?
 6. **Luftwaffe** (Stuka, PZL P.11) als Fähigkeit statt als Einheit?
 7. **Erster Weltkrieg**: Mechanik für Gräben, Feuerwalze, Gas, Stosstrupps.
 8. **Zwischenkriegszeit**: welches Szenario zuerst (Polnisch-Sowjetischer Krieg 1920 oder Spanischer Bürgerkrieg)?
