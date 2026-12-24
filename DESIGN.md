@@ -34,6 +34,14 @@ Keine Namen, Grafiken oder Werte aus Defilade oder Steel Division.
 - **Zurufe und Ton** (seit 0.7): Soldaten rufen bei Verwundung, Niederhalten, Rückzug, Feind- und Panzersichtung
   («Sanitäter!», «Kryj się!»), sichtbar als Sprechblase nur nah heran. Gefechtslärm ohne Tondateien (WebAudio), nach Entfernung
   gedämpft und mit Schallverzögerung. M schaltet den Ton.
+- **0.13 Panzer nach Quellen abgeglichen** (Masse aus historyofwar.org, Wikipedia, panzerworld, tanks-encyclopedia,
+  armedconflicts): Länge/Breite Pz I B 4,42 × 2,06, Pz II C 4,81 × 2,22, 38(t) A 4,61 × 2,14, Pz IV B 5,92 × 2,83,
+  7TP 4,56 × 2,43, TKS 2,58 × 1,78 m; Gesamthöhe (Wanne + Aufbau + Turm + Kuppel) auf 1,72 / 1,99 / 2,27 / 2,68 /
+  2,27 / 1,32 m gebracht. Korrekturen: Pz IV B ohne Bug-MG (Funkersehklappe und MP-Stutzen), gerade Aufbaufront,
+  Innenblende mit aufgeschraubter Aussenplatte; 38(t) A gewölbte Bugplatte, Fahrer rechts, Bug-MG links beim Funker,
+  Blendplatte über die ganze Turmfront, Kuppel links, Antennentopf vorn links; 7TP Fahrer rechts, Turm nach links
+  versetzt; Fahrersehklappe je nach Fahrerseite; Antenne fest an der Wanne statt je nach Blickrichtung;
+  Balkenkreuz auch an der Aufbauseite.
 - **0.12 Infanterie als Einzelne**: Jeder Mann bekommt Eigenarten: Schrittmass 0,9–1,1, Reaktionszeit beim Aufbruch
   0,15–1,75 s (meist kurz), Nerven 0–1, eigener Versatz in Marsch und Linie (±1,5 m), dazu langsames Pendeln im Marsch.
   In Ruhe (25 s ohne Beschuss, kein Ziel) stehen oder hocken die Männer, das Gewehr umgehängt, die Arme schwingen beim

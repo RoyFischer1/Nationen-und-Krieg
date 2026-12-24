@@ -87,25 +87,25 @@ export const GERMAN_1939: UnitDef[] = [
   {
     id: "de_pz1", nation: "DE", epoch: "WW2", name: "Panzer I Ausf. B", short: "Pz I",
     category: "tank", fn: "UCA---", echelon: "-A", cost: 40, strength: 8, armor: { front: 13, side: 13, top: 8 },
-    mobility: "track", speed: 9, vision: 600, stealth: 0.85, setup: 0, weapons: [mg13], look: { kind: "tank", len: 4.0, wid: 2.1, turret: 0.7, barrel: 0.5, bore: 0.08 },
+    mobility: "track", speed: 9, vision: 600, stealth: 0.85, setup: 0, weapons: [mg13], look: { kind: "tank", len: 4.42, wid: 2.06, turret: 0.7, barrel: 0.5, bore: 0.08 },
     note: "Eigentlich ein Ausbildungspanzer, 1939 aber zahlenmässig der häufigste deutsche Panzer. Nur zwei MG.",
   },
   {
     id: "de_pz2", nation: "DE", epoch: "WW2", name: "Panzer II Ausf. C", short: "Pz II",
     category: "tank", fn: "UCA---", echelon: "-A", cost: 60, strength: 9, armor: { front: 15, side: 15, top: 10 },
-    mobility: "track", speed: 10, vision: 600, stealth: 0.85, setup: 0, weapons: [kwk30, mg34], look: { kind: "tank", len: 4.8, wid: 2.2, turret: 0.8, barrel: 1.3, bore: 0.1 },
+    mobility: "track", speed: 10, vision: 600, stealth: 0.85, setup: 0, weapons: [kwk30, mg34], look: { kind: "tank", len: 4.81, wid: 2.22, turret: 0.8, barrel: 1.3, bore: 0.1 },
     note: "2-cm-Kanone und MG. Gegen TKS und 7TP brauchbar, gegen die polnische 37-mm-Bofors zu schwach gepanzert.",
   },
   {
     id: "de_pz38t", nation: "DE", epoch: "WW2", name: "Panzer 38(t) Ausf. A", short: "Pz 38(t)",
     category: "tank", fn: "UCA---", echelon: "-A", cost: 90, strength: 10, armor: { front: 25, side: 15, top: 10 },
-    mobility: "track", speed: 10, vision: 600, stealth: 0.85, setup: 0, weapons: [kwk38t, mg34], look: { kind: "tank", len: 4.6, wid: 2.1, turret: 0.85, barrel: 1.6, bore: 0.12 },
+    mobility: "track", speed: 10, vision: 600, stealth: 0.85, setup: 0, weapons: [kwk38t, mg34], look: { kind: "tank", len: 4.61, wid: 2.14, turret: 0.85, barrel: 1.6, bore: 0.12 },
     note: "Tschechische Konstruktion, 1939 in der 3. leichten Division. Zuverlässig, mit guter 3,7-cm-Kanone.",
   },
   {
     id: "de_pz4", nation: "DE", epoch: "WW2", name: "Panzer IV Ausf. B", short: "Pz IV",
     category: "tank", fn: "UCA---", echelon: "-A", cost: 110, strength: 12, armor: { front: 30, side: 15, top: 10 },
-    mobility: "track", speed: 9, vision: 600, stealth: 0.9, setup: 0, weapons: [kwk37, mg34], look: { kind: "tank", len: 5.9, wid: 2.9, turret: 1.1, barrel: 1.5, bore: 0.22 },
+    mobility: "track", speed: 9, vision: 600, stealth: 0.9, setup: 0, weapons: [kwk37, mg34], look: { kind: "tank", len: 5.92, wid: 2.83, turret: 1.1, barrel: 1.5, bore: 0.22 },
     note: "Unterstützungspanzer mit kurzer 7,5-cm-Kanone, gebaut für Sprenggranaten gegen Stellungen, nicht gegen Panzer.",
   },
   {
@@ -170,19 +170,19 @@ export const POLISH_1939: UnitDef[] = [
   {
     id: "pl_tks", nation: "PL", epoch: "WW2", name: "TKS", short: "TKS",
     category: "tank", fn: "UCA---", echelon: "-A", cost: 25, strength: 6, armor: { front: 10, side: 8, top: 5 },
-    mobility: "track", speed: 10, vision: 550, stealth: 0.6, setup: 0, weapons: [ckm25], look: { kind: "tankette", len: 2.6, wid: 1.8, barrel: 0.4, bore: 0.07 },
+    mobility: "track", speed: 10, vision: 550, stealth: 0.6, setup: 0, weapons: [ckm25], look: { kind: "tankette", len: 2.58, wid: 1.78, barrel: 0.4, bore: 0.07 },
     note: "Tankette mit nur einem MG und zwei Mann Besatzung. Sehr niedrig und darum schwer zu entdecken.",
   },
   {
     id: "pl_tks20", nation: "PL", epoch: "WW2", name: "TKS z nkm 20 mm", short: "TKS 20mm",
     category: "tank", fn: "UCA---", echelon: "-A", cost: 50, strength: 6, armor: { front: 10, side: 8, top: 5 },
-    mobility: "track", speed: 10, vision: 550, stealth: 0.6, setup: 0, weapons: [nkm38], look: { kind: "tankette", len: 2.6, wid: 1.8, barrel: 1.3, bore: 0.1 },
+    mobility: "track", speed: 10, vision: 550, stealth: 0.6, setup: 0, weapons: [nkm38], look: { kind: "tankette", len: 2.58, wid: 1.78, barrel: 1.3, bore: 0.1 },
     note: "Nur rund zwei Dutzend TKS wurden 1939 noch mit der 20-mm-Kanone umgerüstet. Sie konnten Panzer I und II ausschalten.",
   },
   {
     id: "pl_7tp", nation: "PL", epoch: "WW2", name: "7TP", short: "7TP",
     category: "tank", fn: "UCA---", echelon: "-A", cost: 85, strength: 10, armor: { front: 17, side: 13, top: 10 },
-    mobility: "track", speed: 9, vision: 600, stealth: 0.85, setup: 0, weapons: [bofors7tp, ckm25], look: { kind: "tank", len: 4.6, wid: 2.4, turret: 0.9, barrel: 1.6, bore: 0.12 },
+    mobility: "track", speed: 9, vision: 600, stealth: 0.85, setup: 0, weapons: [bofors7tp, ckm25], look: { kind: "tank", len: 4.56, wid: 2.43, turret: 0.9, barrel: 1.6, bore: 0.12 },
     note: "Polnische Weiterentwicklung des Vickers 6-ton mit 37-mm-Bofors-Kanone. Den Panzern I und II überlegen, aber nur rund 130 Stück.",
   },
   {

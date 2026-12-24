@@ -178,8 +178,16 @@ interface TankSpec {
     twinMG?: boolean;
     /** Rohrvorholer unter dem Rohr (38(t)) */
     recoil?: boolean;
-    mantlet: "box" | "round" | "slit";
+    mantlet: "box" | "round" | "slit" | "plate";
+    /** Lage der Kuppel bzw. Luke im Turm, Anteile von R (x vorn+, y rechts+) */
+    hatch?: [number, number];
   };
+  /** Fahrerplatz: -1 links (Pz I, II, IV), 1 rechts (38(t), 7TP) */
+  driver?: number;
+  /** zweite Sehklappe des Funkers (Pz IV B: Sehklappe und MP-Stutzen statt Bug-MG) */
+  radioVisor?: boolean;
+  /** Antennenfuss: Lage längs (Anteil von L) und Seite (-1 links, 1 rechts) */
+  antennaAt?: [number, number];
   /** Kampfraum der Tankette: zwei kleine Kuppeln */
   hoods?: boolean;
   hullMG?: number;
@@ -190,26 +198,33 @@ interface TankSpec {
   engineBox?: boolean;
   antenna?: boolean;
 }
+const CUPOLA_H = 0.22;
 
 const SPECS: Record<string, TankSpec> = {
-  // Panzer I Ausf. B: 5 Laufrollen, Längsträger, Leitrad hinten erhöht, Turm rechts, Zwillings-MG 13
-  de_pz1: { wheels: 5, wheelR: 0.27, rollers: 4, girder: true, trackW: 0.28, trackH: 0.62, deck: 1.0, sup: { x0: -0.5, x1: 1.55, hw: 0.78, h: 0.42, slope: 0.35 }, nose: "stepped",
-    turret: { x: 0.45, y: 0.28, R: 0.6, h: 0.55, shape: "hex", twinMG: true, mantlet: "slit" }, antenna: true },
-  // Panzer II Ausf. C: 5 grosse Laufrollen mit Blattfedern, runder Bug, Turm links, 2 cm KwK 30
-  de_pz2: { wheels: 5, wheelR: 0.34, rollers: 4, trackW: 0.3, trackH: 0.72, deck: 1.08, sup: { x0: -0.7, x1: 1.6, hw: 0.86, h: 0.48, slope: 0.25 }, nose: "rounded",
-    turret: { x: 0.35, y: -0.18, R: 0.72, h: 0.6, shape: "box", mantlet: "box" }, antenna: true },
-  // Panzer 38(t) Ausf. A: 4 grosse Laufrollen, 2 Stützrollen, genietet, Aufbau über den Ketten, Bug-MG links, Kuppel
-  de_pz38t: { wheels: 4, wheelR: 0.39, bogie: true, rollers: 2, trackW: 0.29, trackH: 0.82, deck: 1.15, sup: { x0: -0.7, x1: 1.55, hw: 1.02, h: 0.52, slope: 0.15 }, nose: "stepped",
-    turret: { x: 0.3, y: 0, R: 0.8, h: 0.68, shape: "box", cupola: true, recoil: true, mantlet: "round" }, hullMG: -0.45, rivets: true, antenna: true },
-  // Panzer IV Ausf. B: 8 kleine Laufrollen paarweise, 4 Stützrollen, kurze 7,5 cm KwK 37, grosser Turm mit Kuppel hinten
-  de_pz4: { wheels: 8, wheelR: 0.25, bogie: true, rollers: 4, trackW: 0.38, trackH: 0.85, deck: 1.35, sup: { x0: -1.2, x1: 2.0, hw: 1.15, h: 0.62, slope: 0.08 }, nose: "flat",
-    turret: { x: 0.15, y: -0.1, R: 1.05, h: 0.78, shape: "box", cupola: true, mantlet: "box" }, muffler: true, antenna: true },
-  // 7TP: Vickers-Laufwerk, 8 kleine Rollen in Drehgestellen, Turm mit Heckausbau (Funk), 37 mm Bofors, Dieselmotor
-  pl_7tp: { wheels: 8, wheelR: 0.2, bogie: true, rollers: 4, trackW: 0.3, trackH: 0.68, deck: 1.1, sup: { x0: -0.3, x1: 1.55, hw: 0.82, h: 0.45, slope: 0.3 }, nose: "wedge",
-    turret: { x: 0.5, y: 0, R: 0.78, h: 0.62, shape: "bustle", mantlet: "round" }, rivets: true, muffler: true, engineBox: true },
-  // TKS: sehr niedrig, zwei Kuppeln für Fahrer und Schützen, Waffe rechts vorn
-  pl_tks: { wheels: 4, wheelR: 0.19, bogie: true, rollers: 2, girder: true, trackW: 0.27, trackH: 0.48, deck: 0.82, sup: { x0: 0.05, x1: 1.05, hw: 0.72, h: 0.3, slope: 0.4 }, nose: "wedge", hoods: true, rivets: true },
-  pl_tks20: { wheels: 4, wheelR: 0.19, bogie: true, rollers: 2, girder: true, trackW: 0.27, trackH: 0.48, deck: 0.82, sup: { x0: 0.05, x1: 1.05, hw: 0.72, h: 0.3, slope: 0.4 }, nose: "wedge", hoods: true, rivets: true },
+  // Höhen nach den Tabellenwerten (Wanne + Aufbau + Turm + Kuppel): Pz I B 1,72 m, Pz II C 1,99 m,
+  // 38(t) A 2,25–2,31 m, Pz IV B 2,68 m, 7TP 2,27 m, TKS 1,32 m.
+  // Panzer I Ausf. B: 4,42 × 2,06 m, 5 Laufrollen, Längsträger, Turm rechts versetzt, zwei MG 13, Fahrer links
+  de_pz1: { wheels: 5, wheelR: 0.27, rollers: 4, girder: true, trackW: 0.28, trackH: 0.56, deck: 0.9, sup: { x0: -0.55, x1: 1.75, hw: 0.78, h: 0.38, slope: 0.35 }, nose: "stepped",
+    turret: { x: 0.5, y: 0.28, R: 0.6, h: 0.44, shape: "hex", twinMG: true, mantlet: "slit" }, driver: -1, antenna: true, antennaAt: [-0.2, -1] },
+  // Panzer II Ausf. C: 4,81 × 2,22 m, 5 grosse Laufrollen an Blattfedern, runder Bug, Turm leicht links, 2 cm KwK 30 + MG 34
+  de_pz2: { wheels: 5, wheelR: 0.34, rollers: 4, trackW: 0.3, trackH: 0.68, deck: 1.0, sup: { x0: -0.7, x1: 1.6, hw: 0.86, h: 0.45, slope: 0.25 }, nose: "rounded",
+    turret: { x: 0.35, y: -0.18, R: 0.72, h: 0.54, shape: "box", mantlet: "box" }, driver: -1, antenna: true, antennaAt: [0.05, -1] },
+  // Panzer 38(t) Ausf. A: 4,61 × 2,14 m, 4 grosse Laufrollen, 2 Stützrollen vorn, genietet, gewölbte Bugplatte (nur Ausf. A),
+  // Fahrer rechts, Bug-MG beim Funker links, Turm mittig mit Blendplatte über die ganze Front, Turm-MG rechts der Kanone,
+  // Kuppel links, Antennentopf vorn links über der Kette
+  de_pz38t: { wheels: 4, wheelR: 0.39, bogie: true, rollers: 2, trackW: 0.29, trackH: 0.78, deck: 1.1, sup: { x0: -0.7, x1: 1.55, hw: 1.0, h: 0.45, slope: 0.15 }, nose: "rounded",
+    turret: { x: 0.3, y: 0, R: 0.8, h: 0.5, shape: "box", cupola: true, hatch: [-0.15, -0.45], recoil: true, mantlet: "plate" }, driver: 1, hullMG: -0.4, rivets: true, antenna: true, antennaAt: [0.32, -1] },
+  // Panzer IV Ausf. B: 5,92 × 2,83 m, 8 kleine Laufrollen paarweise, gerade Aufbaufront ohne Bug-MG (Sehklappe und
+  // MP-Stutzen), Innenblende mit aufgeschraubter Aussenplatte, kurze 7,5 cm KwK 37, Kuppel hinten mittig
+  de_pz4: { wheels: 8, wheelR: 0.25, bogie: true, rollers: 4, trackW: 0.38, trackH: 0.8, deck: 1.25, sup: { x0: -1.2, x1: 2.0, hw: 1.12, h: 0.55, slope: 0.05 }, nose: "flat",
+    turret: { x: 0.15, y: -0.07, R: 1.05, h: 0.66, shape: "box", cupola: true, hatch: [-0.6, 0], mantlet: "plate" }, driver: -1, radioVisor: true, muffler: true, antenna: true, antennaAt: [0.0, 1] },
+  // 7TP: 4,56 × 2,43 m, Vickers-Laufwerk (je Seite zwei Drehgestelle mit 2 × 2 kleinen Rollen, 4 Stützrollen),
+  // Fahrer vorn rechts, Bofors-Turm etwas nach links versetzt mit Hecknische (Funkgerät), 37 mm Bofors + ckm wz. 30
+  pl_7tp: { wheels: 8, wheelR: 0.2, bogie: true, rollers: 4, trackW: 0.27, trackH: 0.64, deck: 1.1, sup: { x0: -0.3, x1: 1.55, hw: 0.82, h: 0.5, slope: 0.3 }, nose: "wedge",
+    turret: { x: 0.5, y: -0.2, R: 0.78, h: 0.67, shape: "bustle", hatch: [-0.3, 0], mantlet: "round" }, driver: 1, rivets: true, muffler: true, engineBox: true },
+  // TKS: 2,58 × 1,78 × 1,32 m, sehr niedrig, zwei Kuppeln für Fahrer und Schützen, Waffe rechts vorn
+  pl_tks: { wheels: 4, wheelR: 0.19, bogie: true, rollers: 2, girder: true, trackW: 0.27, trackH: 0.48, deck: 0.82, sup: { x0: 0.05, x1: 1.05, hw: 0.72, h: 0.38, slope: 0.4 }, nose: "wedge", hoods: true, rivets: true },
+  pl_tks20: { wheels: 4, wheelR: 0.19, bogie: true, rollers: 2, girder: true, trackW: 0.27, trackH: 0.48, deck: 0.82, sup: { x0: 0.05, x1: 1.05, hw: 0.72, h: 0.38, slope: 0.4 }, nose: "wedge", hoods: true, rivets: true },
   generic: { wheels: 5, wheelR: 0.3, rollers: 3, trackW: 0.32, trackH: 0.75, deck: 1.15, sup: { x0: -0.6, x1: 1.5, hw: 0.85, h: 0.5, slope: 0.2 }, nose: "flat",
     turret: { x: 0.3, y: 0, R: 0.8, h: 0.65, shape: "box", mantlet: "box" } },
 };
@@ -371,8 +386,17 @@ function drawTracked(ctx: CanvasRenderingContext2D, cam: Camera, u: VehState, F:
   }
   if (near) {
     // Fahrersehklappe und Sehschlitze
-    const vp = F.W(su.x1 - su.slope * 0.5 + 0.01, -su.hw * 0.45), v1 = F.W(su.x1 - su.slope * 0.5 + 0.01, -su.hw * 0.05);
-    line3(ctx, cam, vp.x, vp.y, (deck + su.h * 0.55) * E, v1.x, v1.y, (deck + su.h * 0.55) * E, "#121110", Math.max(1, 0.07 * z));
+    const dv = S.driver ?? -1;
+    for (const side of S.radioVisor ? [dv, -dv] : [dv]) {
+      const vp = F.W(su.x1 - su.slope * 0.5 + 0.01, side * su.hw * 0.55), v1 = F.W(su.x1 - su.slope * 0.5 + 0.01, side * su.hw * 0.12);
+      const vh = (deck + su.h * (side === dv ? 0.58 : 0.5)) * E;
+      line3(ctx, cam, vp.x, vp.y, vh, v1.x, v1.y, vh, "#121110", Math.max(1, (side === dv ? 0.07 : 0.05) * z));
+      if (side !== dv) {
+        // MP-Stutzen unter der Funkersehklappe
+        const pp = F.W(su.x1 - su.slope * 0.5 + 0.01, side * su.hw * 0.33);
+        prism(ctx, cam, circle(pp.x, pp.y, 0.06 * E, 6), (deck + su.h * 0.22) * E, (deck + su.h * 0.32) * E, shade(base, 0.8), base);
+      }
+    }
     // Bug-MG
     if (S.hullMG !== undefined) {
       const m0 = F.W(su.x1 - su.slope * 0.5, S.hullMG * su.hw), m1 = F.W(su.x1 + 0.45, S.hullMG * su.hw);
@@ -450,6 +474,11 @@ function drawTracked(ctx: CanvasRenderingContext2D, cam: Camera, u: VehState, F:
     }
     return;
   }
+  // Balkenkreuz 1939 auch an der Aufbauseite
+  if (near && !burnt && u.side === "DE") {
+    const hc = F.W((su.x0 + su.x1) * 0.5 - 0.2, sd * su.hw * 1.01);
+    cross(ctx, cam.toScreen(hc.x, hc.y, (deck + su.h * 0.5) * E), 0.12 * z);
+  }
   // ---- Turm
   const T0 = S.turret!;
   const c0 = F.W(T0.x, T0.y);
@@ -479,7 +508,11 @@ function drawTracked(ctx: CanvasRenderingContext2D, cam: Camera, u: VehState, F:
       return;
     }
     // Blende
-    if (T0.mantlet === "round") prism(ctx, cam, circle(m0.x + ba * 0.08 * E, m0.y + bs * 0.08 * E, R * 0.32 * E, 10), bh - R * 0.28 * E, bh + R * 0.28 * E, shade(base, 0.95), base, 1, deco);
+    if (T0.mantlet === "plate") {
+      // Blendplatte über die ganze Turmfront (38(t)) bzw. aufgeschraubte Aussenblende (Pz IV B)
+      prism(ctx, cam, rect(m0.x + ba * 0.05 * E, m0.y + bs * 0.05 * E, aim, 0.12 * E, R * 1.25 * E), tb + T0.h * 0.12 * E, tt - T0.h * 0.1 * E, shade(base, 0.97), base, 1, deco);
+      prism(ctx, cam, circle(m0.x + ba * 0.14 * E, m0.y + bs * 0.14 * E, Math.max(0.09, bore * 1.1) * E, 8), bh - 0.1 * E, bh + 0.1 * E, shade(base, 0.85), base);
+    } else if (T0.mantlet === "round") prism(ctx, cam, circle(m0.x + ba * 0.08 * E, m0.y + bs * 0.08 * E, R * 0.32 * E, 10), bh - R * 0.28 * E, bh + R * 0.28 * E, shade(base, 0.95), base, 1, deco);
     else prism(ctx, cam, rect(m0.x + ba * 0.1 * E, m0.y + bs * 0.1 * E, aim, 0.25 * E, R * 0.8 * E), bh - R * 0.3 * E, bh + R * 0.3 * E, shade(base, 0.95), base, 1, deco);
     // Rohr; beim 38(t) der Rohrvorholer darunter, Koax-MG daneben
     line3(ctx, cam, m0.x, m0.y, bh, tx + ba * bl, ty + bs * bl, bh, dark, barrelW);
@@ -496,17 +529,18 @@ function drawTracked(ctx: CanvasRenderingContext2D, cam: Camera, u: VehState, F:
   if (!behind) drawGun();
   if (near) {
     // Kommandantenkuppel hinten bzw. Luken, Sehklappen am Turm
-    const cx = tx - ba * R * 0.55 * E, cy = ty - bs * R * 0.55 * E;
+    const [hx, hy] = T0.hatch ?? [-0.55, 0];
+    const cx = tx + (ba * hx - bs * hy) * R * E, cy = ty + (bs * hx + ba * hy) * R * E;
     if (T0.cupola) {
-      prism(ctx, cam, circle(cx, cy, R * 0.3 * E, 12), tt, tt + 0.26 * E, shade(base, 0.92), base, 1, deco);
+      prism(ctx, cam, circle(cx, cy, R * 0.3 * E, 12), tt, tt + CUPOLA_H * E, shade(base, 0.92), base, 1, deco);
       ctx.fillStyle = "#121110";
       for (let k = 0; k < 6; k++) {
         const a = (k / 6) * Math.PI * 2;
-        const c = cam.toScreen(cx + Math.cos(a) * R * 0.3 * E, cy + Math.sin(a) * R * 0.3 * E, tt + 0.15 * E);
+        const c = cam.toScreen(cx + Math.cos(a) * R * 0.3 * E, cy + Math.sin(a) * R * 0.3 * E, tt + CUPOLA_H * 0.6 * E);
         ctx.fillRect(c.x - 0.1 * z * 0.5, c.y - 0.03 * z, 0.1 * z, 0.05 * z);
       }
     }
-    onGround(ctx, cam, cx, cy, aim, tt + (T0.cupola ? 0.26 * E : 0.01), () => {
+    onGround(ctx, cam, cx, cy, aim, tt + (T0.cupola ? CUPOLA_H * E : 0.01), () => {
       ctx.fillStyle = shade(base, 0.75);
       ctx.beginPath();
       ctx.arc(0, 0, R * 0.22 * E, 0, Math.PI * 2);
@@ -535,7 +569,8 @@ function drawTracked(ctx: CanvasRenderingContext2D, cam: Camera, u: VehState, F:
   }
   // Antenne
   if (S.antenna && !burnt && z > 5) {
-    const an = F.W(-L * 0.28, -sd * (Wd / 2 - 0.3));
+    const [ax, ay] = S.antennaAt ?? [-0.28, -1];
+    const an = F.W(L * ax, ay * (Wd / 2 - 0.3));
     line3(ctx, cam, an.x, an.y, deck * E, an.x - F.ca * 0.4 * E, an.y - F.sa * 0.4 * E, (deck + 2) * E, "rgba(30,30,28,0.8)", Math.max(0.6, 0.025 * z));
   }
   if (firing && !burnt) {
