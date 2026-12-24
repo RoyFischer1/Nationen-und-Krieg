@@ -10,7 +10,7 @@
 
 import type { GameMap } from "./map";
 
-export type CoverKind = "hedge" | "fence" | "wall" | "tree" | "house" | "corner" | "crater" | "wreck" | "trench";
+export type CoverKind = "hedge" | "fence" | "wall" | "tree" | "house" | "corner" | "crater" | "wreck" | "trench" | "rubble";
 
 export interface CoverPoint {
   x: number;
@@ -36,6 +36,7 @@ export const COVER_NAME: Record<CoverKind, string> = {
   crater: "Trichter",
   wreck: "Wrack",
   trench: "Schützenloch/Graben",
+  rubble: "Trümmer",
 };
 
 const CELL = 20;

@@ -278,7 +278,7 @@ export function updateMen(world: World, u: Unit, dt: number) {
       s.moving = false;
       // liegen, ausser in Gebäuden und an Mauern, Ecken (kniend/stehend am Fenster)
       const ck = s.cover >= 0 ? world.cover.points[s.cover].kind : null;
-      s.prone = !(ck === "house" || ck === "wall" || ck === "corner") && !isCrew(u);
+      s.prone = !(ck === "house" || ck === "wall" || ck === "corner" || ck === "rubble") && !isCrew(u);
       if (isCrew(u)) s.prone = pinned;
       s.face = u.threat;
       continue;
@@ -376,7 +376,7 @@ function findCover(world: World, u: Unit, fit: Soldier[]) {
   const g = world.cover;
   const src = { x: u.x + Math.cos(u.threat) * 300, y: u.y + Math.sin(u.threat) * 300 };
   // Steht die Gruppe in oder an einem Haus, besetzt sie es zuerst
-  const house = world.map.houses.findIndex((h) => Math.hypot(h.x - u.x, h.y - u.y) < Math.max(h.w, h.h) / 2 + 6 && h.kind !== "barn");
+  const house = world.map.houses.findIndex((h) => !h.ruin && Math.hypot(h.x - u.x, h.y - u.y) < Math.max(h.w, h.h) / 2 + 6 && h.kind !== "barn");
   fit.forEach((s, i) => {
     if (s.rescue || s.dig >= 0) return;
     const slot = haltSlot(u, i, u.men.length);

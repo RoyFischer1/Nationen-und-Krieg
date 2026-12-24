@@ -1,7 +1,7 @@
 # Nationen und Krieg
 
-Echtzeit-Strategiespiel 1914–1945 im Browser nach dem Vorbild von Defilade (Modus Front). Prototyp 0.6: Zweiter Weltkrieg,
-Polen September 1939, Deutsches Reich gegen Polen, auf generierten Karten von 1,1 bis 2,2 km.
+Echtzeit-Strategiespiel 1914–1945 im Browser nach dem Vorbild von Defilade (Modus Front). Prototyp 0.7: Zweiter Weltkrieg,
+Polen September 1939, Deutsches Reich gegen Polen, auf generierten Karten von 0,9 bis 1,5 km, in der Nahansicht wie Defilade.
 
 ## Spielen
 
@@ -14,7 +14,7 @@ Polen September 1939, Deutsches Reich gegen Polen, auf generierten Karten von 1,
 | Eingabe | Wirkung |
 |---|---|
 | Linksklick / Rahmen ziehen | Einheiten auswählen (Shift: hinzufügen), Doppelklick: alle gleichen |
-| Rechtsklick | bewegen, auf sichtbaren Feind: angreifen |
+| Rechtsklick | bewegen, auf sichtbaren Feind: angreifen, auf ein Haus: besetzen |
 | F, dann Klick | Feuerauftrag für Mörser und Artillerie |
 | H | Feuer halten (Hinterhalt) |
 | B, dann Klick | Pioniere: Stützpunkt im Ort bauen; Kaserne, Fahrzeugpark, Sanitätszelt über die Knöpfe im Infofeld (Shift: mehrere planen, Esc: abbrechen) |
@@ -24,6 +24,10 @@ Polen September 1939, Deutsches Reich gegen Polen, auf generierten Karten von 1,
 | R | Reichweiten aller ausgewählten Einheiten |
 | Leertaste, 1/2/3 | Pause, Tempo 1×/2×/4× |
 | WASD, Pfeile, Mausrad, mittlere Maustaste | Kamera |
+| Q / E | Kamera drehen |
+| Minikarte | Klick: hinspringen, Rechtsklick: Auswahl dorthin |
+| M | Ton ein/aus |
+| F1 | Steuerung anzeigen |
 
 ## Entwicklung
 

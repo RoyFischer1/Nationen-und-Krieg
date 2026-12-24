@@ -111,6 +111,7 @@ export class Unit {
   setupLeft = 0;
   moving = false;
   lastFired = -99;
+  shoutAt = -99;
   lastShotAt = -99;
   holdFire = false;
   dead = false;
@@ -159,6 +160,15 @@ export class Unit {
   get maxRange() {
     return Math.max(...this.def.weapons.map((w) => w.range));
   }
+}
+
+/** Zurufe der Soldaten (wie in Defilade hört man sie nur nah heran) */
+export interface Shout {
+  x: number;
+  y: number;
+  side: Nation;
+  kind: "medic" | "cover" | "tank" | "retreat" | "contact";
+  t: number;
 }
 
 export interface Fx {
@@ -215,6 +225,7 @@ export class World {
   winner: Nation | "draw" | null = null;
   sides: Record<Nation, SideState>;
   fx: Fx[] = [];
+  shouts: Shout[] = [];
   messages: { t: number; text: string; side: Nation | null }[] = [];
   private nextId = 1;
   private spotTimer = 0;
@@ -682,6 +693,80 @@ export class World {
     }
   }
 
+  /** Sprenggranaten beschädigen Häuser; ein zerstörtes Haus stürzt ein und trifft die Besatzung (wie in Defilade) */
+  damageHouses(x: number, y: number, aoe: number) {
+    const m = this.map;
+    m.houses.forEach((h, hi) => {
+      if (h.ruin) return;
+      const ca = Math.cos(h.a), sa = Math.sin(h.a);
+      const lx = (x - h.x) * ca + (y - h.y) * sa, ly = -(x - h.x) * sa + (y - h.y) * ca;
+      const d = Math.hypot(Math.max(0, Math.abs(lx) - h.w / 2), Math.max(0, Math.abs(ly) - h.h / 2));
+      const R = aoe * 0.4;
+      if (d > R) return;
+      h.hp = (h.hp ?? 100) - aoe * 2 * (1 - d / (R + 0.01));
+      if (h.hp > 0) return;
+      h.ruin = true;
+      this.fx.push({ kind: "boom", x0: h.x, y0: h.y, x1: h.x, y1: h.y, t0: this.time, dur: 1.2, r: Math.max(h.w, h.h) * 0.7, hit: true, side: "DE" });
+      const pts = this.cover.points;
+      const inside = new Set<number>();
+      pts.forEach((c, ci) => {
+        if (c.house !== hi) return;
+        inside.add(ci);
+        c.kind = "rubble";
+        c.q = 0.45;
+        c.qHe = 0.5;
+        c.house = -1;
+      });
+      for (const u of this.units) {
+        let hit = false;
+        for (const s of u.men) if (s.state === "ok" && inside.has(s.cover)) {
+          hit = true;
+          if (this.rng.next() < 0.35) this.casualty(u, s);
+        }
+        if (hit) {
+          u.supp += 45;
+          if (u.side === this.player) this.log(`${u.def.short}: Haus eingestürzt!`, u.side);
+        }
+      }
+    });
+  }
+
+  /** Infanterie besetzt ein Haus: jede Gruppe in ein eigenes, nahe gelegenes Haus */
+  orderGarrison(units: Unit[], hi: number) {
+    const m = this.map;
+    const inf = units.filter((u) => !u.dead && u.state !== "routed" && !u.armored && u.def.category !== "art" && u.def.mobility === "foot");
+    const taken = new Set<number>();
+    for (const u of inf.sort((a, b) => a.id - b.id)) {
+      let best = -1, bd = Infinity;
+      m.houses.forEach((h, k) => {
+        if (h.ruin || h.kind === "barn" || taken.has(k)) return;
+        const d = Math.hypot(h.x - m.houses[hi].x, h.y - m.houses[hi].y);
+        if (d < 70 && d < bd) {
+          bd = d;
+          best = k;
+        }
+      });
+      if (best < 0) best = hi;
+      taken.add(best);
+      u.order = { type: "move" };
+      u.dig = null;
+      this.setPath(u, { x: m.houses[best].x, y: m.houses[best].y });
+    }
+    const rest = units.filter((u) => !inf.includes(u));
+    if (rest.length) this.orderMove(rest, { x: m.houses[hi].x, y: m.houses[hi].y + 20 });
+    return inf.length > 0;
+  }
+
+  /** Haus an einem Weltpunkt (keine Ruinen) */
+  houseAt(x: number, y: number): number {
+    return this.map.houses.findIndex((h) => {
+      if (h.ruin) return false;
+      const ca = Math.cos(h.a), sa = Math.sin(h.a);
+      const lx = (x - h.x) * ca + (y - h.y) * sa, ly = -(x - h.x) * sa + (y - h.y) * ca;
+      return Math.abs(lx) < h.w / 2 + 1 && Math.abs(ly) < h.h / 2 + 1;
+    });
+  }
+
   private kill(u: Unit) {
     u.dead = true;
     if (u.lorry) {
@@ -734,11 +819,13 @@ export class World {
       for (const t of this.units) {
         if (t.side === side) continue;
         let seen = false;
+        const was = t.visible[side];
         for (const o of obs) {
           const d = Math.hypot(o.x - t.x, o.y - t.y);
           if (d > o.def.vision * 1.2) continue;
           if (d <= this.detectRange(o, t) && this.los(o, t)) {
             seen = true;
+            if (!was && this.phase === "battle") this.shout(o, t.armored ? "tank" : "contact");
             break;
           }
         }
@@ -803,6 +890,7 @@ export class World {
       return;
     }
     if (u.supp >= RULES.routed) {
+      this.shout(u, "retreat");
       u.state = "routed";
       u.order = { type: "none" };
       const home = this.map.entries[u.side].reduce((a, b) => (Math.hypot(b.x - u.x, b.y - u.y) < Math.hypot(a.x - u.x, a.y - u.y) ? b : a));
@@ -812,7 +900,19 @@ export class World {
       if (u.side === this.player) this.log(`${u.def.short} weicht zurück!`, u.side);
       return;
     }
-    u.state = u.supp >= RULES.pinned ? "pinned" : "ok";
+    const ns = u.supp >= RULES.pinned ? "pinned" : "ok";
+    if (ns === "pinned" && u.state === "ok") this.shout(u, "cover");
+    u.state = ns;
+  }
+
+  /** Ein Soldat der Einheit ruft etwas (höchstens alle 4 s je Einheit) */
+  shout(u: Unit, kind: Shout["kind"]) {
+    if (this.time - u.shoutAt < 4 || u.lorry) return;
+    u.shoutAt = this.time;
+    const men = u.men.filter((m) => m.state === "ok");
+    const s = men.length ? men[Math.floor(this.rng.next() * men.length)] : null;
+    this.shouts.push({ x: s ? s.x : u.x, y: s ? s.y : u.y, side: u.side, kind, t: this.time });
+    if (this.shouts.length > 80) this.shouts.splice(0, this.shouts.length - 80);
   }
 
   private updateOrder(u: Unit) {
@@ -963,7 +1063,10 @@ export class World {
     const r = shootSoft(this, { x: ox, y: oy, side: u.side }, t, w, acc, share);
     this.fx.push({ kind: "tracer", x0: ox, y0: oy, x1: r.x + this.rng.range(-2, 2), y1: r.y + this.rng.range(-2, 2), t0: this.time, dur: big ? 0.25 : 0.12, r: big ? 2 : 1, hit: r.hit, side: u.side });
     if (w.aoe) this.fx.push({ kind: "boom", x0: r.x, y0: r.y, x1: r.x, y1: r.y, t0: this.time, dur: 0.4, r: w.aoe, hit: true, side: u.side });
-    if (w.aoe && w.aoe >= 10) this.addCrater(r.x, r.y, 0.8 + w.aoe * 0.08, this.time);
+    if (w.aoe && w.aoe >= 10) {
+      this.addCrater(r.x, r.y, 0.8 + w.aoe * 0.08, this.time);
+      this.damageHouses(r.x, r.y, w.aoe);
+    }
     if (t.strength <= 0 && !t.dead) u.kills++;
   }
 
@@ -980,6 +1083,7 @@ export class World {
     const tImpact = this.time + Math.min(3, d / 600);
     this.fx.push({ kind: "boom", x0: ix, y0: iy, x1: ix, y1: iy, t0: tImpact, dur: 0.7, r: aoe, hit: true, side: u.side });
     this.addCrater(ix, iy, 0.8 + aoe * 0.08, tImpact);
+    this.damageHouses(ix, iy, aoe);
     if (ws.ammo === 0 && u.side === this.player) this.log(`${u.def.short}: keine Munition mehr.`, u.side);
     // gepanzerte Ziele: Volltreffer von oben
     for (const t of this.units) {
@@ -1031,6 +1135,8 @@ export class World {
     if (this.rng.next() < 0.45) this.soldierDies(u, s, "gefallen");
     else {
       s.state = "wounded";
+      u.shoutAt = Math.min(u.shoutAt, this.time - 4);
+      this.shout(u, "medic");
       s.bleed = this.rng.range(90, 115); // Defilade: rund 104 s
       s.rescue = 0;
       if (s.cover >= 0) {

@@ -95,10 +95,15 @@ button.on { border-color: var(--accent); color: var(--accent); }
 .log div.de { border-left-color: var(--de); }
 .log div.pl { border-left-color: var(--pl); }
 
+.minimap { position: absolute; bottom: 8px; right: 8px; background: var(--bg); border: 1px solid var(--line); border-radius: 4px; padding: 4px; }
+.minimap canvas { display: block; cursor: crosshair; }
+.minimap .rot { position: absolute; top: 8px; right: 8px; display: flex; gap: 4px; }
+.minimap .rot button { padding: 0 6px; font-size: 14px; }
 .help {
-  position: absolute; bottom: 8px; right: 8px; width: 300px; background: var(--bg); border: 1px solid var(--line);
+  position: absolute; bottom: 8px; right: 232px; width: 300px; background: var(--bg); border: 1px solid var(--line);
   border-radius: 4px; padding: 10px 12px; font-size: 12px; line-height: 1.5;
 }
+.helpbtn { position: absolute; bottom: 230px; right: 8px; width: 28px; height: 28px; border-radius: 50%; padding: 0; font-weight: 700; }
 .help kbd { background: #333; border: 1px solid #555; border-radius: 3px; padding: 0 4px; font-size: 11px; }
 .paused {
   position: absolute; top: 60px; left: 50%; transform: translateX(-50%); background: var(--bg); padding: 6px 18px;

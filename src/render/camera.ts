@@ -7,7 +7,6 @@
 
 import type { Point } from "../sim/map";
 
-const C = Math.SQRT1_2; // cos 45°
 /** Senkrechte Stauchung der Bodenebene */
 export const ISO_Y = 0.5;
 /** Wie stark 1 m Höhe auf dem Bildschirm nach oben zeigt (relativ zum Zoom) */
@@ -20,12 +19,30 @@ export class Camera {
   iso = true;
   W = 1;
   H = 1;
+  /** Drehung in Vierteldrehungen (Q/E), 0 = Nordwesten oben wie bisher */
+  rot = 0;
+
+  private get theta() {
+    return Math.PI / 4 + (this.rot * Math.PI) / 2;
+  }
+  /** Blickrichtung am Boden: Dinge mit grösserem Skalarprodukt stehen weiter vorne */
+  get vx() {
+    return Math.sin(this.theta);
+  }
+  get vy() {
+    return Math.cos(this.theta);
+  }
+  /** Tiefe für die Zeichenreihenfolge */
+  depth(x: number, y: number) {
+    return x * this.vx + y * this.vy;
+  }
 
   /** Bodenmatrix [a, b, c, d, e, f] für ctx.setTransform: x' = a x + c y + e, y' = b x + d y + f */
   matrix(): [number, number, number, number, number, number] {
     const z = this.zoom;
     if (!this.iso) return [z, 0, 0, z, this.W / 2 - this.cx * z, this.H / 2 - this.cy * z];
-    const a = C * z, b = C * ISO_Y * z, c = -C * z, d = C * ISO_Y * z;
+    const ct = Math.cos(this.theta), st = Math.sin(this.theta);
+    const a = ct * z, b = st * ISO_Y * z, c = -st * z, d = ct * ISO_Y * z;
     return [a, b, c, d, this.W / 2 - (a * this.cx + c * this.cy), this.H / 2 - (b * this.cx + d * this.cy)];
   }
 

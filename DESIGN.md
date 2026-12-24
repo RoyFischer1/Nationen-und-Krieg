@@ -27,7 +27,20 @@ Keine Namen, Grafiken oder Werte aus Defilade oder Steel Division.
 
 ## Regeln im Prototyp
 
-- **Karte** (Generator wie Defilade): quadratisch 1,1 / 1,5 / 2,2 km, Raster 25 m. Hauptquartiere am West- (DE) und Ostrand (PL).
+- **Nahansicht** (seit 0.7, wie Defilade): Kamera startet nah (Zoom 6), weiter weg als etwa 700 m Bildbreite geht nicht; die Übersicht
+  gibt die Minikarte (Klick springt, Rechtsklick bewegt die Auswahl). Q/E dreht die Kamera um 90°; Polen spielt von Osten her gedreht.
+  Nah heran sind die Figuren fast im echten Massstab (Soldat ×1,8, Fahrzeug ×1,4), weiter weg leicht vergrössert.
+  Ab etwa Zoom 10 mit Stiefeln, Koppel, Gepäck, Armen, Holzschaft; Stahlhelm M35 bzw. wz. 31.
+- **Zurufe und Ton** (seit 0.7): Soldaten rufen bei Verwundung, Niederhalten, Rückzug, Feind- und Panzersichtung
+  («Sanitäter!», «Kryj się!»), sichtbar als Sprechblase nur nah heran. Gefechtslärm ohne Tondateien (WebAudio), nach Entfernung
+  gedämpft und mit Schallverzögerung. M schaltet den Ton.
+- **Dörfer** (seit 0.7, wie Defilades Ostfront-Dorf): kleine Häuser 11–16 × 7–9 m (Strohdach, Holzhaus, selten Ziegel), dicht
+  an der Dorfstrasse, jedes mit Lattenzaun, Tor und Garten oder Obstwiese dahinter; Scheunen, Kirche mit Kirchhofmauer.
+- **Häuser besetzen und zerstören** (seit 0.7): Rechtsklick auf ein Haus schickt Infanterie hinein (mehrere Gruppen verteilen sich
+  auf Nachbarhäuser). Sprenggranaten ab 7,5 cm beschädigen Häuser (Holz 100, Ziegel 140, Scheune 80, Kirche 260; je Treffer
+  bis 2 × Wirkungsradius). Stürzt ein Haus ein, trifft es 35 % der Besatzung, der Rest wird stark niedergehalten; die Ruine
+  bleibt als Trümmerdeckung.
+- **Karte** (Generator wie Defilade): quadratisch 0,9 / 1,2 / 1,5 km (Standard 1,2), Raster 25 m. Hauptquartiere am West- (DE) und Ostrand (PL).
   Orte A (deutsche Seite), B (Mitte, neutral), C (polnische Seite), bei fünf Orten D und E im Norden und Süden. Optional ein Fluss zwischen A und B
   mit Brücken, im Süden eine Furt. Wälder, Hecken, Höhen. Kartencode `Seed-Grösse-Fluss-Orte`, z. B. `1939-15-F-3`.
 - **Start**: A hat einen deutschen, C einen polnischen Stützpunkt. Vor Beginn kauft man Einheiten; sie stehen beim HQ.
@@ -86,12 +99,12 @@ Werte in `src/data/units1939.ts`. Panzerung in mm nach historischen Angaben, Rei
 
 ## Balance-Stand
 
-KI gegen KI, 6 Partien (Testlauf `npm test`), Stand 0.6: Deutschland 4, Polen 2; Partien dauern 15–17 Minuten, die KI baut Kasernen, Sanitätszelte und Fahrzeugparks. Vorher (0.5) 3:3. Polen erhält dafür mehr Versorgung (900 statt 700) und mehr Männer. Für einen Prototyp vertretbar,
+KI gegen KI, 6 Partien (Testlauf `npm test`), Stand 0.6 (0.7 noch nicht neu ausgewertet, Balance bewusst zurückgestellt): Deutschland 4, Polen 2; Partien dauern 15–17 Minuten, die KI baut Kasernen, Sanitätszelte und Fahrzeugparks. Vorher (0.5) 3:3. Polen erhält dafür mehr Versorgung (900 statt 700) und mehr Männer. Für einen Prototyp vertretbar,
 aber noch nicht ausgeglichen. Stellschrauben: Aufstellungsbudget, Einkommen, Aufstellungszone Polen (x ≥ 2300 m).
 
 ## Offene Fragen
 
-0. **Häuser als Deckung wie in Company of Heroes** (Infanterie besetzt einzelne Gebäude) statt nur Ortschaftszellen?
+0. **Häuser** sind besetzbar und zerstörbar (0.7). Offen: Fahrzeuge, die Zäune und Holzhäuser niederwalzen; Feuer in Strohdächern.
 
 1. **Lizenz**: MIT (frei nutzbar) oder «All rights reserved»?
 2. **Nachschub**: Artillerie hat begrenzte Munition, aber noch keine Versorgung. Versorgungsfahrzeuge einbauen?

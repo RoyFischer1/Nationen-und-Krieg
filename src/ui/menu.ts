@@ -23,7 +23,7 @@ export function showMenu(root: HTMLElement, onStart: (cfg: GameConfig) => void) 
   root.innerHTML = `
     <div class="menu"><div class="box">
       <h1>NATIONEN UND KRIEG</h1>
-      <div class="sub">Echtzeitstrategie 1914–1945 · Modus Front · Prototyp 0.6</div>
+      <div class="sub">Echtzeitstrategie 1914–1945 · Modus Front · Prototyp 0.7</div>
       <h2>Epoche</h2>
       <div class="cards">${MODES.map((m) => `
         <div class="card ${m.ready ? "sel" : "locked"}"><b>${m.name}</b><span>${m.years}<br>${m.text}</span></div>`).join("")}
@@ -34,7 +34,7 @@ export function showMenu(root: HTMLElement, onStart: (cfg: GameConfig) => void) 
         Pioniere bauen Stützpunkte, Lastwagen bringen Nachschub. Wer einen feindlichen Stützpunkt 8 Sekunden lang besetzt, ohne dass ein Verteidiger
         in der Nähe ist, nimmt ihn ein. Verlorene Stützpunkte, Verluste und ein bedrohtes Hauptquartier kosten Moral. Bei 0 ist die Armee gebrochen.</span>
         <div class="gen">
-          <div><label>Grösse</label>${chip("size", "1100", "1,1 km", false)}${chip("size", "1500", "1,5 km", true)}${chip("size", "2200", "2,2 km", false)}</div>
+          <div><label>Grösse</label>${chip("size", "900", "0,9 km", false)}${chip("size", "1200", "1,2 km", true)}${chip("size", "1500", "1,5 km", false)}</div>
           <div><label>Orte</label>${chip("towns", "3", "3", true)}${chip("towns", "5", "5", false)}</div>
           <div><label>Fluss</label>${chip("river", "1", "mit Fluss", true)}${chip("river", "0", "ohne", false)}</div>
           <div><label>Kartencode</label><input id="code" spellcheck="false"> <button id="reroll">Neu würfeln</button></div>

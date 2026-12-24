@@ -17,7 +17,9 @@ import type { Camera } from "./camera";
 import { drawIsoScene, drawWork } from "./iso";
 
 export const DETAIL_ZOOM = 1.6;
-export const MAX_ZOOM = 12;
+export const MAX_ZOOM = 16;
+/** Nicht weiter weg als diese Höhe: Übersicht gibt die Minikarte (wie in Defilade) */
+export const MIN_ZOOM = 1.8;
 
 export interface View {
   x: number; // linke obere Ecke in m
@@ -281,7 +283,7 @@ export function weaponLen(name: string | undefined): number {
 }
 
 export class Renderer {
-  private terrain: TerrainLayers;
+  readonly terrain: TerrainLayers;
   private ground: CanvasPattern | null = null;
   private aims = new Map<number, number>();
   private lastDraw = performance.now();

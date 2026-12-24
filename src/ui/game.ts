@@ -2,10 +2,11 @@
 
 import type { Category, Nation, UnitDef } from "../data/types";
 import { armySize, menCost, unitById } from "../data/units1939";
-import { MAX_ZOOM, Renderer, type Overlay } from "../render/renderer";
+import { MAX_ZOOM, MIN_ZOOM, Renderer, type Overlay } from "../render/renderer";
 import { Camera } from "../render/camera";
 import { NATION_COLOR, NATION_NAME } from "../render/symbols";
 import { unitIcon } from "../render/icons";
+import { Sound } from "./sound";
 import { BUILDINGS, type BuildingKind } from "../sim/world";
 import { AI } from "../sim/ai";
 import { TERRAIN_NAME, terrainAt, type Point } from "../sim/map";
@@ -47,6 +48,7 @@ export class Game {
   private infoKey = "";
   private ended = false;
   private disposers: (() => void)[] = [];
+  private sound = new Sound();
 
   constructor(private canvas: HTMLCanvasElement, private root: HTMLElement, cfg: GameConfig, private onMenu: () => void) {
     this.world = new World({ seed: cfg.seed, player: cfg.player, map: cfg.map });
@@ -58,9 +60,12 @@ export class Game {
     this.renderer = new Renderer(canvas, this.world);
     const m = this.world.map;
     // Start: isometrische Ansicht über der eigenen Aufstellungszone
-    this.cam.zoom = 0.9;
+    // Nahansicht wie in Defilade; die Übersicht gibt die Minikarte
+    this.cam.zoom = 6;
     const home = cfg.player ? m.hq[cfg.player] : { x: m.width / 2, y: m.height / 2 };
-    this.cam.cx = cfg.player ? home.x + (cfg.player === "DE" ? 250 : -250) : home.x;
+    // Das eigene Hinterland liegt unten im Bild, der Feind oben: Polen sieht die Karte gedreht
+    if (cfg.player === "PL") this.cam.rot = 2;
+    this.cam.cx = cfg.player ? home.x + (cfg.player === "DE" ? 60 : -60) : home.x;
     this.cam.cy = home.y;
     this.clampView();
     (window as unknown as { nuk: Game }).nuk = this; // für automatische Tests
@@ -72,6 +77,7 @@ export class Game {
 
   destroy() {
     cancelAnimationFrame(this.raf);
+    this.sound.close();
     this.disposers.forEach((d) => d());
     this.root.innerHTML = "";
   }
@@ -107,8 +113,88 @@ export class Game {
       this.ended = true;
       this.showEnd();
     }
+    this.drawMinimap();
+    this.sound.update(this.world, this.cam);
     this.raf = requestAnimationFrame(this.loop);
   };
+
+  // ------------------------------------------------------------ Minikarte
+
+  private mini: HTMLCanvasElement | null = null;
+  private miniBase: HTMLCanvasElement | null = null;
+  private miniTimer = 0;
+  private static MINI = 210;
+
+  private drawMinimap() {
+    const cv = this.mini;
+    if (!cv) return;
+    const now = performance.now();
+    if (now - this.miniTimer < 120) return;
+    this.miniTimer = now;
+    const w = this.world, m = w.map, S = Game.MINI;
+    const k = S / Math.max(m.width, m.height);
+    if (!this.miniBase) {
+      this.miniBase = document.createElement("canvas");
+      this.miniBase.width = this.miniBase.height = S;
+      const g = this.miniBase.getContext("2d")!;
+      g.imageSmoothingEnabled = true;
+      g.drawImage(this.renderer.terrain.base, 0, 0, m.width * k, m.height * k);
+      g.fillStyle = "rgba(90,60,45,0.9)";
+      for (const h of m.houses) g.fillRect(h.x * k - 1, h.y * k - 1, 2.5, 2.5);
+    }
+    const g = cv.getContext("2d")!;
+    g.drawImage(this.miniBase, 0, 0);
+    // Front
+    const W = w.frontW;
+    if (W) {
+      const H = w.front.length / W, C = 50 * k;
+      const own = this.player ?? "DE";
+      for (let i = 0; i < W * H; i++) {
+        const v = w.front[i] * (own === "DE" ? 1 : -1);
+        g.fillStyle = v > 0 ? `rgba(61,139,255,${0.12 + 0.25 * Math.min(1, v * 1.6)})` : `rgba(255,74,61,${0.12 + 0.25 * Math.min(1, -v * 1.6)})`;
+        g.fillRect((i % W) * C, Math.floor(i / W) * C, C + 0.5, C + 0.5);
+      }
+    }
+    const col = (side: Nation) => (!this.player || side === this.player ? "#3d8bff" : "#ff4a3d");
+    // Stützpunkte und HQ
+    for (const z of m.zones) {
+      const b = z.base;
+      g.strokeStyle = "#111";
+      g.fillStyle = b && b.built >= 1 ? col(b.side) : "#ddd";
+      g.beginPath();
+      g.arc(z.site.x * k, z.site.y * k, 4, 0, Math.PI * 2);
+      g.fill();
+      g.stroke();
+    }
+    for (const side of ["DE", "PL"] as Nation[]) {
+      g.fillStyle = col(side);
+      g.fillRect(m.hq[side].x * k - 5, m.hq[side].y * k - 5, 10, 10);
+      g.strokeRect(m.hq[side].x * k - 5, m.hq[side].y * k - 5, 10, 10);
+    }
+    for (const u of w.units) {
+      if (u.dead || !this.renderer.isShown(u)) continue;
+      g.fillStyle = col(u.side);
+      const r = u.armored ? 2.6 : 1.8;
+      g.fillRect(u.x * k - r, u.y * k - r, r * 2, r * 2);
+    }
+    // Bildausschnitt
+    const c = this.cam;
+    const pts = [c.toWorld(0, 0), c.toWorld(c.W, 0), c.toWorld(c.W, c.H), c.toWorld(0, c.H)];
+    g.strokeStyle = "rgba(255,255,255,0.9)";
+    g.lineWidth = 1.5;
+    g.beginPath();
+    pts.forEach((p, i) => (i ? g.lineTo(p.x * k, p.y * k) : g.moveTo(p.x * k, p.y * k)));
+    g.closePath();
+    g.stroke();
+  }
+
+  private miniJump(e: PointerEvent) {
+    const m = this.world.map, k = Game.MINI / Math.max(m.width, m.height);
+    const r = (e.target as HTMLElement).getBoundingClientRect();
+    this.cam.cx = (e.clientX - r.left) / k;
+    this.cam.cy = (e.clientY - r.top) / k;
+    this.clampView();
+  }
 
   private resize() {
     this.canvas.width = window.innerWidth;
@@ -129,7 +215,7 @@ export class Game {
 
   private zoomBy(f: number, sx = this.cam.W / 2, sy = this.cam.H / 2) {
     const before = this.toWorld(sx, sy);
-    this.cam.zoom = Math.max(0.35, Math.min(MAX_ZOOM, this.cam.zoom * f));
+    this.cam.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, this.cam.zoom * f));
     const after = this.toWorld(sx, sy);
     this.cam.cx += before.x - after.x;
     this.cam.cy += before.y - after.y;
@@ -188,6 +274,7 @@ export class Game {
       this.clampView();
     });
     this.on(c, "contextmenu", (e) => e.preventDefault());
+    this.on(window, "pointerdown", () => this.sound.unlock());
     this.on(c, "wheel", (e) => {
       e.preventDefault();
       this.zoomBy(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.offsetX, e.offsetY);
@@ -280,6 +367,12 @@ export class Game {
       else if (k === "r") this.ov.showRanges = !this.ov.showRanges;
       else if (k === "+" || k === "=") this.zoomBy(1.2);
       else if (k === "-") this.zoomBy(1 / 1.2);
+      else if (k === "f1") {
+        e.preventDefault();
+        const hp = this.root.querySelector<HTMLElement>("#help")!;
+        hp.style.display = hp.style.display === "none" ? "block" : "none";
+      } else if (k === "m") this.sound.muted = !this.sound.muted;
+      else if (k === "q" || k === "e") this.cam.rot = (this.cam.rot + (k === "q" ? 3 : 1)) % 4;
 
       else if (k === "g") this.world.orderDig(sel);
       else if (k === "b") this.ov.build = sel.some((u) => this.world.isEngineer(u)) ? "base" : null;
@@ -362,7 +455,9 @@ export class Game {
       return;
     }
     const enemy = this.unitAt(sx, sy, this.isEnemy);
+    const hi = enemy ? -1 : w.houseAt(p.x, p.y);
     if (enemy) w.orderAttack(sel, enemy);
+    else if (hi >= 0 && w.orderGarrison(sel, hi)) return;
     else w.orderMove(sel, p);
   }
 
@@ -387,24 +482,45 @@ export class Game {
       ${pl ? `<div class="buy" id="buy"></div>` : ""}
       <div class="info" id="info" style="display:none"></div>
       <div class="log" id="log"></div>
-      <div class="help" id="help">
+      <button class="helpbtn" id="helpbtn" title="Steuerung (F1)">?</button>
+      <div class="help" id="help" style="display:none">
         <b>Steuerung</b><br>
         Linksklick / Rahmen: auswählen · Doppelklick: alle gleichen<br>
-        Rechtsklick: bewegen · auf Feind: angreifen<br>
+        Rechtsklick: bewegen · auf Feind: angreifen · auf Haus: besetzen<br>
         <kbd>F</kbd> Feuerauftrag (Mörser, Artillerie) · <kbd>H</kbd> Feuer halten<br>
         <kbd>G</kbd> Eingraben · <kbd>T</kbd> + Linie ziehen: Graben ausheben<br>
         <kbd>B</kbd> Pioniere: Stützpunkt im Ort bauen (grüne Fläche), Gebäude im Infofeld<br>
 
         <kbd>X</kbd> Halt · <kbd>R</kbd> Reichweiten · <kbd>Leertaste</kbd> Pause<br>
-        <kbd>WASD</kbd>/Pfeile, mittlere Maustaste: Kamera<br>Mausrad: von der Lagekarte bis zur Nahansicht<br>
+        <kbd>WASD</kbd>/Pfeile, mittlere Maustaste: Kamera · <kbd>Q</kbd>/<kbd>E</kbd> drehen · <kbd>M</kbd> Ton<br>Mausrad: zoomen · Minikarte: Klick springt, Rechtsklick bewegt<br>
         <a href="#" id="hidehelp" style="color:var(--muted)">ausblenden</a>
       </div>
-      <div class="paused" id="paused" style="display:none">PAUSE</div>`;
+      <div class="paused" id="paused" style="display:none">PAUSE</div>
+      <div class="minimap"><canvas id="minimap" width="${Game.MINI}" height="${Game.MINI}"></canvas><div class="rot"><button id="rotq" title="Kamera drehen (Q)">⟲</button><button id="rote" title="Kamera drehen (E)">⟳</button></div></div>`;
     const $ = (id: string) => this.root.querySelector<HTMLElement>("#" + id)!;
     for (const id of ["sde", "spl", "bde", "bpl", "clock", "info", "log", "paused", "pause"]) this.els[id] = $(id);
     if (pl) for (const id of ["pts", "inc", "men", "army"]) this.els[id] = $(id);
     $("menu").addEventListener("click", () => this.onMenu());
+    this.mini = this.root.querySelector<HTMLCanvasElement>("#minimap");
+    let miniDrag = false;
+    this.mini!.addEventListener("pointerdown", (e) => {
+      e.stopPropagation();
+      miniDrag = true;
+      this.mini!.setPointerCapture(e.pointerId);
+      if (e.button === 2 && this.ov.selected.size) {
+        const m = this.world.map, k = Game.MINI / Math.max(m.width, m.height);
+        const r = this.mini!.getBoundingClientRect();
+        this.world.orderMove(this.selectedUnits(), { x: (e.clientX - r.left) / k, y: (e.clientY - r.top) / k });
+        miniDrag = false;
+      } else this.miniJump(e);
+    });
+    this.mini!.addEventListener("pointermove", (e) => miniDrag && this.miniJump(e));
+    this.mini!.addEventListener("pointerup", () => (miniDrag = false));
+    this.mini!.addEventListener("contextmenu", (e) => e.preventDefault());
+    $("rotq").addEventListener("click", () => (this.cam.rot = (this.cam.rot + 3) % 4));
+    $("rote").addEventListener("click", () => (this.cam.rot = (this.cam.rot + 1) % 4));
     $("pause").addEventListener("click", () => (this.paused = !this.paused));
+    $("helpbtn").addEventListener("click", () => ($("help").style.display = $("help").style.display === "none" ? "block" : "none"));
     $("hidehelp").addEventListener("click", (e) => {
       e.preventDefault();
       $("help").style.display = "none";

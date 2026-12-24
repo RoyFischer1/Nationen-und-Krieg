@@ -26,8 +26,18 @@ import type { Nation as N2 } from "../data/types";
 /** ab hier volle Figuren, darunter vereinfacht */
 export const ISO_DETAIL = 0.75;
 /** Vergrösserung der Figuren gegenüber dem Massstab */
-const E_MAN = 2.5;
-const E_VEH = 2.7;
+let E_MAN = 2.5;
+let E_VEH = 2.7;
+/** Blickrichtung (aus der Kamera, für Drehung mit Q/E) */
+let VX = Math.SQRT1_2, VY = Math.SQRT1_2;
+/** Nah heran: Figuren fast im echten Massstab wie in Defilade, weiter weg leicht vergrössert */
+function setScale(cam: Camera) {
+  VX = cam.vx;
+  VY = cam.vy;
+  const t = Math.max(0, Math.min(1, (cam.zoom - 2) / 5));
+  E_MAN = 2.4 - 0.6 * t;
+  E_VEH = 2.3 - 0.9 * t;
+}
 
 export interface IsoHelpers {
   terrain: TerrainLayers;
@@ -38,6 +48,11 @@ export interface IsoHelpers {
 }
 
 let pattern: CanvasPattern | null = null;
+
+const SHOUT: Record<Nation, Record<"medic" | "cover" | "tank" | "retreat" | "contact", string>> = {
+  DE: { medic: "Sanitäter!", cover: "Deckung!", tank: "Panzer!", retreat: "Zurück!", contact: "Feind!" },
+  PL: { medic: "Sanitariusz!", cover: "Kryj się!", tank: "Czołg!", retreat: "Odwrót!", contact: "Nieprzyjaciel!" },
+};
 
 function hash(a: number, b: number) {
   let h = (a * 374761393 + b * 668265263) | 0;
@@ -69,7 +84,7 @@ function prism(ctx: CanvasRenderingContext2D, cam: Camera, poly: P3[], z0: numbe
   for (let i = 0; i < n; i++) {
     const a = poly[i], b = poly[(i + 1) % n];
     const nx = (b.y - a.y) * sgn, ny = -(b.x - a.x) * sgn;
-    const facing = nx + ny;
+    const facing = nx * VX + ny * VY;
     if (facing <= 0) continue;
     const l = Math.hypot(nx, ny) || 1;
     // linke Seiten (Normale nach +y) heller als rechte (+x)
@@ -146,12 +161,72 @@ function onGround(ctx: CanvasRenderingContext2D, cam: Camera, x: number, y: numb
 function houseColors(h: House) {
   const seed = hash(Math.round(h.x), Math.round(h.y));
   if (h.kind === "church") return { wall: "#cfc8b8", roofA: "#7d7d76", roofB: "#5f5f59", H: 7 };
-  if (h.kind === "barn") return { wall: "#7d6244", roofA: seed > 0.5 ? "#8a7a55" : "#7a6a52", roofB: seed > 0.5 ? "#6c5e42" : "#5f523f", H: 4.5 };
+  if (h.kind === "barn") return { wall: "#6e5438", roofA: seed > 0.5 ? "#a08a58" : "#7a6a52", roofB: seed > 0.5 ? "#7c6a42" : "#5f523f", H: 3.6 };
+  // Dorfhäuser 1939: Strohdach auf gekalkten Wänden, Holzhaus mit Schindeln, seltener Ziegel
+  if (h.style === "thatch") return { wall: seed > 0.5 ? "#e8e2d0" : "#dcd3bb", roofA: "#a8925e", roofB: "#86724a", H: 2.7 };
+  if (h.style === "wood") return { wall: seed > 0.5 ? "#8a6a48" : "#7a5c3e", roofA: "#7c776a", roofB: "#5e5a50", H: 2.8 };
   const roof = seed > 0.55 ? ["#b05a42", "#874332"] : seed > 0.25 ? ["#946050", "#6e463a"] : ["#85807a", "#64605a"];
   return { wall: seed > 0.4 ? "#e2dccb" : "#d3c7a8", roofA: roof[0], roofB: roof[1], H: 3.6 };
 }
 
+/** Ruine: Mauerreste unterschiedlicher Höhe, Schutt, kein Dach */
+function drawIsoRuin(ctx: CanvasRenderingContext2D, cam: Camera, h: House) {
+  const c = houseColors(h);
+  onGround(ctx, cam, h.x, h.y, h.a, 0, () => {
+    ctx.fillStyle = "rgba(70,62,52,0.85)";
+    ctx.fillRect(-h.w / 2 - 1.5, -h.h / 2 - 1.5, h.w + 3, h.h + 3);
+    ctx.fillStyle = "rgba(120,108,92,0.9)";
+    for (let k = 0; k < 14; k++) {
+      const a = hash(k, Math.round(h.x)), b = hash(Math.round(h.y), k);
+      ctx.fillRect((a - 0.5) * h.w, (b - 0.5) * h.h, 1 + a * 1.5, 0.8 + b);
+    }
+  });
+  const ca = Math.cos(h.a), sa = Math.sin(h.a);
+  const t = 0.45;
+  const walls: [number, number, number, number][] = [
+    [-h.w / 2, -h.h / 2, h.w / 2, -h.h / 2], [h.w / 2, -h.h / 2, h.w / 2, h.h / 2],
+    [h.w / 2, h.h / 2, -h.w / 2, h.h / 2], [-h.w / 2, h.h / 2, -h.w / 2, -h.h / 2],
+  ];
+  const toW = (lx: number, ly: number) => ({ x: h.x + lx * ca - ly * sa, y: h.y + lx * sa + ly * ca });
+  walls.forEach(([x0, y0, x1, y1], wi) => {
+    const len = Math.hypot(x1 - x0, y1 - y0), n = Math.max(2, Math.round(len / 2.5));
+    for (let k = 0; k < n; k++) {
+      const hgt = c.H * (0.15 + 0.75 * hash(wi * 31 + k, Math.round(h.x + h.y)));
+      if (hgt < c.H * 0.25) continue;
+      const f0 = k / n, f1 = (k + 1) / n;
+      const a = toW(x0 + (x1 - x0) * f0, y0 + (y1 - y0) * f0), b = toW(x0 + (x1 - x0) * f1, y0 + (y1 - y0) * f1);
+      const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1;
+      const nx = (-dy / l) * t, ny = (dx / l) * t;
+      prism(ctx, cam, [{ x: a.x + nx, y: a.y + ny }, { x: b.x + nx, y: b.y + ny }, { x: b.x - nx, y: b.y - ny }, { x: a.x - nx, y: a.y - ny }], 0, hgt, c.wall, c.wall);
+    }
+  });
+  // verkohlte Balken
+  const p0 = toW(-h.w * 0.3, -h.h * 0.1), p1 = toW(h.w * 0.2, h.h * 0.2);
+  line3(ctx, cam, p0.x, p0.y, 0.3, p1.x, p1.y, 1.4, "#2a2420", Math.max(1.5, 0.3 * cam.zoom));
+}
+
+/** Höfe und Gärten am Boden */
+function drawYards(ctx: CanvasRenderingContext2D, m: World["map"], B: { x0: number; y0: number; x1: number; y1: number }) {
+  for (const y of m.yards) {
+    if (y.x < B.x0 - 30 || y.x > B.x1 + 30 || y.y < B.y0 - 30 || y.y > B.y1 + 30) continue;
+    ctx.save();
+    ctx.translate(y.x, y.y);
+    ctx.rotate(y.a);
+    if (y.kind === "garden") {
+      ctx.fillStyle = "#8c7650";
+      ctx.fillRect(-y.w / 2, -y.h / 2, y.w, y.h);
+      ctx.fillStyle = "#6f8a45";
+      for (let lx = -y.w / 2 + 1; lx < y.w / 2 - 0.5; lx += 1.8) ctx.fillRect(lx, -y.h / 2 + 0.8, 0.7, y.h - 1.6);
+    } else {
+      ctx.fillStyle = "rgba(120,150,80,0.7)";
+      ctx.fillRect(-y.w / 2, -y.h / 2, y.w, y.h);
+    }
+    ctx.restore();
+  }
+}
+
 function drawIsoHouse(ctx: CanvasRenderingContext2D, cam: Camera, h: House, cutaway: boolean) {
+  if (h.ruin) return drawIsoRuin(ctx, cam, h);
   const c = houseColors(h);
   const foot = rect(h.x, h.y, h.a, h.w, h.h);
   prism(ctx, cam, foot, 0, c.H, c.wall, c.wall, cutaway ? 0.45 : 1);
@@ -160,7 +235,7 @@ function drawIsoHouse(ctx: CanvasRenderingContext2D, cam: Camera, h: House, cuta
   ctx.fillStyle = "rgba(40,40,45,0.75)";
   for (const side of [-1, 1]) {
     const nx = -sa * side, ny = ca * side;
-    if (nx + ny <= 0) continue;
+    if (nx * VX + ny * VY <= 0) continue;
     for (let lx = -h.w / 2 + 2.5; lx < h.w / 2 - 1.5; lx += 3.5) {
       const bx = h.x + lx * ca - (side * h.h / 2) * sa, by = h.y + lx * sa + (side * h.h / 2) * ca;
       const p0 = cam.toScreen(bx, by, c.H * 0.35), p1 = cam.toScreen(bx + ca * 1.1, by + sa * 1.1, c.H * 0.75);
@@ -168,19 +243,19 @@ function drawIsoHouse(ctx: CanvasRenderingContext2D, cam: Camera, h: House, cuta
     }
   }
   // Satteldach: First entlang der Längsachse
-  const rh = h.kind === "church" ? 5 : h.h * 0.45;
+  const rh = h.kind === "church" ? 5 : h.style === "thatch" ? h.h * 0.62 : h.h * 0.45;
   const r1 = { x: h.x - ca * h.w / 2, y: h.y - sa * h.w / 2 }, r2 = { x: h.x + ca * h.w / 2, y: h.y + sa * h.w / 2 };
   const alpha = cutaway ? 0.3 : 1;
   const planes = [-1, 1].map((side) => {
     const e1 = { x: r1.x - sa * side * (h.h / 2 + 0.4), y: r1.y + ca * side * (h.h / 2 + 0.4) };
     const e2 = { x: r2.x - sa * side * (h.h / 2 + 0.4), y: r2.y + ca * side * (h.h / 2 + 0.4) };
-    const facing = -sa * side + ca * side;
+    const facing = -sa * side * VX + ca * side * VY;
     return { side, facing, pts: [cam.toScreen(e1.x, e1.y, c.H), cam.toScreen(e2.x, e2.y, c.H), cam.toScreen(r2.x, r2.y, c.H + rh), cam.toScreen(r1.x, r1.y, c.H + rh)] };
   });
   planes.sort((a, b) => a.facing - b.facing);
   // Giebeldreiecke
   for (const [rr, sign] of [[r1, -1], [r2, 1]] as const) {
-    if (ca * sign + sa * sign <= 0) continue;
+    if (ca * sign * VX + sa * sign * VY <= 0) continue;
     const g1 = cam.toScreen(rr.x - sa * h.h / 2, rr.y + ca * h.h / 2, c.H), g2 = cam.toScreen(rr.x + sa * h.h / 2, rr.y - ca * h.h / 2, c.H), g3 = cam.toScreen(rr.x, rr.y, c.H + rh);
     ctx.fillStyle = shade(c.wall, 0.85);
     ctx.globalAlpha = alpha;
@@ -310,32 +385,86 @@ function isoMan(ctx: CanvasRenderingContext2D, cam: Camera, p: Palette, s: Soldi
   ctx.beginPath();
   ctx.ellipse(foot.x + 0.3 * z, foot.y, 0.4 * z, 0.18 * z, 0, 0, Math.PI * 2);
   ctx.fill();
+  const near = z > 13; // Nahansicht: Stiefel, Koppel, Gepäck, Arme
+  const de = p === PAL.DE;
+  // Blickrichtung auf dem Bildschirm: dreht der Mann sich von uns weg, liegt das Gepäck vorne
+  const fx = Math.cos(s.face), fy = Math.sin(s.face);
+  const away = fx * VX + fy * VY < 0;
+  const scr = cam.toScreen(s.x + fx, s.y + fy, 0);
+  const sideX = Math.sign(scr.x - foot.x) || 1;
   // Beine
-  ctx.strokeStyle = shade(p.uniform, 0.7);
-  ctx.lineWidth = 0.22 * z;
   ctx.lineCap = "round";
   const step = s.moving ? Math.sin(performance.now() / 90 + s.id) * 0.12 * z : 0;
-  ctx.beginPath();
-  ctx.moveTo(hip.x - 0.08 * z, hip.y);
-  ctx.lineTo(foot.x - 0.1 * z + step, foot.y);
-  ctx.moveTo(hip.x + 0.08 * z, hip.y);
-  ctx.lineTo(foot.x + 0.1 * z - step, foot.y);
-  ctx.stroke();
-  // Körper
+  const legs = (col: string, from: number, w: number) => {
+    ctx.strokeStyle = col;
+    ctx.lineWidth = w * z;
+    ctx.beginPath();
+    for (const sg of [-1, 1]) {
+      const fxp = foot.x + sg * 0.1 * z - sg * step, kx = hip.x + sg * 0.08 * z;
+      ctx.moveTo(kx + (fxp - kx) * from, hip.y + (foot.y - hip.y) * from);
+      ctx.lineTo(fxp, foot.y);
+    }
+    ctx.stroke();
+  };
+  legs(shade(p.uniform, 0.7), 0, 0.22);
+  if (near) legs(de ? "#1e1a16" : "#3a2c20", 0.62, 0.24); // Marschstiefel bzw. Schnürschuhe mit Gamaschen
+  // Gepäck hinten (sichtbar, wenn er von uns weg schaut)
   const body = cam.toScreen(s.x, s.y, hBody);
+  const pack = () => {
+    if (!near) return;
+    ctx.fillStyle = shade(p.uniform, 0.6);
+    ctx.beginPath();
+    ctx.ellipse(body.x - sideX * 0.18 * z, body.y - 0.05 * z, 0.2 * z, 0.26 * z, 0, 0, Math.PI * 2);
+    ctx.fill();
+  };
+  if (!away) pack();
+  // Rock: oben breiter, unten Koppel
   ctx.fillStyle = p.uniform;
   ctx.beginPath();
-  ctx.ellipse(body.x, body.y, 0.27 * z, 0.42 * z, 0, 0, Math.PI * 2);
+  ctx.moveTo(body.x - 0.3 * z, body.y - 0.35 * z);
+  ctx.lineTo(body.x + 0.3 * z, body.y - 0.35 * z);
+  ctx.lineTo(body.x + 0.24 * z, body.y + 0.42 * z);
+  ctx.lineTo(body.x - 0.24 * z, body.y + 0.42 * z);
+  ctx.closePath();
   ctx.fill();
-  // Waffe in Blickrichtung
+  if (near) {
+    ctx.fillStyle = "#2a241c";
+    ctx.fillRect(body.x - 0.25 * z, body.y + 0.18 * z, 0.5 * z, 0.08 * z);
+    ctx.fillStyle = "#4a3e2c";
+    ctx.fillRect(body.x - 0.2 * z, body.y + 0.14 * z, 0.12 * z, 0.14 * z); // Patronentaschen
+    ctx.fillRect(body.x + 0.08 * z, body.y + 0.14 * z, 0.12 * z, 0.14 * z);
+  }
+  if (away) pack();
+  // Waffe in Blickrichtung, Arme dazu
   if (wlen) {
-    const dir = cam.toScreen(s.x + Math.cos(s.face) * wlen * E_MAN, s.y + Math.sin(s.face) * wlen * E_MAN, hBody + 0.1);
+    const dir = cam.toScreen(s.x + fx * wlen * E_MAN, s.y + fy * wlen * E_MAN, hBody + 0.1);
+    const back = cam.toScreen(s.x - fx * 0.25 * E_MAN, s.y - fy * 0.25 * E_MAN, hBody - 0.05);
+    if (near) {
+      // Holzschaft und Lauf
+      ctx.strokeStyle = "#6b4a2b";
+      ctx.lineWidth = Math.max(1.5, 0.13 * z);
+      ctx.beginPath();
+      ctx.moveTo(back.x, back.y);
+      ctx.lineTo(back.x + (dir.x - back.x) * 0.55, back.y + (dir.y - back.y) * 0.55);
+      ctx.stroke();
+    }
     ctx.strokeStyle = "#1c1c16";
-    ctx.lineWidth = Math.max(1, 0.1 * z);
+    ctx.lineWidth = Math.max(1, 0.08 * z);
     ctx.beginPath();
-    ctx.moveTo(body.x, body.y);
+    ctx.moveTo(near ? back.x + (dir.x - back.x) * 0.5 : body.x, near ? back.y + (dir.y - back.y) * 0.5 : body.y);
     ctx.lineTo(dir.x, dir.y);
     ctx.stroke();
+    if (near) {
+      const grip = { x: back.x + (dir.x - back.x) * 0.45, y: back.y + (dir.y - back.y) * 0.45 };
+      ctx.strokeStyle = shade(p.uniform, 0.9);
+      ctx.lineWidth = 0.13 * z;
+      ctx.beginPath();
+      ctx.moveTo(body.x - 0.2 * z, body.y - 0.28 * z);
+      ctx.lineTo(back.x, back.y);
+      ctx.moveTo(body.x + 0.2 * z, body.y - 0.28 * z);
+      ctx.lineTo(grip.x, grip.y);
+      ctx.stroke();
+    }
     if (firing) flash(ctx, dir.x, dir.y, 0.45 * z);
   }
   // Kopf mit Helm
@@ -345,7 +474,19 @@ function isoMan(ctx: CanvasRenderingContext2D, cam: Camera, p: Palette, s: Soldi
   ctx.fill();
   ctx.fillStyle = p.helmet;
   ctx.beginPath();
-  ctx.ellipse(head.x, head.y - 0.05 * z, 0.24 * z, 0.16 * z, 0, Math.PI, 0);
+  if (near && de) {
+    // Stahlhelm M35: hohe Glocke, ausgestellter Nackenschirm
+    ctx.moveTo(head.x - 0.27 * z, head.y + 0.04 * z);
+    ctx.quadraticCurveTo(head.x - 0.25 * z, head.y - 0.26 * z, head.x, head.y - 0.27 * z);
+    ctx.quadraticCurveTo(head.x + 0.25 * z, head.y - 0.26 * z, head.x + 0.27 * z, head.y + 0.04 * z);
+    ctx.lineTo(head.x + 0.18 * z, head.y - 0.02 * z);
+    ctx.lineTo(head.x - 0.18 * z, head.y - 0.02 * z);
+    ctx.closePath();
+  } else if (near) {
+    // wz. 31: rund, schmaler Rand
+    ctx.ellipse(head.x, head.y - 0.06 * z, 0.23 * z, 0.19 * z, 0, Math.PI, 0);
+    ctx.rect(head.x - 0.26 * z, head.y - 0.07 * z, 0.52 * z, 0.05 * z);
+  } else ctx.ellipse(head.x, head.y - 0.05 * z, 0.24 * z, 0.16 * z, 0, Math.PI, 0);
   ctx.fill();
 }
 
@@ -521,7 +662,7 @@ function isoGun(ctx: CanvasRenderingContext2D, cam: Camera, u: Unit, aim: number
   const bl = (lk.barrel ?? 2) * E_VEH * 1.1;
   const bh = 0.95 * sc;
   const barrel = () => line3(ctx, cam, u.x - ca * 0.5, u.y - sa * 0.5, bh, u.x + ca * bl, u.y + sa * bl, bh + (big ? 0.6 : 0.1), p.dark, Math.max(1.5, (lk.bore ?? 0.12) * E_VEH * cam.zoom * 2));
-  const behind = ca + sa < 0;
+  const behind = ca * VX + sa * VY < 0;
   if (behind) barrel();
   // Schild
   const s0 = { x: u.x + ca * 0.3 - sa * 1.0 * sc, y: u.y + sa * 0.3 + ca * 1.0 * sc };
@@ -698,6 +839,7 @@ function progressBar(ctx: CanvasRenderingContext2D, c: Point, f: number, col: st
 // ------------------------------------------------------------------ Szene
 
 export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: World, ov: Overlay, hp: IsoHelpers) {
+  setScale(cam);
   const m = w.map;
   const z = cam.zoom;
   const detail = true;
@@ -729,6 +871,7 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
     ctx.rect(B.x0, B.y0, B.x1 - B.x0, B.y1 - B.y0);
     ctx.clip();
     drawRiver(ctx, m);
+    drawYards(ctx, m, B);
     drawRoads(ctx, m);
     drawCrossings(ctx, m, Math.floor(B.x0 / m.cell), Math.floor(B.y0 / m.cell), Math.ceil(B.x1 / m.cell), Math.ceil(B.y1 / m.cell));
     ctx.restore();
@@ -739,7 +882,10 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
   ctx.strokeRect(0, 0, m.width, m.height);
 
   // Front als Fläche: eigene Seite blau, Gegner rot (wie Defilade)
+  // nah heran nur ein Hauch von Farbe, damit das Gelände lesbar bleibt
+  ctx.globalAlpha = Math.max(0.35, Math.min(1, 1.25 - z * 0.13));
   drawFront(ctx, w, viewer);
+  ctx.globalAlpha = 1;
   if (w.phase === "setup" && w.player) {
     const hq = m.hq[w.player];
     ctx.fillStyle = "rgba(255,255,255,0.12)";
@@ -923,13 +1069,13 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
     const shownUnits = w.units.filter((u) => hp.isShown(u) && inB(u.x, u.y, 30));
     m.houses.forEach((h, hi) => {
       if (!inB(h.x, h.y, 30)) return;
-      const depth = h.x + h.y;
+      const depth = cam.depth(h.x, h.y);
       const corners = rect(h.x, h.y, h.a, h.w, h.h);
       const sp = corners.flatMap((c) => [cam.toScreen(c.x, c.y, 0), cam.toScreen(c.x, c.y, 12)]);
       const x0 = Math.min(...sp.map((p) => p.x)), x1 = Math.max(...sp.map((p) => p.x));
       const y0 = Math.min(...sp.map((p) => p.y)), y1 = Math.max(...sp.map((p) => p.y));
       const hidesUnit = shownUnits.some((u) => {
-        if (u.x + u.y >= depth) return false;
+        if (cam.depth(u.x, u.y) >= depth) return false;
         const c = cam.toScreen(u.x, u.y, 1);
         return c.x > x0 && c.x < x1 && c.y > y0 && c.y < y1;
       });
@@ -938,18 +1084,18 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
     // Bäume: halbtransparent, wenn eigene Einheiten im Wald stehen
     m.trees.forEach((t, k) => {
       if (!inB(t.x, t.y, 10)) return;
-      items.push({ d: t.x + t.y, f: () => drawIsoTree(ctx, cam, t, k, z > 2.5 ? 0.8 : 0.95) });
+      items.push({ d: cam.depth(t.x, t.y), f: () => drawIsoTree(ctx, cam, t, k, z > 2.5 ? 0.8 : 0.95) });
     });
     // Hauptquartier: Gutshaus als Gefechtsstand, Zelte, Lastwagenplatz
     for (const side of ["DE", "PL"] as Nation[]) {
       const h = m.hq[side];
       if (!inB(h.x, h.y, 60)) continue;
       const manor: House = { x: h.x - 4, y: h.y - 26, w: 20, h: 12, a: 0, kind: "house" };
-      items.push({ d: manor.x + manor.y, f: () => drawIsoHouse(ctx, cam, manor, false) });
+      items.push({ d: cam.depth(manor.x, manor.y), f: () => drawIsoHouse(ctx, cam, manor, false) });
       const tents: [number, number, number][] = [[-24, 10, 0.2], [20, 14, -0.3], [-4, 26, 0.5]];
       for (const [ox, oy, a] of tents) {
         const tx = h.x + ox, ty = h.y + oy;
-        items.push({ d: tx + ty, f: () => drawTent(ctx, cam, tx, ty, a, PAL[side].hull) });
+        items.push({ d: cam.depth(tx, ty), f: () => drawTent(ctx, cam, tx, ty, a, PAL[side].hull) });
       }
     }
     // Stützpunkte in den Orten
@@ -957,19 +1103,19 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
       const b = zn.base;
       if (!b || b.built <= 0 || !inB(zn.site.x, zn.site.y, 15)) continue;
       const col = PAL[b.side].hull;
-      items.push({ d: zn.site.x + zn.site.y, f: () => drawOutpost(ctx, cam, zn.site.x, zn.site.y, b.built, col) });
+      items.push({ d: cam.depth(zn.site.x, zn.site.y), f: () => drawOutpost(ctx, cam, zn.site.x, zn.site.y, b.built, col) });
     }
     // Gebäude
     for (const bd of w.buildings) {
       if (viewer && bd.side !== viewer && !bd.seen?.[viewer]) continue;
       if (!inB(bd.x, bd.y, 20)) continue;
-      items.push({ d: bd.x + bd.y, f: () => drawBuilding(ctx, cam, bd) });
+      items.push({ d: cam.depth(bd.x, bd.y), f: () => drawBuilding(ctx, cam, bd) });
     }
     // Wracks
     for (const f of w.fx) {
       if (f.kind !== "wreck" || !f.defId || !inB(f.x0, f.y0, 10)) continue;
       const def = unitById(f.defId);
-      items.push({ d: f.x0 + f.y0, f: () => {
+      items.push({ d: cam.depth(f.x0, f.y0), f: () => {
         isoVehicle(ctx, cam, { def, side: def.nation, x: f.x0, y: f.y0, heading: f.heading ?? 0 }, (f.heading ?? 0) + 0.6, false, true, Math.round(f.x0));
         smoke(ctx, cam, f.x0, f.y0, w.time, Math.round(f.x0), w.time - f.t0 < 120 ? 1 : 0.3, w.time - f.t0 < 40);
       } });
@@ -979,7 +1125,7 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
       const aim = hp.aims.get(u.id) ?? u.heading;
       const firing = w.time - u.lastFired < 0.12;
       if (u.armored) {
-        items.push({ d: u.x + u.y, f: () => {
+        items.push({ d: cam.depth(u.x, u.y), f: () => {
           isoVehicle(ctx, cam, u, aim, firing, false, u.id);
           if (u.ratio < 0.5) smoke(ctx, cam, u.x, u.y, w.time, u.id, 0.5, false);
         } });
@@ -987,13 +1133,13 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
       }
       const k = u.def.look.kind;
       const pal = PAL[u.side];
-      if (k === "atgun" || k === "fieldgun" || k === "howitzer") items.push({ d: u.x + u.y, f: () => isoGun(ctx, cam, u, aim, firing) });
-      if (k === "mortar") items.push({ d: u.x + u.y, f: () => isoMortar(ctx, cam, u, aim) });
+      if (k === "atgun" || k === "fieldgun" || k === "howitzer") items.push({ d: cam.depth(u.x, u.y), f: () => isoGun(ctx, cam, u, aim, firing) });
+      if (k === "mortar") items.push({ d: cam.depth(u.x, u.y), f: () => isoMortar(ctx, cam, u, aim) });
       if (k === "horse" && !u.moving) {
         const ca = Math.cos(aim), sa = Math.sin(aim);
         for (let i = 0; i < 3; i++) {
           const hx = u.x - ca * 24 - sa * (i - 1) * 5, hy = u.y - sa * 24 + ca * (i - 1) * 5;
-          items.push({ d: hx + hy, f: () => isoHorse(ctx, cam, pal, hx, hy, aim + 0.3, i === 0, i) });
+          items.push({ d: cam.depth(hx, hy), f: () => isoHorse(ctx, cam, pal, hx, hy, aim + 0.3, i === 0, i) });
         }
       }
       u.men.forEach((s, i) => {
@@ -1001,16 +1147,16 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
         const wl = weaponLen(u.def.weapons[s.weapon]?.name);
         const fire = w.time - s.lastFired < 0.12;
         if (k === "horse" && u.moving && s.state === "ok" && !s.rescue) {
-          items.push({ d: s.x + s.y, f: () => isoHorse(ctx, cam, pal, s.x, s.y, s.face, true, i) });
+          items.push({ d: cam.depth(s.x, s.y), f: () => isoHorse(ctx, cam, pal, s.x, s.y, s.face, true, i) });
           return;
         }
         if (k === "moto" && u.moving && s.state === "ok" && !s.rescue) {
           if (i % 3) return;
-          items.push({ d: s.x + s.y, f: () => isoBike(ctx, cam, pal, s.x, s.y, s.face) });
+          items.push({ d: cam.depth(s.x, s.y), f: () => isoBike(ctx, cam, pal, s.x, s.y, s.face) });
           return;
         }
         const kneel = s.dig >= 0 || !!s.rescue || (s.cover >= 0 && ["wall", "corner"].includes(w.cover.points[s.cover].kind));
-        items.push({ d: s.x + s.y, f: () => isoMan(ctx, cam, pal, s, wl, fire, kneel) });
+        items.push({ d: cam.depth(s.x, s.y), f: () => isoMan(ctx, cam, pal, s, wl, fire, kneel) });
       });
     }
     items.sort((a, b) => a.d - b.d);
@@ -1055,7 +1201,7 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
   }
 
   // ---------------------------------------------------------- 4. Beschriftungen (keine taktischen Zeichen)
-  const flagH = Math.max(18, 8 * ISO_H * z);
+  const flagH = Math.min(42, Math.max(18, 8 * ISO_H * z));
   for (const zn of m.zones) {
     const owner = zn.base && zn.base.built >= 1 ? zn.base.side : null;
     if (zn.base && zn.base.built > 0) {
@@ -1129,6 +1275,30 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
       ctx.fillText(label, c.x, y0 - 4);
     }
   }
+  // Zurufe als Sprechblasen, nur nah heran (wie man sie in Defilade hört)
+  if (z >= 3.2) {
+    ctx.font = "600 12px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    for (const sh of w.shouts) {
+      const age = w.time - sh.t;
+      if (age < 0 || age > 2.6 || !cam.visible(sh.x, sh.y, 5)) continue;
+      if (viewer && sh.side !== viewer && !w.units.some((u) => u.side === sh.side && u.visible[viewer] && Math.hypot(u.x - sh.x, u.y - sh.y) < 40)) continue;
+      const txt = SHOUT[sh.side][sh.kind];
+      const c = cam.toScreen(sh.x, sh.y, 2.6 * E_MAN + age * 1.2);
+      const tw = ctx.measureText(txt).width + 12;
+      ctx.globalAlpha = Math.min(1, (2.6 - age) * 2);
+      ctx.fillStyle = "rgba(250,248,240,0.92)";
+      ctx.beginPath();
+      ctx.roundRect(c.x - tw / 2, c.y - 22, tw, 18, 5);
+      ctx.moveTo(c.x - 4, c.y - 4.5);
+      ctx.lineTo(c.x, c.y + 2);
+      ctx.lineTo(c.x + 4, c.y - 4.5);
+      ctx.fill();
+      ctx.fillStyle = sh.kind === "medic" || sh.kind === "tank" ? "#a8201a" : "#222";
+      ctx.fillText(txt, c.x, c.y - 9);
+      ctx.globalAlpha = 1;
+    }
+  }
   if (placeHint && ov.build && ov.hoverWorld) {
     const c = cam.toScreen(ov.hoverWorld.x, ov.hoverWorld.y);
     ctx.font = "600 13px system-ui, sans-serif";
@@ -1161,7 +1331,8 @@ function drawTent(ctx: CanvasRenderingContext2D, cam: Camera, x: number, y: numb
     cam.toScreen(r2.x, r2.y, H),
     cam.toScreen(r1.x, r1.y, H),
   ];
-  for (const sgn of [-1, 1]) {
+  const order = (-sa * VX + ca * VY) > 0 ? [-1, 1] : [1, -1];
+  for (const sgn of order) {
     const pts = side(sgn);
     ctx.fillStyle = shade(col, sgn > 0 ? 1.15 : 0.85);
     ctx.beginPath();

@@ -52,13 +52,13 @@ describe("Einheitendaten", () => {
 describe("Befehle", () => {
   it("Feuerauftrag verbraucht Munition und trifft Ziele im Wirkungsbereich", () => {
     const w = new World({ seed: 1939, player: "DE" });
-    const mortar = w.buy("DE", "de_grw34", 400, 1000)!;
+    const mortar = w.buy("DE", "de_grw34", 400, 900)!;
     w.startBattle();
     const target = w.buy("PL", "pl_druzyna")!;
-    target.x = 1300;
-    target.y = 1000;
+    target.x = 1000;
+    target.y = 900;
     w.regroup(target);
-    w.orderFire([mortar], { x: 1300, y: 1000 });
+    w.orderFire([mortar], { x: 1000, y: 900 });
     let maxSupp = 0;
     for (let i = 0; i < 20 * 180; i++) {
       w.step(0.05);
@@ -139,6 +139,22 @@ describe("Eingraben", () => {
 });
 
 describe("KI gegen KI (kleine Stichprobe)", () => {
+  it("Infanterie besetzt ein Haus, Artillerie macht es zur Ruine", () => {
+    const w = new World({ seed: 1939, player: "DE" });
+    const hi = w.map.houses.findIndex((h) => h.kind === "house" && h.x < 500);
+    const h = w.map.houses[hi];
+    const u = w.buy("DE", "de_schuetzen", 160, h.y)!;
+    w.startBattle();
+    w.orderGarrison([u], w.houseAt(h.x, h.y));
+    for (let i = 0; i < 2400 && (u.moving || i < 200); i++) w.step(0.1);
+    for (let i = 0; i < 100; i++) w.step(0.1);
+    const inHouse = u.men.filter((s) => s.cover >= 0 && w.cover.points[s.cover].kind === "house").length;
+    expect(inHouse).toBeGreaterThan(3);
+    for (let k = 0; k < 6 && !h.ruin; k++) w.damageHouses(h.x, h.y, 28);
+    expect(h.ruin).toBe(true);
+    expect(u.men.every((s) => s.cover < 0 || w.cover.points[s.cover].kind !== "house")).toBe(true);
+  });
+
   it("Partien laufen ohne Fehler bis zum Ende", () => {
     const results: string[] = [];
     for (const seed of [1, 2, 3, 4, 5, 6]) {

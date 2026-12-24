@@ -95,6 +95,24 @@ export interface House {
   h: number;
   a: number;
   kind: "house" | "barn" | "church";
+  /** Bauweise: gekalktes Haus mit Ziegeldach, Holzhaus, Strohdach */
+  style?: "brick" | "wood" | "thatch";
+  /** Haltbarkeit gegen Sprenggranaten; bei 0 Ruine */
+  hp?: number;
+  ruin?: boolean;
+  /** nur beim Erzeugen: auf welcher Strassenseite (Garten dahinter) */
+  side?: number;
+}
+
+/** Hof oder Garten hinter einem Haus (nur Darstellung, Zaun ist eine Barriere) */
+export interface Yard {
+  x: number;
+  y: number;
+  a: number;
+  w: number;
+  h: number;
+  /** Gemüsebeete oder Obstwiese */
+  kind: "garden" | "orchard";
 }
 
 export interface Tree {
@@ -121,6 +139,7 @@ export interface GameMap {
   width: number; // m
   height: number;
   terrain: Uint8Array;
+  yards: Yard[];
   elev: Float32Array;
   roads: Point[][];
   river: Point[];
@@ -137,14 +156,14 @@ export interface GameMap {
 }
 
 export interface MapOptions {
-  /** Kantenlänge in m: 1100, 1500 oder 2200 */
+  /** Kantenlänge in m: 900, 1200 oder 1500 (wie Defilade: klein und dicht) */
   size: number;
   river: boolean;
   /** 3 oder 5 Orte */
   towns: number;
 }
 
-export const DEFAULT_MAP: MapOptions = { size: 1500, river: true, towns: 3 };
+export const DEFAULT_MAP: MapOptions = { size: 1200, river: true, towns: 3 };
 
 const TOWN_NAMES = ["Dąbrowa", "Wola", "Kłodawa", "Zelów", "Brzeziny", "Łęki", "Strzelce", "Bielawy", "Rogów", "Chełmno", "Sobota", "Mokra", "Wizna", "Lipniki", "Borowo"];
 
@@ -154,7 +173,7 @@ export function parseMapCode(code: string): { seed: number; opts: MapOptions } |
   const m = /^(\d+)-(\d+)-([FO])-(\d)$/.exec(code.trim());
   if (!m) return null;
   const size = Number(m[2]) * 100;
-  if (![1100, 1500, 2200].includes(size)) return null;
+  if (![900, 1100, 1200, 1500, 2200].includes(size)) return null;
   return { seed: Number(m[1]), opts: { size, river: m[3] === "F", towns: Number(m[4]) === 5 ? 5 : 3 } };
 }
 
@@ -371,7 +390,7 @@ export function generateMap(seed = 1939, opts: MapOptions = DEFAULT_MAP): GameMa
     for (let t = 0; t < 40; t++) {
       const cx = z.x + rng.range(-50, 50), cy = z.y + rng.range(-50, 50);
       if (fits(cx, cy, 20)) {
-        houses.push({ x: cx, y: cy, w: 34, h: 16, a: rng.range(-0.2, 0.2), kind: "church" });
+        houses.push({ x: cx, y: cy, w: 26, h: 13, a: rng.range(-0.2, 0.2), kind: "church" });
         break;
       }
     }
@@ -380,20 +399,24 @@ export function generateMap(seed = 1939, opts: MapOptions = DEFAULT_MAP): GameMa
         const a = r[i], b = r[i + 1];
         const len = Math.hypot(b.x - a.x, b.y - a.y);
         const ang = Math.atan2(b.y - a.y, b.x - a.x);
-        for (let d = 0; d < len; d += 30) {
+        for (let d = 0; d < len; d += 21) {
           const px = a.x + Math.cos(ang) * d, py = a.y + Math.sin(ang) * d;
           if (Math.hypot(px - z.x, py - z.y) > rr) continue;
           for (const side of [-1, 1]) {
-            if (rng.next() < 0.2) continue;
-            const hw = rng.range(16, 24), hh = rng.range(11, 15);
-            const off = hh / 2 + rng.range(9, 14);
+            if (rng.next() < 0.12) continue;
+            // Polnische Dorfhäuser: klein, Giebel oder Traufe zur Strasse
+            const hw = rng.range(11, 16), hh = rng.range(7, 9.5);
+            const off = hh / 2 + rng.range(7, 11);
             const hx = px + Math.cos(ang + side * Math.PI / 2) * off, hy = py + Math.sin(ang + side * Math.PI / 2) * off;
-            if (fits(hx, hy, Math.max(hw, hh) * 0.55)) houses.push({ x: hx, y: hy, w: hw, h: hh, a: ang, kind: "house" });
+            if (fits(hx, hy, Math.max(hw, hh) * 0.55)) {
+              const st = rng.next();
+              houses.push({ x: hx, y: hy, w: hw, h: hh, a: ang, kind: "house", style: st < 0.35 ? "thatch" : st < 0.65 ? "wood" : "brick", side });
+            }
             // Scheune dahinter
             if (rng.next() < 0.45) {
-              const off2 = off + hh / 2 + rng.range(14, 20);
+              const off2 = off + hh / 2 + rng.range(16, 24);
               const bx = px + Math.cos(ang + side * Math.PI / 2) * off2, by = py + Math.sin(ang + side * Math.PI / 2) * off2;
-              const bw = rng.range(22, 30), bh = rng.range(12, 16);
+              const bw = rng.range(14, 20), bh = rng.range(8, 11);
               if (Math.hypot(bx - z.x, by - z.y) < rr && fits(bx, by, Math.max(bw, bh) * 0.55)) houses.push({ x: bx, y: by, w: bw, h: bh, a: ang + rng.range(-0.1, 0.1), kind: "barn" });
             }
           }
@@ -404,8 +427,8 @@ export function generateMap(seed = 1939, opts: MapOptions = DEFAULT_MAP): GameMa
     for (let k = 0; k < 10; k++) {
       const a = rng.range(0, Math.PI * 2), d = rng.range(0.4, 0.9) * rr;
       const hx = z.x + Math.cos(a) * d, hy = z.y + Math.sin(a) * d;
-      const hw = rng.range(16, 24), hh = rng.range(11, 15);
-      if (fits(hx, hy, Math.max(hw, hh) * 0.55)) houses.push({ x: hx, y: hy, w: hw, h: hh, a: rng.range(0, Math.PI), kind: "house" });
+      const hw = rng.range(11, 15), hh = rng.range(7, 9);
+      if (fits(hx, hy, Math.max(hw, hh) * 0.55)) houses.push({ x: hx, y: hy, w: hw, h: hh, a: rng.range(0, Math.PI), kind: "house", style: rng.next() < 0.5 ? "thatch" : "wood" });
     }
   }
 
@@ -469,7 +492,18 @@ export function generateMap(seed = 1939, opts: MapOptions = DEFAULT_MAP): GameMa
     }
     if (Math.hypot(x - x0, y - y0) > 30) barriers.push({ x0, y0, x1: x, y1: y, kind });
   }
+  const yards: Yard[] = [];
+  // Zaun nicht über Strassen oder durch andere Häuser
+  const yardFree = (a: Point, b: Point) => {
+    for (let t = 0; t <= 1; t += 0.25) {
+      const q = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t };
+      if (roads.some((r) => distToPolyline(q, r) < 6)) return false;
+      if (houses.some((o) => Math.abs((q.x - o.x) * Math.cos(o.a) + (q.y - o.y) * Math.sin(o.a)) < o.w / 2 + 0.5 && Math.abs(-(q.x - o.x) * Math.sin(o.a) + (q.y - o.y) * Math.cos(o.a)) < o.h / 2 + 0.5)) return false;
+    }
+    return true;
+  };
   for (const hs of houses) {
+    hs.hp = hs.kind === "church" ? 260 : hs.kind === "barn" ? 80 : hs.style === "brick" ? 140 : 100;
     const ca = Math.cos(hs.a), sa = Math.sin(hs.a);
     if (hs.kind === "church") {
       // Kirchhofmauer
@@ -483,18 +517,34 @@ export function generateMap(seed = 1939, opts: MapOptions = DEFAULT_MAP): GameMa
           barriers.push({ x0: a.x + (b.x - a.x) * 0.6, y0: a.y + (b.y - a.y) * 0.6, x1: b.x, y1: b.y, kind: "wall" });
         } else barriers.push({ x0: a.x, y0: a.y, x1: b.x, y1: b.y, kind: "wall" });
       }
-    } else if (hs.kind === "house" && rng.next() < 0.6) {
-      // Gartenzaun hinter dem Haus
-      const back = hs.h / 2 + 10, half = hs.w / 2 + 4;
-      const p0 = { x: hs.x + -half * ca - back * sa, y: hs.y + -half * sa + back * ca };
-      const p1 = { x: hs.x + half * ca - back * sa, y: hs.y + half * sa + back * ca };
-      barriers.push({ x0: p0.x, y0: p0.y, x1: p1.x, y1: p1.y, kind: "fence" });
+    } else if (hs.kind === "house") {
+      // Hof mit Lattenzaun ums Haus und Garten dahinter, zur Strasse ein Tor (wie in Defilades Ostfront-Dorf)
+      const sd = hs.side ?? 1;
+      const front = hs.h / 2 + 3, back = hs.h / 2 + rng.range(14, 22), half = hs.w / 2 + rng.range(3, 6);
+      const L = (lx: number, ly: number) => ({ x: hs.x + lx * ca - ly * sd * sa, y: hs.y + lx * sa + ly * sd * ca });
+      const c = [L(-half, -front), L(half, -front), L(half, back), L(-half, back)];
+      const segs: [Point, Point][] = [[c[1], c[2]], [c[2], c[3]], [c[3], c[0]]];
+      // Strassenseite mit Tor
+      const g0 = { x: c[0].x + (c[1].x - c[0].x) * 0.55, y: c[0].y + (c[1].y - c[0].y) * 0.55 };
+      const g1 = { x: c[0].x + (c[1].x - c[0].x) * 0.75, y: c[0].y + (c[1].y - c[0].y) * 0.75 };
+      segs.push([c[0], g0], [g1, c[1]]);
+      for (const [a, b] of segs) if (yardFree(a, b)) barriers.push({ x0: a.x, y0: a.y, x1: b.x, y1: b.y, kind: rng.next() < 0.85 ? "fence" : "hedge" });
+      const gy = (hs.h / 2 + back) / 2;
+      const gc = L(0, gy);
+      yards.push({ x: gc.x, y: gc.y, a: hs.a, w: half * 2 - 2, h: back - hs.h / 2 - 2, kind: rng.next() < 0.6 ? "garden" : "orchard" });
+      delete hs.side;
     }
   }
 
+  // Obstbäume in den Obstgärten (geben auch Deckung)
+  for (const y of yards) if (y.kind === "orchard") {
+    const ca = Math.cos(y.a), sa = Math.sin(y.a);
+    for (let lx = -y.w / 2 + 3; lx < y.w / 2 - 1; lx += 6) for (let ly = -y.h / 2 + 3; ly < y.h / 2 - 1; ly += 6)
+      if (rng.next() < 0.8) trees.push({ x: y.x + lx * ca - ly * sa, y: y.y + lx * sa + ly * ca, r: 2 + rng.next() * 1.2, conifer: false });
+  }
   return {
     name: `Polen, September 1939 · ${(S / 1000).toFixed(1).replace(".", ",")} km`,
-    w, h, cell, width, height, terrain, elev, roads, river, houses, trees, barriers, zones, hq,
+    w, h, cell, width, height, terrain, elev, roads, river, houses, trees, barriers, zones, hq, yards,
     entries: { DE: [hq.DE], PL: [hq.PL] },
     deploy: { DE: { x0: 0, x1: 200 }, PL: { x0: width - 200, x1: width } },
     code: mapCode(seed, opts),
