@@ -22,7 +22,7 @@ export function shade(hex: string, f: number): string {
 export type P3 = { x: number; y: number };
 
 /** Prisma über einem Bodenpolygon von Höhe z0 bis z1. Sichtbar sind Seiten, die zum Betrachter (+x, +y) zeigen. */
-export function prism(ctx: CanvasRenderingContext2D, cam: Camera, poly: P3[], z0: number, z1: number, top: string, side: string, alpha = 1) {
+export function prism(ctx: CanvasRenderingContext2D, cam: Camera, poly: P3[], z0: number, z1: number, top: string, side: string, alpha = 1, deco?: (pts: { x: number; y: number }[]) => void) {
   const n = poly.length;
   ctx.globalAlpha = alpha;
   // Umlaufsinn bestimmen, damit die Aussennormalen stimmen
@@ -49,6 +49,15 @@ export function prism(ctx: CanvasRenderingContext2D, cam: Camera, poly: P3[], z0
     ctx.lineTo(p3.x, p3.y);
     ctx.closePath();
     ctx.fill();
+    if (deco) {
+      deco([p0, p1, p2, p3]);
+      ctx.beginPath();
+      ctx.moveTo(p0.x, p0.y);
+      ctx.lineTo(p1.x, p1.y);
+      ctx.lineTo(p2.x, p2.y);
+      ctx.lineTo(p3.x, p3.y);
+      ctx.closePath();
+    }
     if (V.zoom > 4 && V.grain) grainFill(ctx, 0.5);
   }
   ctx.fillStyle = top;
@@ -60,6 +69,16 @@ export function prism(ctx: CanvasRenderingContext2D, cam: Camera, poly: P3[], z0
   });
   ctx.closePath();
   ctx.fill();
+  if (deco) {
+    deco(poly.map((p) => cam.toScreen(p.x, p.y, z1)));
+    ctx.beginPath();
+    poly.forEach((p, i) => {
+      const s = cam.toScreen(p.x, p.y, z1);
+      if (i) ctx.lineTo(s.x, s.y);
+      else ctx.moveTo(s.x, s.y);
+    });
+    ctx.closePath();
+  }
   ctx.strokeStyle = "rgba(0,0,0,0.35)";
   ctx.lineWidth = Math.max(0.5, cam.zoom * 0.08);
   ctx.stroke();

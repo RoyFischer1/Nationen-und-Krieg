@@ -61,6 +61,30 @@ export interface Soldier {
   throwAt?: number;
   /** kriecht (niedergehalten und in Bewegung) */
   crawl?: boolean;
+  // ---- Eigenarten des einzelnen Mannes (beim Aufstellen ausgewürfelt)
+  /** Schrittmass: 0,9–1,1 */
+  pace?: number;
+  /** Reaktionszeit beim Aufbruch in s */
+  lag?: number;
+  /** Nerven 0..1: wer wenig hat, geht unter Feuer früher zu Boden */
+  nerve?: number;
+  /** eigener Versatz in der Formation (m, quer und längs) */
+  offL?: number;
+  offB?: number;
+  /** Sprung unter Feuer: läuft bis rushRun, liegt bis rushLie */
+  rushUntil?: number;
+  lieUntil?: number;
+  /** schaut sich um: nächste Blickrichtung und wann */
+  lookAt?: number;
+  lookDir?: number;
+  /** kniet (in Ruhe, an Deckung, beim Sichern) */
+  kneel?: boolean;
+}
+
+/** Eigenarten für einen neuen Mann */
+function traits(world: World): Partial<Soldier> {
+  const r = () => world.rng.next();
+  return { pace: 0.9 + r() * 0.2, lag: 0.15 + r() * r() * 1.6, nerve: r(), offL: (r() - 0.5) * 3, offB: (r() - 0.5) * 3 };
 }
 
 /** Magazin und Nachladezeit je Waffe */
@@ -135,6 +159,7 @@ export function initMen(world: World, u: Unit) {
     id: world.nextSoldierId(), x: u.x, y: u.y, face: u.heading, state: "ok" as SoldierState, bleed: 0, cover: -1,
     prone: false, moving: false, weapon, cool: world.rng.range(0, 3), lastFired: -99, rescue: 0, rescueT: 0, dig: -1,
     gren: (u.def.category === "inf" || u.def.category === "recon") && u.def.weapons[weapon]?.squad ? 1 : 0,
+    ...traits(world),
   }));
   // Wie viele Männer tragen jede Waffe? (für die Feuerrate pro Mann)
   u.carriers = u.def.weapons.map((_, i) => Math.max(1, ws.filter((w) => w === i).length));
@@ -174,14 +199,18 @@ function haltSlot(u: Unit, i: number, n: number): Point {
   }
   const perRow = n > 8 ? Math.ceil(n / 2) : n;
   const row = Math.floor(i / perRow), col = i % perRow;
-  const lat = (col - (perRow - 1) / 2) * 5 + (row ? 2.5 : 0);
-  const back = -row * 6;
+  // lockere Schützenlinie: jeder steht etwas anders, nicht wie auf dem Exerzierplatz
+  const s = u.men[i];
+  const lat = (col - (perRow - 1) / 2) * 5 + (row ? 2.5 : 0) + (s?.offL ?? 0);
+  const back = -row * 6 + (s?.offB ?? 0);
   return { x: u.x + fx * back - fy * lat, y: u.y + fy * back + fx * lat };
 }
 
 /** Marschposition: Punkt auf der Spur des Ankers, Abstand je Mann 4 m */
-function marchSlot(u: Unit, i: number): Point {
-  const dist = (i + 1) * 4;
+function marchSlot(u: Unit, i: number, t = 0): Point {
+  const sm = u.men[i];
+  // Abstände schwanken, jeder geht etwas versetzt und pendelt langsam hin und her
+  const dist = (i + 1) * 4 + (sm?.offB ?? 0) * 0.6 + Math.sin(t * 0.23 + i * 1.7) * 0.8;
   let acc = 0;
   let prev: Point = { x: u.x, y: u.y };
   for (let k = u.trail.length - 1; k >= 0; k--) {
@@ -190,7 +219,7 @@ function marchSlot(u: Unit, i: number): Point {
     if (acc + d >= dist) {
       const t = (dist - acc) / (d || 1);
       const x = prev.x + (p.x - prev.x) * t, y = prev.y + (p.y - prev.y) * t;
-      const side = i % 2 ? 1.2 : -1.2;
+      const side = (i % 2 ? 1.2 : -1.2) + (sm?.offL ?? 0) * 0.5 + Math.sin(t * 0.31 + i * 2.3) * 0.5;
       return { x: x - Math.sin(u.heading) * side, y: y + Math.cos(u.heading) * side };
     }
     acc += d;
@@ -210,6 +239,11 @@ export function updateMen(world: World, u: Unit, dt: number) {
   }
 
   const t = world.time;
+  // Aufbruch merken (für die Reaktionszeit der Einzelnen) und Lage: unter Feuer oder ruhig
+  if (u.moving && !u.wasMoving) u.moveStart = t;
+  u.wasMoving = u.moving;
+  const underFire = t - u.lastShotAt < 5;
+  u.alert = underFire || t - u.lastShotAt < 25 || u.weapons.some((w) => w.target >= 0) || u.state !== "ok";
   const alive = u.men.filter((s) => s.state !== "dead" && s.state !== "gone");
   const fit = alive.filter(able);
   const pinned = u.state === "pinned";
@@ -326,7 +360,28 @@ export function updateMen(world: World, u: Unit, dt: number) {
         continue;
       }
     } else if (u.moving) {
-      target = marchSlot(u, i);
+      // erst nach der eigenen Reaktionszeit los
+      if (t - u.moveStart < (s.lag ?? 0) && !routed) {
+        s.moving = false;
+        continue;
+      }
+      // Sprünge unter Feuer: laufen, hinwerfen, weiterlaufen; jeder in seinem eigenen Takt
+      if (underFire && !pinned && !routed && !isCrew(u) && u.def.mobility === "foot") {
+        if ((s.lieUntil ?? 0) > t) {
+          s.moving = false;
+          s.prone = true;
+          s.face = u.threat;
+          continue;
+        }
+        if ((s.rushUntil ?? 0) < t) {
+          if ((s.lieUntil ?? 0) > t - 0.3) s.rushUntil = t + 2.5 + world.rng.next() * 2.5;
+          else {
+            s.lieUntil = t + 1.2 + world.rng.next() * 2 * (1.3 - (s.nerve ?? 0.5));
+            continue;
+          }
+        }
+      }
+      target = marchSlot(u, i, t);
     } else if (s.cover >= 0) {
       const c = world.cover.points[s.cover];
       target = { x: c.x, y: c.y };
@@ -337,13 +392,27 @@ export function updateMen(world: World, u: Unit, dt: number) {
     const d = Math.hypot(dx, dy);
     if (d < 0.4) {
       s.moving = false;
-      // liegen, ausser in Gebäuden und an Mauern, Ecken (kniend/stehend am Fenster)
       const ck = s.cover >= 0 ? world.cover.points[s.cover].kind : null;
-      s.prone = !(ck === "house" || ck === "wall" || ck === "corner" || ck === "rubble") && !isCrew(u);
+      const hard = ck === "house" || ck === "wall" || ck === "corner" || ck === "rubble";
       if (isCrew(u)) s.prone = pinned;
-      s.face = u.threat;
+      else if (u.alert) {
+        // unter Feuer bzw. in Erwartung: liegen, an harter Deckung knien oder stehen; wer gute Nerven hat, kniet öfter
+        s.prone = !hard && (underFire || u.supp > 15 + (s.nerve ?? 0.5) * 25 || (s.nerve ?? 0.5) < 0.6);
+        s.kneel = !s.prone && !hard;
+      } else {
+        // in Ruhe: stehen oder hocken, ein paar setzen sich
+        s.prone = false;
+        s.kneel = (s.nerve ?? 0.5) > 0.55;
+      }
+      // umschauen: jeder blickt ab und zu in eine andere Richtung um die Feindrichtung
+      if ((s.lookAt ?? 0) < t) {
+        s.lookAt = t + 2 + world.rng.next() * 6;
+        s.lookDir = u.threat + (world.rng.next() - 0.5) * (u.alert ? 1.2 : 2.6);
+      }
+      s.face = s.lookDir ?? u.threat;
       continue;
     }
+    s.kneel = false;
     s.moving = true;
     const terr = terrainAt(m, s.x, s.y);
     let v = u.def.speed * Math.max(0.3, SPEED_FACTOR.foot[terr]);
@@ -351,7 +420,9 @@ export function updateMen(world: World, u: Unit, dt: number) {
     // niedergehalten: kriechen statt laufen
     s.crawl = pinned && !isCrew(u) && u.def.mobility === "foot";
     if (pinned) v *= s.crawl ? 0.3 : 0.4;
+    v *= s.pace ?? 1;
     if (d > 25 && !s.crawl) v *= 1.5; // aufschliessen
+    else if (underFire && u.moving && d > 6 && !s.crawl) v *= 1.3; // im Sprung rennen
     s.prone = (pinned && !u.moving) || s.crawl;
     const step = Math.min(d, v * dt);
     const nx = s.x + (dx / d) * step, ny = s.y + (dy / d) * step;

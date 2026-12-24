@@ -8,7 +8,7 @@
 
 import type { Nation, UnitDef } from "../data/types";
 import type { Camera } from "./camera";
-import { V, flash, hash, line3, onGround, prism, shade, type P3 } from "./prim";
+import { V, flash, hash, line3, onGround, prism, rect, shade, type P3 } from "./prim";
 import { PAL } from "./sprites";
 
 export interface VehState {
@@ -29,7 +29,7 @@ function frame(u: VehState, E: number) {
   const side = -sa * V.x + ca * V.y > 0 ? 1 : -1;
   /** zeigt das Heck zum Betrachter? */
   const rearVisible = -(ca * V.x + sa * V.y) > 0;
-  return { ca, sa, W, box, side, rearVisible };
+  return { ca, sa, W, box, side, rearVisible, E };
 }
 
 function wheel(ctx: CanvasRenderingContext2D, cam: Camera, p: P3, h: number, r: number, tire: string, hub: string, spokes: boolean) {
@@ -84,14 +84,6 @@ function track(ctx: CanvasRenderingContext2D, cam: Camera, F: ReturnType<typeof 
     ctx.lineTo(d.x, d.y);
   }
   ctx.stroke();
-}
-
-/** Turm: achteckig mit abgeschrägter Front, gedreht nach aim */
-function turretPoly(u: VehState, E: number, aim: number, R: number, cx: number, cy: number): P3[] {
-  const ca = Math.cos(aim), sa = Math.sin(aim);
-  const pts: [number, number][] = [[R, -R * 0.55], [R, R * 0.55], [R * 0.45, R * 0.85], [-R * 0.85, R * 0.85], [-R, R * 0.5], [-R, -R * 0.5], [-R * 0.85, -R * 0.85], [R * 0.45, -R * 0.85]];
-  void u;
-  return pts.map(([lx, ly]) => ({ x: cx + (lx * ca - ly * sa) * E, y: cy + (lx * sa + ly * ca) * E }));
 }
 
 function circle(cx: number, cy: number, r: number, n = 10): P3[] {
@@ -152,226 +144,498 @@ export function drawVehicle(ctx: CanvasRenderingContext2D, cam: Camera, u: VehSt
   if (lk.kind === "truck") return truck(ctx, cam, u, F, L, Wd, E, hull, burnt, t);
   if (lk.kind === "car") return armouredCar(ctx, cam, u, F, L, Wd, E, aim, firing, burnt, id, hull, dark, camo);
 
-  // ------------------------------------------------ Kettenfahrzeuge
-  const tankette = lk.kind === "tankette";
-  const trackW = tankette ? 0.42 : 0.52;
-  const trackH = tankette ? 0.6 : 0.85;
-  const deck = tankette ? 1.05 : 1.35;
-  const far = -F.side;
-  // hintere Kette (nur ihre Oberkante ist sichtbar, von der Wanne verdeckt)
-  track(ctx, cam, F, L, far * (Wd / 2 - trackW / 2), trackH, E, t, !!u.moving, "#26231f");
-  // Wanne zwischen den Ketten
-  prism(ctx, cam, F.box(-L / 2 + 0.25, L / 2 - 0.35, -Wd / 2 + trackW, Wd / 2 - trackW), 0.3 * E, deck * E * 0.82, hull, hull);
-  // vordere Kette mit Laufrädern
-  const ly = F.side * (Wd / 2 - trackW / 2);
-  track(ctx, cam, F, L, F.side * (Wd / 2 - 0.02), trackH, E, t, !!u.moving, "#2c2924");
-  if (near) {
-    const n = tankette ? 4 : L > 5.5 ? 8 : 5;
-    for (let i = 0; i < n; i++) {
-      const lx = -L / 2 + 0.55 + ((L - 1.1) * i) / (n - 1);
-      wheel(ctx, cam, F.W(lx, F.side * (Wd / 2 + 0.01)), 0.32 * E, (L > 5.5 ? 0.27 : 0.33) * E, "#1c1a17", shade(hull, 0.8), true);
+  // ------------------------------------------------ Kettenfahrzeuge nach Vorbild
+  const spec = SPECS[u.def.id] ?? SPECS.generic;
+  drawTracked(ctx, cam, u, F, spec, L, Wd, E, aim, firing, burnt, id, t, near, z);
+}
+
+/** Bauvorgabe eines Kettenfahrzeugs (Masse in m, wie das Original) */
+interface TankSpec {
+  /** Laufrollen je Seite, Radius, paarweise (Drehgestelle) */
+  wheels: number;
+  wheelR: number;
+  bogie?: boolean;
+  /** Stützrollen oben */
+  rollers: number;
+  /** aussenliegender Längsträger über den Laufrollen (Pz I, TKS) */
+  girder?: boolean;
+  trackW: number;
+  trackH: number;
+  /** Oberkante der Wanne */
+  deck: number;
+  /** Aufbau: vorn bis hinten (lx), halbe Breite, Höhe über dem Deck, abgeschrägte Front */
+  sup: { x0: number; x1: number; hw: number; h: number; slope: number };
+  /** Bugform */
+  nose: "rounded" | "stepped" | "flat" | "wedge";
+  turret?: {
+    x: number;
+    y: number;
+    R: number;
+    h: number;
+    shape: "hex" | "box" | "round" | "bustle";
+    cupola?: boolean;
+    /** Zwillings-MG (Pz I) */
+    twinMG?: boolean;
+    /** Rohrvorholer unter dem Rohr (38(t)) */
+    recoil?: boolean;
+    mantlet: "box" | "round" | "slit";
+  };
+  /** Kampfraum der Tankette: zwei kleine Kuppeln */
+  hoods?: boolean;
+  hullMG?: number;
+  rivets?: boolean;
+  /** grosser Schalldämpfer am Heck (Pz IV, 7TP) */
+  muffler?: boolean;
+  /** Motordeck erhöht mit Lüftern (7TP, Diesel) */
+  engineBox?: boolean;
+  antenna?: boolean;
+}
+
+const SPECS: Record<string, TankSpec> = {
+  // Panzer I Ausf. B: 5 Laufrollen, Längsträger, Leitrad hinten erhöht, Turm rechts, Zwillings-MG 13
+  de_pz1: { wheels: 5, wheelR: 0.27, rollers: 4, girder: true, trackW: 0.28, trackH: 0.62, deck: 1.0, sup: { x0: -0.5, x1: 1.55, hw: 0.78, h: 0.42, slope: 0.35 }, nose: "stepped",
+    turret: { x: 0.45, y: 0.28, R: 0.6, h: 0.55, shape: "hex", twinMG: true, mantlet: "slit" }, antenna: true },
+  // Panzer II Ausf. C: 5 grosse Laufrollen mit Blattfedern, runder Bug, Turm links, 2 cm KwK 30
+  de_pz2: { wheels: 5, wheelR: 0.34, rollers: 4, trackW: 0.3, trackH: 0.72, deck: 1.08, sup: { x0: -0.7, x1: 1.6, hw: 0.86, h: 0.48, slope: 0.25 }, nose: "rounded",
+    turret: { x: 0.35, y: -0.18, R: 0.72, h: 0.6, shape: "box", mantlet: "box" }, antenna: true },
+  // Panzer 38(t) Ausf. A: 4 grosse Laufrollen, 2 Stützrollen, genietet, Aufbau über den Ketten, Bug-MG links, Kuppel
+  de_pz38t: { wheels: 4, wheelR: 0.39, bogie: true, rollers: 2, trackW: 0.29, trackH: 0.82, deck: 1.15, sup: { x0: -0.7, x1: 1.55, hw: 1.02, h: 0.52, slope: 0.15 }, nose: "stepped",
+    turret: { x: 0.3, y: 0, R: 0.8, h: 0.68, shape: "box", cupola: true, recoil: true, mantlet: "round" }, hullMG: -0.45, rivets: true, antenna: true },
+  // Panzer IV Ausf. B: 8 kleine Laufrollen paarweise, 4 Stützrollen, kurze 7,5 cm KwK 37, grosser Turm mit Kuppel hinten
+  de_pz4: { wheels: 8, wheelR: 0.25, bogie: true, rollers: 4, trackW: 0.38, trackH: 0.85, deck: 1.35, sup: { x0: -1.2, x1: 2.0, hw: 1.15, h: 0.62, slope: 0.08 }, nose: "flat",
+    turret: { x: 0.15, y: -0.1, R: 1.05, h: 0.78, shape: "box", cupola: true, mantlet: "box" }, muffler: true, antenna: true },
+  // 7TP: Vickers-Laufwerk, 8 kleine Rollen in Drehgestellen, Turm mit Heckausbau (Funk), 37 mm Bofors, Dieselmotor
+  pl_7tp: { wheels: 8, wheelR: 0.2, bogie: true, rollers: 4, trackW: 0.3, trackH: 0.68, deck: 1.1, sup: { x0: -0.3, x1: 1.55, hw: 0.82, h: 0.45, slope: 0.3 }, nose: "wedge",
+    turret: { x: 0.5, y: 0, R: 0.78, h: 0.62, shape: "bustle", mantlet: "round" }, rivets: true, muffler: true, engineBox: true },
+  // TKS: sehr niedrig, zwei Kuppeln für Fahrer und Schützen, Waffe rechts vorn
+  pl_tks: { wheels: 4, wheelR: 0.19, bogie: true, rollers: 2, girder: true, trackW: 0.27, trackH: 0.48, deck: 0.82, sup: { x0: 0.05, x1: 1.05, hw: 0.72, h: 0.3, slope: 0.4 }, nose: "wedge", hoods: true, rivets: true },
+  pl_tks20: { wheels: 4, wheelR: 0.19, bogie: true, rollers: 2, girder: true, trackW: 0.27, trackH: 0.48, deck: 0.82, sup: { x0: 0.05, x1: 1.05, hw: 0.72, h: 0.3, slope: 0.4 }, nose: "wedge", hoods: true, rivets: true },
+  generic: { wheels: 5, wheelR: 0.3, rollers: 3, trackW: 0.32, trackH: 0.75, deck: 1.15, sup: { x0: -0.6, x1: 1.5, hw: 0.85, h: 0.5, slope: 0.2 }, nose: "flat",
+    turret: { x: 0.3, y: 0, R: 0.8, h: 0.65, shape: "box", mantlet: "box" } },
+};
+
+/**
+ * Tarnanstrich 1939, an der Wanne festgemacht (Flecken drehen sich mit dem Fahrzeug):
+ * deutsch Dunkelgrau RAL 7021 mit Dunkelbraun RAL 7017; polnisch das Muster von 1936 aus
+ * Sandgelb, Grün und Braun mit schwarzen Trennlinien.
+ */
+function camoPainter(ctx: CanvasRenderingContext2D, cam: Camera, u: VehState, F: ReturnType<typeof frame>, L: number, Wd: number, top: number, id: number, burnt: boolean) {
+  if (burnt) return undefined;
+  const pl = u.side === "PL";
+  const n = pl ? 14 : 6;
+  const cols = pl ? ["#b09c66", "#6e5538", "#b09c66", "#4f5a34"] : ["#5a4b3b"];
+  const patches = Array.from({ length: n }, (_, k) => ({
+    lx: (hash(id, k) - 0.5) * L * 1.05,
+    ly: (hash(k, id + 3) - 0.5) * Wd * 1.1,
+    h: hash(id + 7, k) * top,
+    r: (pl ? 0.45 : 0.4) + hash(k, id + 11) * (pl ? 0.45 : 0.4),
+    a: hash(id + 13, k) * 3,
+    c: cols[k % cols.length],
+  }));
+  return (pts: { x: number; y: number }[]) => {
+    ctx.save();
+    ctx.beginPath();
+    pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.closePath();
+    ctx.clip();
+    for (const q of patches) {
+      const w = F.W(q.lx, q.ly);
+      const c = cam.toScreen(w.x, w.y, q.h);
+      ctx.fillStyle = q.c;
+      ctx.beginPath();
+      // unregelmässiger Fleck
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2 + q.a, rr = q.r * (0.7 + 0.5 * hash(i, Math.round(q.lx * 10))) * cam.zoom * (F.E);
+        const px = c.x + Math.cos(a) * rr, py = c.y + Math.sin(a) * rr * 0.75;
+        if (i) ctx.lineTo(px, py);
+        else ctx.moveTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      if (pl) {
+        ctx.strokeStyle = "rgba(15,15,12,0.7)";
+        ctx.lineWidth = Math.max(0.5, 0.03 * cam.zoom * F.E);
+        ctx.stroke();
+      }
     }
-    // Treibrad vorn, Leitrad hinten
-    wheel(ctx, cam, F.W(L / 2 - 0.25, F.side * (Wd / 2 + 0.01)), trackH * 0.62 * E, 0.3 * E, "#1c1a17", "#3a3631", true);
-    wheel(ctx, cam, F.W(-L / 2 + 0.25, F.side * (Wd / 2 + 0.01)), trackH * 0.62 * E, 0.27 * E, "#1c1a17", "#3a3631", true);
+    ctx.restore();
+  };
+}
+
+function drawTracked(ctx: CanvasRenderingContext2D, cam: Camera, u: VehState, F: ReturnType<typeof frame>, S: TankSpec, L: number, Wd: number, E: number, aim: number, firing: boolean, burnt: boolean, id: number, t: number, near: boolean, z: number) {
+  const p = PAL[u.side];
+  const base = burnt ? "#2b2622" : u.side === "DE" ? "#4c5156" : "#6b7046";
+  const dark = burnt ? "#1a1714" : "#26282a";
+  const steel = "#2d2a26";
+  const deck = S.deck;
+  const tw = S.trackW;
+  const deco = camoPainter(ctx, cam, u, F, L, Wd, (deck + 1) * E, id, burnt);
+  const sd = F.side;
+  // ---- hintere Kette (verdeckt bis auf die Oberkante)
+  track(ctx, cam, F, L, -sd * (Wd / 2 - tw / 2), S.trackH, E, t, !!u.moving, "#24211d");
+  // ---- Wanne zwischen den Ketten
+  prism(ctx, cam, F.box(-L / 2 + 0.2, L / 2 - 0.3, -Wd / 2 + tw, Wd / 2 - tw), 0.32 * E, deck * 0.9 * E, base, base, 1, deco);
+  // ---- vordere Kette mit Laufwerk
+  const tly = sd * (Wd / 2 - 0.02);
+  track(ctx, cam, F, L, tly, S.trackH, E, t, !!u.moving, steel);
+  const rubber = "#1b1916", hub = burnt ? "#2b2622" : shade(base, 0.85);
+  if (z > 3) {
+    const span = L - 1.1;
+    for (let i = 0; i < S.wheels; i++) {
+      let lx: number;
+      if (S.bogie) {
+        // paarweise: Paare gleichmässig verteilt, innerhalb eng
+        const pairs = S.wheels / 2, k = Math.floor(i / 2), pos = -L / 2 + 0.7 + (span * (k + 0.5)) / pairs;
+        lx = pos + (i % 2 ? 1 : -1) * S.wheelR * 1.08;
+      } else lx = -L / 2 + 0.6 + (span * i) / (S.wheels - 1);
+      wheel(ctx, cam, F.W(lx, sd * (Wd / 2 + 0.01)), S.wheelR * E + 0.03 * E, S.wheelR * E, rubber, hub, true);
+    }
+    // Drehgestelle mit Blattfedern
+    if (S.bogie && near) {
+      const pairs = S.wheels / 2;
+      for (let k = 0; k < pairs; k++) {
+        const pos = -L / 2 + 0.7 + (span * (k + 0.5)) / pairs;
+        const a = F.W(pos - S.wheelR * 1.4, sd * (Wd / 2 + 0.03)), b = F.W(pos + S.wheelR * 1.4, sd * (Wd / 2 + 0.03));
+        line3(ctx, cam, a.x, a.y, S.wheelR * 1.9 * E, b.x, b.y, S.wheelR * 1.9 * E, "#1f1d1a", Math.max(1, 0.07 * z));
+      }
+    }
+    // Längsträger
+    if (S.girder) {
+      const a = F.W(-L / 2 + 0.45, sd * (Wd / 2 + 0.04)), b = F.W(L / 2 - 0.55, sd * (Wd / 2 + 0.04));
+      line3(ctx, cam, a.x, a.y, S.wheelR * 2.2 * E, b.x, b.y, S.wheelR * 2.2 * E, shade(base, 0.7), Math.max(1.5, 0.12 * z));
+    }
+    // Stützrollen oben
+    for (let i = 0; i < S.rollers; i++) {
+      const lx = -L / 2 + 0.9 + ((L - 1.8) * (i + 0.5)) / S.rollers;
+      wheel(ctx, cam, F.W(lx, sd * (Wd / 2)), S.trackH * 0.86 * E, 0.09 * E, rubber, "#3a3631", false);
+    }
+    // Treibrad vorn (gezahnt), Leitrad hinten
+    const fr = F.W(L / 2 - 0.25, sd * (Wd / 2 + 0.01)), rr = F.W(-L / 2 + 0.25, sd * (Wd / 2 + 0.01));
+    wheel(ctx, cam, fr, S.trackH * 0.6 * E, 0.3 * E, "#1c1a17", "#3a3631", true);
+    if (near) {
+      const c = cam.toScreen(fr.x, fr.y, S.trackH * 0.6 * E);
+      ctx.strokeStyle = "#141210";
+      ctx.lineWidth = Math.max(0.5, 0.04 * z);
+      ctx.beginPath();
+      for (let k = 0; k < 10; k++) {
+        const a = (k / 10) * Math.PI * 2 + (u.moving ? t * 4 : 0);
+        ctx.moveTo(c.x + Math.cos(a) * 0.25 * z * 0.92, c.y + Math.sin(a) * 0.25 * z);
+        ctx.lineTo(c.x + Math.cos(a) * 0.33 * z * 0.92, c.y + Math.sin(a) * 0.33 * z);
+      }
+      ctx.stroke();
+    }
+    wheel(ctx, cam, rr, S.trackH * (S.girder ? 0.7 : 0.58) * E, 0.26 * E, "#1c1a17", "#3a3631", true);
   }
-  void ly;
-  // Oberwanne mit Kotflügeln über den Ketten
-  const sup = F.box(-L / 2 + 0.1, L / 2 - 0.55, -Wd / 2, Wd / 2);
-  prism(ctx, cam, sup, deck * 0.82 * E, deck * 0.86 * E, shade(hull, 0.9), hull);
-  const body = F.box(-L / 2 + 0.2, L / 2 - 0.9, -Wd / 2 + trackW * 0.55, Wd / 2 - trackW * 0.55);
-  prism(ctx, cam, body, deck * 0.86 * E, deck * E, hull, hull);
-  // Bugplatte (abgeschrägt)
-  const g0 = F.W(L / 2 - 0.9, -Wd / 2 + trackW * 0.55), g1 = F.W(L / 2 - 0.9, Wd / 2 - trackW * 0.55);
-  const g2 = F.W(L / 2 - 0.2, Wd / 2 - trackW * 0.55), g3 = F.W(L / 2 - 0.2, -Wd / 2 + trackW * 0.55);
-  const sc = [cam.toScreen(g0.x, g0.y, deck * E), cam.toScreen(g1.x, g1.y, deck * E), cam.toScreen(g2.x, g2.y, deck * 0.55 * E), cam.toScreen(g3.x, g3.y, deck * 0.55 * E)];
-  ctx.fillStyle = shade(hull, 0.92);
-  ctx.beginPath();
-  sc.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
-  ctx.closePath();
-  ctx.fill();
-  ctx.strokeStyle = "rgba(0,0,0,0.3)";
-  ctx.lineWidth = Math.max(0.5, 0.05 * z);
-  ctx.stroke();
-  camo(deck * E);
-  // Verschmutzung: Schlamm an der Wannenseite, Staub auf dem Deck, helle Kanten
+  // ---- Kotflügel über den Ketten
+  const fender = F.box(-L / 2 + 0.15, L / 2 - 0.35, -Wd / 2, Wd / 2);
+  prism(ctx, cam, fender, deck * 0.9 * E, deck * 0.93 * E, shade(base, 0.92), base, 1, deco);
+  // ---- Oberwanne
+  const hw = Wd / 2 - tw * 0.6;
+  const nose = S.nose === "wedge" ? 0.75 : S.nose === "rounded" ? 0.55 : S.nose === "stepped" ? 0.45 : 0.3;
+  prism(ctx, cam, F.box(-L / 2 + 0.2, L / 2 - nose, -hw, hw), deck * 0.93 * E, deck * E, base, base, 1, deco);
+  // Bug: schräge Platte bzw. runder Bug
+  {
+    const x0 = L / 2 - nose, x1 = L / 2 - 0.12;
+    const g = [F.W(x0, -hw), F.W(x0, hw), F.W(x1, hw), F.W(x1, -hw)];
+    const lowH = S.nose === "rounded" ? deck * 0.62 : S.nose === "wedge" ? deck * 0.45 : deck * 0.7;
+    const sc = [cam.toScreen(g[0].x, g[0].y, deck * E), cam.toScreen(g[1].x, g[1].y, deck * E), cam.toScreen(g[2].x, g[2].y, lowH * E), cam.toScreen(g[3].x, g[3].y, lowH * E)];
+    ctx.fillStyle = shade(base, 0.95);
+    ctx.beginPath();
+    sc.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
+    ctx.closePath();
+    ctx.fill();
+    if (deco) deco(sc);
+    ctx.strokeStyle = "rgba(0,0,0,0.35)";
+    ctx.lineWidth = Math.max(0.5, 0.04 * z);
+    ctx.stroke();
+    if (S.nose === "rounded" && near) {
+      const a = F.W(x1, -hw), b = F.W(x1, hw);
+      line3(ctx, cam, a.x, a.y, lowH * E * 1.05, b.x, b.y, lowH * E * 1.05, "rgba(255,255,240,0.15)", Math.max(1, 0.1 * z));
+    }
+  }
+  // ---- Aufbau (Fahrer- und Kampfraum)
+  const su = S.sup;
+  const supTop = deck + su.h;
+  const supPoly = [F.W(su.x0, -su.hw), F.W(su.x1 - su.slope, -su.hw), F.W(su.x1 - su.slope, su.hw), F.W(su.x0, su.hw)];
+  prism(ctx, cam, supPoly, deck * E, supTop * E, shade(base, 1.03), base, 1, deco);
+  // schräge Frontplatte des Aufbaus
+  if (su.slope > 0.05) {
+    const g = [F.W(su.x1 - su.slope, -su.hw), F.W(su.x1 - su.slope, su.hw), F.W(su.x1, su.hw), F.W(su.x1, -su.hw)];
+    const sc = [cam.toScreen(g[0].x, g[0].y, supTop * E), cam.toScreen(g[1].x, g[1].y, supTop * E), cam.toScreen(g[2].x, g[2].y, deck * E), cam.toScreen(g[3].x, g[3].y, deck * E)];
+    ctx.fillStyle = shade(base, 0.97);
+    ctx.beginPath();
+    sc.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
+    ctx.closePath();
+    ctx.fill();
+    if (deco) deco(sc);
+  }
+  if (near) {
+    // Fahrersehklappe und Sehschlitze
+    const vp = F.W(su.x1 - su.slope * 0.5 + 0.01, -su.hw * 0.45), v1 = F.W(su.x1 - su.slope * 0.5 + 0.01, -su.hw * 0.05);
+    line3(ctx, cam, vp.x, vp.y, (deck + su.h * 0.55) * E, v1.x, v1.y, (deck + su.h * 0.55) * E, "#121110", Math.max(1, 0.07 * z));
+    // Bug-MG
+    if (S.hullMG !== undefined) {
+      const m0 = F.W(su.x1 - su.slope * 0.5, S.hullMG * su.hw), m1 = F.W(su.x1 + 0.45, S.hullMG * su.hw);
+      prism(ctx, cam, circle(m0.x, m0.y, 0.12 * E, 8), (deck + su.h * 0.35) * E, (deck + su.h * 0.65) * E, shade(base, 0.85), base);
+      line3(ctx, cam, m0.x, m0.y, (deck + su.h * 0.5) * E, m1.x, m1.y, (deck + su.h * 0.5) * E, "#141312", Math.max(1, 0.05 * z));
+    }
+    // Nieten an den Kanten
+    if (S.rivets) {
+      ctx.fillStyle = "rgba(20,20,18,0.55)";
+      for (const ly of [-su.hw, su.hw]) {
+        if (Math.sign(ly) !== sd) continue;
+        for (let lx = su.x0 + 0.15; lx < su.x1 - su.slope; lx += 0.22) {
+          for (const hh of [deck + 0.06, supTop - 0.06]) {
+            const w = F.W(lx, ly * 1.01);
+            const c = cam.toScreen(w.x, w.y, hh * E);
+            ctx.fillRect(c.x - 0.6, c.y - 0.6, Math.max(1, 0.035 * z), Math.max(1, 0.035 * z));
+          }
+        }
+      }
+    }
+    // Motordeck: Lüftungsgitter, beim 7TP erhöhter Kasten
+    if (S.engineBox) {
+      prism(ctx, cam, F.box(-L / 2 + 0.35, su.x0 - 0.1, -hw * 0.8, hw * 0.8), deck * E, (deck + 0.22) * E, shade(base, 1.02), base, 1, deco);
+    }
+    onGround(ctx, cam, u.x, u.y, u.heading, (deck + (S.engineBox ? 0.22 : 0)) * E + 0.01, () => {
+      ctx.fillStyle = "rgba(0,0,0,0.38)";
+      const gx0 = (-L / 2 + 0.45) * E, gl = (su.x0 - 0.2 - (-L / 2 + 0.45)) * E;
+      for (let k = 0; k < 5; k++) ctx.fillRect(gx0 + (k * gl) / 5, -hw * 0.55 * E, gl / 9, hw * 1.1 * E);
+    });
+    // Schalldämpfer am Heck
+    if (S.muffler) {
+      const m0 = F.W(-L / 2 + 0.05, -hw * 0.7), m1 = F.W(-L / 2 + 0.05, hw * 0.7);
+      line3(ctx, cam, m0.x, m0.y, deck * 0.7 * E, m1.x, m1.y, deck * 0.7 * E, "#3e3024", Math.max(2, 0.3 * z));
+      line3(ctx, cam, m0.x, m0.y, deck * 0.78 * E, m1.x, m1.y, deck * 0.78 * E, "rgba(140,90,50,0.35)", Math.max(1, 0.08 * z));
+    } else {
+      const ex = F.W(-L / 2 + 0.1, sd * hw * 0.5), ex2 = F.W(-L / 2 + 0.1, sd * hw * 0.05);
+      line3(ctx, cam, ex.x, ex.y, deck * 0.65 * E, ex2.x, ex2.y, deck * 0.65 * E, "#3a2e24", Math.max(1.5, 0.16 * z));
+    }
+    // Werkzeug: Spaten, Wagenheber, Abschleppseil auf dem Kotflügel
+    const s0 = F.W(-L * 0.3, sd * (Wd / 2 - 0.15)), s1 = F.W(L * 0.05, sd * (Wd / 2 - 0.15));
+    line3(ctx, cam, s0.x, s0.y, deck * 0.95 * E, s1.x, s1.y, deck * 0.95 * E, "#6b4a2b", Math.max(1, 0.06 * z));
+    const c0 = F.W(L * 0.1, sd * (Wd / 2 - 0.12)), c1 = F.W(L * 0.32, sd * (Wd / 2 - 0.12));
+    line3(ctx, cam, c0.x, c0.y, deck * 0.96 * E, c1.x, c1.y, deck * 0.96 * E, "#2a2824", Math.max(1, 0.09 * z));
+    // Scheinwerfer
+    for (const s2 of [-1, 1]) {
+      const hl = F.W(L / 2 - 0.45, s2 * (Wd / 2 - 0.22));
+      prism(ctx, cam, circle(hl.x, hl.y, 0.1 * E, 8), deck * 0.93 * E, deck * 0.93 * E + 0.2 * E, "#2a2a26", "#4a4a44");
+    }
+  }
+  // Schlamm an der Seite und Staub obenauf
   if (!burnt) {
-    const sdy = F.side * (Wd / 2 - trackW * 0.55);
-    const m0 = F.W(-L / 2 + 0.2, sdy), m1 = F.W(L / 2 - 0.9, sdy);
-    const q = [cam.toScreen(m0.x, m0.y, deck * 0.86 * E), cam.toScreen(m1.x, m1.y, deck * 0.86 * E), cam.toScreen(m1.x, m1.y, deck * 0.95 * E), cam.toScreen(m0.x, m0.y, deck * 0.95 * E)];
+    const m0 = F.W(-L / 2 + 0.2, sd * hw), m1 = F.W(L / 2 - nose, sd * hw);
+    const q = [cam.toScreen(m0.x, m0.y, deck * 0.9 * E), cam.toScreen(m1.x, m1.y, deck * 0.9 * E), cam.toScreen(m1.x, m1.y, deck * E), cam.toScreen(m0.x, m0.y, deck * E)];
     const mud = ctx.createLinearGradient(q[0].x, q[0].y, q[3].x, q[3].y);
-    mud.addColorStop(0, "rgba(92,74,48,0.55)");
-    mud.addColorStop(1, "rgba(92,74,48,0)");
+    mud.addColorStop(0, "rgba(96,78,50,0.6)");
+    mud.addColorStop(1, "rgba(96,78,50,0)");
     ctx.fillStyle = mud;
     ctx.beginPath();
     q.forEach((p2, i) => (i ? ctx.lineTo(p2.x, p2.y) : ctx.moveTo(p2.x, p2.y)));
     ctx.fill();
-    onGround(ctx, cam, u.x, u.y, u.heading, deck * E + 0.01, () => {
-      for (let k = 0; k < 7; k++) {
-        ctx.fillStyle = `rgba(170,150,110,${0.1 + hash(id, k + 40) * 0.12})`;
-        ctx.beginPath();
-        ctx.ellipse((hash(id, k + 20) - 0.5) * L * 0.8 * E, (hash(k + 20, id) - 0.5) * Wd * 0.5 * E, 0.5 * E, 0.3 * E, hash(k, id) * 3, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    });
-    if (near) {
-      // Kantenlicht an der Oberkante der Wanne
-      const e0 = F.W(-L / 2 + 0.2, -F.side * (Wd / 2 - trackW * 0.55)), e1 = F.W(L / 2 - 0.9, -F.side * (Wd / 2 - trackW * 0.55));
-      const e2 = F.W(-L / 2 + 0.2, sdy), e3 = F.W(L / 2 - 0.9, sdy);
-      line3(ctx, cam, e2.x, e2.y, deck * E, e3.x, e3.y, deck * E, "rgba(255,255,240,0.18)", Math.max(0.6, 0.04 * z));
-      line3(ctx, cam, e0.x, e0.y, deck * E, e1.x, e1.y, deck * E, "rgba(255,255,240,0.1)", Math.max(0.6, 0.04 * z));
-      // Scheinwerfer auf den Kotflügeln
-      for (const sg of [-1, 1]) {
-        const hl = F.W(L / 2 - 0.45, sg * (Wd / 2 - 0.25));
-        prism(ctx, cam, circle(hl.x, hl.y, 0.12 * E, 8), deck * 0.86 * E, deck * 0.86 * E + 0.22 * E, "#2a2a26", "#4a4a44");
-      }
-    }
   }
-  if (near) {
-    // Motordeck: Lüftungsgitter, Auspuff am Heck, Werkzeug auf dem Kotflügel, Fahrersehklappe
-    onGround(ctx, cam, u.x, u.y, u.heading, deck * E, () => {
-      ctx.fillStyle = "rgba(0,0,0,0.35)";
-      for (let k = 0; k < 4; k++) ctx.fillRect((-L / 2 + 0.4 + k * 0.22) * E, -Wd * 0.22 * E, 0.1 * E, Wd * 0.44 * E);
-    });
-    const ex = F.W(-L / 2 + 0.15, F.side * Wd * 0.25);
-    const ex2 = F.W(-L / 2 + 0.15, -F.side * Wd * 0.05);
-    line3(ctx, cam, ex.x, ex.y, deck * 0.6 * E, ex2.x, ex2.y, deck * 0.6 * E, "#3a2e24", Math.max(1.5, 0.22 * z));
-    const s0 = F.W(-L * 0.3, F.side * (Wd / 2 - 0.2)), s1 = F.W(L * 0.05, F.side * (Wd / 2 - 0.2));
-    line3(ctx, cam, s0.x, s0.y, deck * 0.87 * E, s1.x, s1.y, deck * 0.87 * E, "#6b4a2b", Math.max(1, 0.07 * z)); // Spaten
-    const vp = F.W(L / 2 - 0.88, -Wd * 0.18);
-    const v1 = F.W(L / 2 - 0.88, Wd * 0.05);
-    line3(ctx, cam, vp.x, vp.y, deck * 0.97 * E, v1.x, v1.y, deck * 0.97 * E, "#151412", Math.max(1, 0.06 * z));
-    // Bug-MG bei grösseren Panzern
-    if (!tankette && L > 4.5) {
-      const mg = F.W(L / 2 - 0.5, -Wd * 0.18), mg2 = F.W(L / 2 + 0.05, -Wd * 0.18);
-      line3(ctx, cam, mg.x, mg.y, deck * 0.8 * E, mg2.x, mg2.y, deck * 0.8 * E, "#141312", Math.max(1, 0.05 * z));
+  // ---- Tankette: zwei Kuppeln, Waffe rechts vorn
+  if (S.hoods) {
+    for (const ly of [-0.32, 0.32]) {
+      const c = F.W(su.x0 + 0.45, ly);
+      prism(ctx, cam, circle(c.x, c.y, 0.28 * E, 10), supTop * E, (supTop + 0.18) * E, shade(base, 1.05), base, 1, deco);
+      if (near) prism(ctx, cam, rect(c.x, c.y, u.heading, 0.12 * E, 0.1 * E), (supTop + 0.18) * E, (supTop + 0.3) * E, "#2a2a26", "#3a3a34");
     }
-  }
-  const ca = F.ca, sa = F.sa;
-  if (tankette) {
-    // Kasemattaufbau vorn mit Sehschlitzen, Waffe rechts vorn
-    const sup2 = F.box(-0.1, L / 2 - 0.5, -Wd * 0.32, Wd * 0.3);
-    prism(ctx, cam, sup2, deck * E, (deck + 0.45) * E, shade(hull, 1.05), hull);
-    const gx = F.W(L / 2 - 0.5, Wd * 0.12);
-    const bl = (lk.barrel ?? 0.4) * E;
-    line3(ctx, cam, gx.x, gx.y, (deck + 0.2) * E, gx.x + ca * bl, gx.y + sa * bl, (deck + 0.2) * E, "#1f1e1b", Math.max(1.5, (lk.bore ?? 0.08) * z * 1.6));
-    if (near) {
-      const h0 = F.W(0.3, -Wd * 0.15), h1 = F.W(0.3, Wd * 0.15);
-      for (const hp2 of [h0, h1]) prism(ctx, cam, circle(hp2.x, hp2.y, 0.22 * E, 8), (deck + 0.45) * E, (deck + 0.5) * E, shade(hull, 0.85), hull);
-    }
+    const g0 = F.W(su.x1 - 0.1, 0.32);
+    const bl = (u.def.look.barrel ?? 0.4) * E;
+    line3(ctx, cam, g0.x, g0.y, (deck + su.h * 0.5) * E, g0.x + F.ca * bl, g0.y + F.sa * bl, (deck + su.h * 0.5) * E, "#1f1e1b", Math.max(1.5, (u.def.look.bore ?? 0.08) * z * 1.6));
     if (firing && !burnt) {
-      const tp = cam.toScreen(gx.x + ca * bl, gx.y + sa * bl, (deck + 0.2) * E);
+      const tp = cam.toScreen(g0.x + F.ca * bl, g0.y + F.sa * bl, (deck + su.h * 0.5) * E);
       flash(ctx, tp.x, tp.y, 0.9 * z);
     }
     return;
   }
-  // ------------------------------------------------ Turm
-  const R = lk.turret ?? 0.8;
-  const tx = u.x + ca * L * 0.06 * E, ty = u.y + sa * L * 0.06 * E;
-  const th = (0.65 + R * 0.25) * E;
+  // ---- Turm
+  const T0 = S.turret!;
+  const c0 = F.W(T0.x, T0.y);
+  const tx = c0.x, ty = c0.y;
   const ba = Math.cos(aim), bs = Math.sin(aim);
-  const bl = ((lk.barrel ?? 1) + R) * E;
-  const barrelW = Math.max(1.5, (lk.bore ?? 0.1) * z * 1.6);
-  const bh = deck * E + th * 0.45;
+  const tb = supTop * E, tt = (supTop + T0.h) * E;
+  const R = T0.R;
+  const shapePts: [number, number][] =
+    T0.shape === "hex" ? [[R, -R * 0.45], [R, R * 0.45], [R * 0.3, R * 0.8], [-R * 0.8, R * 0.7], [-R * 0.8, -R * 0.7], [R * 0.3, -R * 0.8]]
+    : T0.shape === "bustle" ? [[R, -R * 0.6], [R, R * 0.6], [R * 0.5, R * 0.85], [-R * 0.6, R * 0.85], [-R * 1.45, R * 0.55], [-R * 1.45, -R * 0.55], [-R * 0.6, -R * 0.85], [R * 0.5, -R * 0.85]]
+    : T0.shape === "round" ? Array.from({ length: 10 }, (_, i) => [Math.cos((i / 10) * Math.PI * 2) * R, Math.sin((i / 10) * Math.PI * 2) * R * 0.9] as [number, number])
+    : [[R * 0.95, -R * 0.7], [R * 0.95, R * 0.7], [R * 0.6, R * 0.9], [-R * 0.9, R * 0.85], [-R * 0.9, -R * 0.85], [R * 0.6, -R * 0.9]];
+  const tpoly = shapePts.map(([lx, ly]) => ({ x: tx + (lx * ba - ly * bs) * E, y: ty + (lx * bs + ly * ba) * E }));
+  const bh = tb + (tt - tb) * 0.5;
+  const bore = u.def.look.bore ?? 0.1;
+  const barrelW = Math.max(1.5, bore * z * 1.6);
+  const bl = ((u.def.look.barrel ?? 1) + R) * E;
   const behind = ba * V.x + bs * V.y < 0;
-  const drawBarrel = () => {
-    const m0 = { x: tx + ba * R * E * 0.95, y: ty + bs * R * E * 0.95 };
-    // Rohrblende
-    prism(ctx, cam, [
-      { x: m0.x - bs * R * 0.35 * E, y: m0.y + ba * R * 0.35 * E }, { x: m0.x + ba * 0.25 * E - bs * R * 0.35 * E, y: m0.y + bs * 0.25 * E + ba * R * 0.35 * E },
-      { x: m0.x + ba * 0.25 * E + bs * R * 0.35 * E, y: m0.y + bs * 0.25 * E - ba * R * 0.35 * E }, { x: m0.x + bs * R * 0.35 * E, y: m0.y - ba * R * 0.35 * E },
-    ], bh - th * 0.3, bh + th * 0.3, shade(hull, 0.95), hull);
+  const drawGun = () => {
+    const m0 = { x: tx + ba * R * 0.95 * E, y: ty + bs * R * 0.95 * E };
+    if (T0.twinMG) {
+      for (const off of [-0.12, 0.12]) {
+        const o = { x: m0.x - bs * off * E, y: m0.y + ba * off * E };
+        line3(ctx, cam, o.x, o.y, bh, o.x + ba * 0.65 * E, o.y + bs * 0.65 * E, bh, "#151412", Math.max(1, 0.05 * z));
+      }
+      prism(ctx, cam, rect(m0.x, m0.y, aim, 0.18 * E, 0.42 * E), bh - 0.12 * E, bh + 0.12 * E, shade(base, 0.9), base);
+      return;
+    }
+    // Blende
+    if (T0.mantlet === "round") prism(ctx, cam, circle(m0.x + ba * 0.08 * E, m0.y + bs * 0.08 * E, R * 0.32 * E, 10), bh - R * 0.28 * E, bh + R * 0.28 * E, shade(base, 0.95), base, 1, deco);
+    else prism(ctx, cam, rect(m0.x + ba * 0.1 * E, m0.y + bs * 0.1 * E, aim, 0.25 * E, R * 0.8 * E), bh - R * 0.3 * E, bh + R * 0.3 * E, shade(base, 0.95), base, 1, deco);
+    // Rohr; beim 38(t) der Rohrvorholer darunter, Koax-MG daneben
     line3(ctx, cam, m0.x, m0.y, bh, tx + ba * bl, ty + bs * bl, bh, dark, barrelW);
+    if (T0.recoil) line3(ctx, cam, m0.x, m0.y, bh - 0.12 * E, m0.x + ba * bl * 0.45, m0.y + bs * bl * 0.45, bh - 0.12 * E, dark, barrelW * 1.4);
     if (near) {
-      // Mündung etwas dicker, Koax-MG
-      const e0 = { x: tx + ba * (bl - 0.15 * E), y: ty + bs * (bl - 0.15 * E) };
-      line3(ctx, cam, e0.x, e0.y, bh, tx + ba * bl, ty + bs * bl, bh, "#1d1c19", barrelW * 1.35);
-      const c0 = { x: m0.x - bs * R * 0.2 * E + ba * 0.2 * E, y: m0.y + ba * R * 0.2 * E + bs * 0.2 * E };
-      line3(ctx, cam, c0.x, c0.y, bh, c0.x + ba * 0.45 * E, c0.y + bs * 0.45 * E, bh, "#151412", Math.max(1, 0.05 * z));
+      const e0 = { x: tx + ba * (bl - 0.12 * E), y: ty + bs * (bl - 0.12 * E) };
+      line3(ctx, cam, e0.x, e0.y, bh, tx + ba * bl, ty + bs * bl, bh, "#1d1c19", barrelW * (bore > 0.18 ? 1.15 : 1.3));
+      const k0 = { x: m0.x - bs * R * 0.28 * E, y: m0.y + ba * R * 0.28 * E };
+      line3(ctx, cam, k0.x, k0.y, bh, k0.x + ba * 0.4 * E, k0.y + bs * 0.4 * E, bh, "#151412", Math.max(1, 0.05 * z));
     }
   };
-  if (behind) drawBarrel();
-  prism(ctx, cam, turretPoly(u, E, aim, R, tx, ty), deck * E, deck * E + th, shade(hull, 1.03), hull);
-  if (!behind) drawBarrel();
+  if (behind) drawGun();
+  prism(ctx, cam, tpoly, tb, tt, shade(base, 1.04), base, 1, deco);
+  if (!behind) drawGun();
   if (near) {
-    // Kommandantenkuppel (deutsch) bzw. Luke, Sehschlitze am Turm
+    // Kommandantenkuppel hinten bzw. Luken, Sehklappen am Turm
     const cx = tx - ba * R * 0.55 * E, cy = ty - bs * R * 0.55 * E;
-    if (u.side === "DE") prism(ctx, cam, circle(cx, cy, R * 0.32 * E, 12), deck * E + th, deck * E + th + 0.28 * E, shade(hull, 0.9), hull);
-    onGround(ctx, cam, cx, cy, aim, deck * E + th + (u.side === "DE" ? 0.28 * E : 0.01), () => {
-      ctx.fillStyle = shade(hull, 0.75);
+    if (T0.cupola) {
+      prism(ctx, cam, circle(cx, cy, R * 0.3 * E, 12), tt, tt + 0.26 * E, shade(base, 0.92), base, 1, deco);
+      ctx.fillStyle = "#121110";
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2;
+        const c = cam.toScreen(cx + Math.cos(a) * R * 0.3 * E, cy + Math.sin(a) * R * 0.3 * E, tt + 0.15 * E);
+        ctx.fillRect(c.x - 0.1 * z * 0.5, c.y - 0.03 * z, 0.1 * z, 0.05 * z);
+      }
+    }
+    onGround(ctx, cam, cx, cy, aim, tt + (T0.cupola ? 0.26 * E : 0.01), () => {
+      ctx.fillStyle = shade(base, 0.75);
       ctx.beginPath();
-      ctx.arc(0, 0, R * 0.24 * E, 0, Math.PI * 2);
+      ctx.arc(0, 0, R * 0.22 * E, 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = "rgba(0,0,0,0.4)";
       ctx.lineWidth = 0.03 * E;
       ctx.stroke();
     });
-    // Balkenkreuz an der sichtbaren Turmseite (deutsch, 1939 weiss)
+    // Seitenluken (Pz IV) bzw. Sehklappen
+    const ss = -bs * V.x + ba * V.y > 0 ? 1 : -1;
+    const sl = { x: tx - bs * ss * R * 0.9 * E, y: ty + ba * ss * R * 0.9 * E };
+    line3(ctx, cam, sl.x - ba * 0.15 * E, sl.y - bs * 0.15 * E, tb + T0.h * 0.6 * E, sl.x + ba * 0.15 * E, sl.y + bs * 0.15 * E, tb + T0.h * 0.6 * E, "#121110", Math.max(1, 0.05 * z));
+    if (S.rivets) {
+      ctx.fillStyle = "rgba(20,20,18,0.55)";
+      for (let k = -3; k <= 3; k++) {
+        const w = { x: sl.x + ba * k * 0.18 * E, y: sl.y + bs * k * 0.18 * E };
+        const c = cam.toScreen(w.x, w.y, tt - 0.06 * E);
+        ctx.fillRect(c.x - 0.6, c.y - 0.6, Math.max(1, 0.035 * z), Math.max(1, 0.035 * z));
+      }
+    }
+    // Balkenkreuz 1939: weiss, an der Turmseite
     if (!burnt && u.side === "DE") {
-      const sd = -bs * V.x + ba * V.y > 0 ? 1 : -1;
-      const ck = cam.toScreen(tx - bs * sd * R * 0.88 * E - ba * R * 0.15 * E, ty + ba * sd * R * 0.88 * E - bs * R * 0.15 * E, deck * E + th * 0.5);
-      cross(ctx, ck, 0.14 * z);
+      const ck = cam.toScreen(tx - bs * ss * R * 0.92 * E - ba * R * 0.25 * E, ty + ba * ss * R * 0.92 * E - bs * R * 0.25 * E, tb + T0.h * 0.45 * E);
+      cross(ctx, ck, 0.13 * z);
     }
   }
-  // Antenne (deutsche Panzer mit Funk), leicht nach hinten gebogen
-  if (u.side === "DE" && !burnt && z > 5) {
-    const an = F.W(-L * 0.3, -F.side * (Wd / 2 - 0.3));
-    const top = { x: an.x - F.ca * 0.4 * E, y: an.y - F.sa * 0.4 * E };
-    line3(ctx, cam, an.x, an.y, deck * E, top.x, top.y, deck * E + 2.2 * E, "rgba(30,30,28,0.8)", Math.max(0.6, 0.025 * z));
+  // Antenne
+  if (S.antenna && !burnt && z > 5) {
+    const an = F.W(-L * 0.28, -sd * (Wd / 2 - 0.3));
+    line3(ctx, cam, an.x, an.y, deck * E, an.x - F.ca * 0.4 * E, an.y - F.sa * 0.4 * E, (deck + 2) * E, "rgba(30,30,28,0.8)", Math.max(0.6, 0.025 * z));
   }
   if (firing && !burnt) {
     const tp = cam.toScreen(tx + ba * (bl + 0.4 * E), ty + bs * (bl + 0.4 * E), bh);
-    flash(ctx, tp.x, tp.y, 1.1 * z);
+    flash(ctx, tp.x, tp.y, (bore > 0.18 ? 1.5 : 1.1) * z);
   }
+  void p;
 }
 
 function armouredCar(ctx: CanvasRenderingContext2D, cam: Camera, u: VehState, F: ReturnType<typeof frame>, L: number, Wd: number, E: number, aim: number, firing: boolean, burnt: boolean, id: number, hull: string, dark: string, camo: (h: number) => void) {
   const z = cam.zoom * E;
   const lk = u.def.look;
-  const r = 0.45;
-  // Räder: hintere Seite zuerst
+  const de = u.side === "DE";
+  const base = burnt ? "#2b2622" : de ? "#4c5156" : "#6b7046";
+  const deco = camoPainter(ctx, cam, u, F, L, Wd, 2 * E, id, burnt);
+  const r = de ? 0.45 : 0.38;
+  // Räder: hintere Seite zuerst; wz. 34 mit Speichenrädern, 222 mit Geländereifen
   for (const sd of [-F.side, F.side]) {
     if (sd === F.side) {
       // Wanne vor den vorderen Rädern
-      const low = F.box(-L / 2, L / 2, -Wd / 2 + 0.15, Wd / 2 - 0.15);
-      prism(ctx, cam, low, 0.45 * E, 1.05 * E, hull, hull);
+      const low = F.box(-L / 2, L / 2, -Wd / 2 + 0.2, Wd / 2 - 0.2);
+      prism(ctx, cam, low, 0.45 * E, 1.0 * E, base, base, 1, deco);
+      // Kotflügel über den Rädern
+      for (const fx of [-0.3, 0.3]) {
+        const c = F.W(fx * L, sd * (Wd / 2 - 0.12));
+        prism(ctx, cam, rect(c.x, c.y, u.heading, 1.1 * E, 0.32 * E), 0.95 * E, 1.0 * E, shade(base, 0.9), base, 1, deco);
+      }
     }
-    for (const fx of [-0.3, 0.3]) wheel(ctx, cam, F.W(fx * L, sd * (Wd / 2 - 0.05)), r * E, r * E, "#191816", "#4a4640", true);
+    for (const fx of [-0.3, 0.3]) wheel(ctx, cam, F.W(fx * L, sd * (Wd / 2 - 0.08)), r * E, r * E, "#191816", de ? "#3e3a34" : "#55503e", true);
   }
-  // abgeschrägter Aufbau
-  const top = F.box(-L * 0.38, L * 0.32, -Wd * 0.32, Wd * 0.32);
-  prism(ctx, cam, top, 1.05 * E, 1.5 * E, shade(hull, 1.05), hull);
-  camo(1.5 * E);
-  // Turm (Sd.Kfz. 222: offen mit Gitter; wz. 34: Kuppel)
+  if (de) {
+    // Sd.Kfz. 222: facettierter Panzerkörper, oben schmaler (schräge Platten)
+    const lowP = [F.W(-L * 0.46, -Wd * 0.4), F.W(L * 0.36, -Wd * 0.4), F.W(L * 0.47, -Wd * 0.22), F.W(L * 0.47, Wd * 0.22), F.W(L * 0.36, Wd * 0.4), F.W(-L * 0.46, Wd * 0.4)];
+    prism(ctx, cam, lowP, 1.0 * E, 1.25 * E, shade(base, 1.02), base, 1, deco);
+    const topP = [F.W(-L * 0.42, -Wd * 0.3), F.W(L * 0.3, -Wd * 0.3), F.W(L * 0.38, -Wd * 0.15), F.W(L * 0.38, Wd * 0.15), F.W(L * 0.3, Wd * 0.3), F.W(-L * 0.42, Wd * 0.3)];
+    prism(ctx, cam, topP, 1.25 * E, 1.55 * E, shade(base, 1.05), base, 1, deco);
+  } else {
+    // wz. 34: kleiner, kantiger Aufbau, Motorhaube vorn
+    prism(ctx, cam, F.box(L * 0.1, L * 0.48, -Wd * 0.3, Wd * 0.3), 1.0 * E, 1.3 * E, shade(base, 1.02), base, 1, deco);
+    prism(ctx, cam, F.box(-L * 0.46, L * 0.12, -Wd * 0.38, Wd * 0.38), 1.0 * E, 1.6 * E, shade(base, 1.04), base, 1, deco);
+    if (z > 7) {
+      const g0 = F.W(L * 0.48, -Wd * 0.18), g1 = F.W(L * 0.48, Wd * 0.18);
+      line3(ctx, cam, g0.x, g0.y, 1.15 * E, g1.x, g1.y, 1.15 * E, "#1d1c19", Math.max(1, 0.2 * z));
+    }
+  }
+  const top = de ? 1.55 : 1.6;
+  // Turm: 222 offen, zehneckig, mit Drahtgitter; wz. 34 kleiner Turm mit Kuppeldach
   const R = lk.turret ?? 0.7;
-  const tx = u.x, ty = u.y;
+  const tc = F.W(de ? -L * 0.05 : -L * 0.15, 0);
+  const tx = tc.x, ty = tc.y;
   const ba = Math.cos(aim), bs = Math.sin(aim);
-  prism(ctx, cam, turretPoly(u, E, aim, R * 0.9, tx, ty), 1.5 * E, 1.95 * E, shade(hull, 1.05), hull);
-  if (z > 7 && u.side === "DE") {
-    // Drahtgitter gegen Handgranaten
-    const pts = turretPoly(u, E, aim, R * 0.95, tx, ty).map((q) => cam.toScreen(q.x, q.y, 2.15 * E));
-    ctx.strokeStyle = "rgba(30,30,30,0.6)";
-    ctx.lineWidth = Math.max(0.5, 0.04 * z);
+  const n = de ? 10 : 8;
+  const tpoly = Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * Math.PI * 2 + aim;
+    return { x: tx + Math.cos(a) * R * 0.85 * E, y: ty + Math.sin(a) * R * 0.85 * E };
+  });
+  const th = de ? 0.42 : 0.55;
+  const bl = ((lk.barrel ?? 0.8) + R) * E;
+  const gh = (top + th * 0.55) * E;
+  const behind = ba * V.x + bs * V.y < 0;
+  const gun = () => line3(ctx, cam, tx + ba * R * 0.7 * E, ty + bs * R * 0.7 * E, gh, tx + ba * bl, ty + bs * bl, gh, dark, Math.max(1.5, (lk.bore ?? 0.1) * z * 1.6));
+  if (behind) gun();
+  prism(ctx, cam, tpoly, top * E, (top + th) * E, de ? "#262624" : shade(base, 1.05), base, 1, deco);
+  if (!behind) gun();
+  if (z > 6 && de) {
+    // Drahtgitter gegen Handgranaten, aufgeklappt in zwei Hälften
+    const pts = tpoly.map((q) => cam.toScreen(q.x, q.y, (top + th + 0.25) * E));
+    ctx.strokeStyle = "rgba(40,40,38,0.65)";
+    ctx.lineWidth = Math.max(0.5, 0.035 * z);
     ctx.beginPath();
     pts.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
     ctx.closePath();
-    for (let i = 0; i < 4; i++) {
+    for (let i = 0; i < n / 2; i++) {
       ctx.moveTo(pts[i].x, pts[i].y);
-      ctx.lineTo(pts[i + 4].x, pts[i + 4].y);
+      ctx.lineTo(pts[i + n / 2].x, pts[i + n / 2].y);
+    }
+    for (let i = 0; i < n; i++) {
+      const b0 = cam.toScreen(tpoly[i].x, tpoly[i].y, (top + th) * E);
+      ctx.moveTo(b0.x, b0.y);
+      ctx.lineTo(pts[i].x, pts[i].y);
     }
     ctx.stroke();
   }
-  const bl = ((lk.barrel ?? 0.8) + R) * E;
-  line3(ctx, cam, tx, ty, 1.75 * E, tx + ba * bl, ty + bs * bl, 1.75 * E, dark, Math.max(1.5, (lk.bore ?? 0.1) * z * 1.6));
-  if (z > 7 && u.side === "DE" && !burnt) {
-    const mk = F.W(-L * 0.2, F.side * Wd * 0.33);
-    cross(ctx, cam.toScreen(mk.x, mk.y, 1.25 * E), 0.18 * z);
+  if (!de && z > 6) {
+    const c = cam.toScreen(tx, ty, (top + th) * E);
+    ctx.fillStyle = shade(base, 0.85);
+    ctx.beginPath();
+    ctx.ellipse(c.x, c.y, R * 0.6 * z, R * 0.35 * z, 0, Math.PI, 0);
+    ctx.fill();
+  }
+  if (z > 7 && de && !burnt) {
+    const mk = F.W(-L * 0.2, F.side * Wd * 0.4);
+    cross(ctx, cam.toScreen(mk.x, mk.y, 1.12 * E), 0.16 * z);
   }
   if (firing && !burnt) {
-    const tp = cam.toScreen(tx + ba * (bl + 0.3 * E), ty + bs * (bl + 0.3 * E), 1.75 * E);
+    const tp = cam.toScreen(tx + ba * (bl + 0.3 * E), ty + bs * (bl + 0.3 * E), gh);
     flash(ctx, tp.x, tp.y, 0.9 * z);
   }
-  void id;
+  void hull;
+  void camo;
 }
 
 function truck(ctx: CanvasRenderingContext2D, cam: Camera, u: VehState, F: ReturnType<typeof frame>, L: number, Wd: number, E: number, hull: string, burnt: boolean, t: number) {

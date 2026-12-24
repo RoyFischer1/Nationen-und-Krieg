@@ -112,6 +112,11 @@ export class Unit {
   moving = false;
   lastFired = -99;
   shoutAt = -99;
+  /** Aufbruchzeit und ob die Gruppe gerade in Bewegung war (Reaktionszeit der Einzelnen) */
+  moveStart = 0;
+  wasMoving = false;
+  /** wachsam: unter Feuer, kürzlich beschossen oder mit Ziel */
+  alert = false;
   /** letzter Granatwurf der Gruppe (höchstens einer alle 5 s) */
   grenAt = -99;
   /** Nebelhandgranaten der Gruppe */
@@ -1215,6 +1220,8 @@ export class World {
     let v = u.def.speed * Math.max(0.15, SPEED_FACTOR[u.def.mobility][terr]);
     if (u.state === "pinned") v *= 0.5;
     if (u.state === "routed") v *= 1.2;
+    // Infanterie unter Feuer geht sprungweise vor und kommt langsamer voran
+    else if (!u.armored && u.def.mobility === "foot" && this.time - u.lastShotAt < 5) v *= 0.75;
     const stepLen = v * dt;
     const want = Math.atan2(dy, dx);
     if (u.armored) {

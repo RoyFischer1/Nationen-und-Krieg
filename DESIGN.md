@@ -34,6 +34,19 @@ Keine Namen, Grafiken oder Werte aus Defilade oder Steel Division.
 - **Zurufe und Ton** (seit 0.7): Soldaten rufen bei Verwundung, Niederhalten, Rückzug, Feind- und Panzersichtung
   («Sanitäter!», «Kryj się!»), sichtbar als Sprechblase nur nah heran. Gefechtslärm ohne Tondateien (WebAudio), nach Entfernung
   gedämpft und mit Schallverzögerung. M schaltet den Ton.
+- **0.12 Infanterie als Einzelne**: Jeder Mann bekommt Eigenarten: Schrittmass 0,9–1,1, Reaktionszeit beim Aufbruch
+  0,15–1,75 s (meist kurz), Nerven 0–1, eigener Versatz in Marsch und Linie (±1,5 m), dazu langsames Pendeln im Marsch.
+  In Ruhe (25 s ohne Beschuss, kein Ziel) stehen oder hocken die Männer, das Gewehr umgehängt, die Arme schwingen beim
+  Gehen; sie schauen sich um (alle 2–8 s eine andere Richtung). Wachsam: liegen, an harter Deckung knien; wer gute Nerven
+  hat, kniet öfter. Unter Feuer in Bewegung: sprungweise vor (2,5–5 s rennen, 1,2–3,8 s hinwerfen, jeder im eigenen Takt;
+  wer wenig Nerven hat, liegt länger); die Gruppe kommt dabei mit 75 % Tempo voran.
+- **0.12 Panzer nach Vorbild**: Je Modell eigene Bauvorgabe: Laufrollen (Pz I 5 + Längsträger, Pz II 5 gross, Pz 38(t)
+  4 gross, Pz IV 8 paarweise, 7TP 8 klein im Vickers-Laufwerk, TKS 4 + Träger), Stützrollen, Bugform, Aufbau, Turmform und
+  -lage (Pz I rechts mit Zwillings-MG, Pz II links, 38(t) mit Kuppel, Rohrvorholer und Nieten, Pz IV mit kurzer 7,5 cm und
+  Kuppel hinten, 7TP mit Heckausbau und Diesel-Motordeck), Bug-MG, Schalldämpfer, Antenne. Anstrich 1939: deutsch
+  Dunkelgrau RAL 7021 mit Dunkelbraun RAL 7017, polnisch das Muster von 1936 (Sand, Grün, Braun mit schwarzen
+  Trennlinien); die Flecken sitzen an der Wanne und drehen mit. Sd.Kfz. 222 facettiert mit offenem Zehneckturm und
+  Granatgitter, wz. 34 klein mit Kuppelturm. Teamfarbe nah heran nur als feiner Rahmen.
 - **Grafik 0.11 (realitätsnäher)**:
   - Bäume nach Art: Kiefer (langer rötlicher Stamm, Krone oben), Fichte (gezackte Etagen), Eiche (dichte runde Krone),
     Birke (weisser Stamm mit schwarzen Streifen, lockere Krone, schon etwas gelb). Je Zoomstufe einmal gezeichnet.

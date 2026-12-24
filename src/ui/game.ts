@@ -68,7 +68,8 @@ export class Game {
     this.cam.cx = cfg.player ? home.x + (cfg.player === "DE" ? 60 : -60) : home.x;
     this.cam.cy = home.y;
     this.clampView();
-    (window as unknown as { nuk: Game }).nuk = this; // für automatische Tests
+    (window as unknown as { nuk: Game; nukUnit: typeof unitById }).nuk = this; // für automatische Tests
+    (window as unknown as { nukUnit: typeof unitById }).nukUnit = unitById;
 
     this.buildUI();
     this.bindInput();

@@ -134,6 +134,10 @@ export function drawIsoTree(ctx: CanvasRenderingContext2D, cam: Camera, t: Tree,
 
 /** aktuelle Spielzeit für Animationen (Flug, Taumeln) */
 let NOW = 0;
+/** Geschützbedienung hält keine Gewehre im Anschlag */
+function isCrewUnit(u: { def: { look: { kind: string } } }) {
+  return ["atgun", "fieldgun", "howitzer", "mortar"].includes(u.def.look.kind);
+}
 
 /** liegender Mann (Deckung, verwundet, gefallen, nach dem Wegschleudern), in der Bodenebene */
 function lyingMan(ctx: CanvasRenderingContext2D, cam: Camera, p: Palette, s: Soldier, x: number, y: number, h: number, face: number, wlen: number, firing: boolean, roll: number) {
@@ -255,7 +259,7 @@ function lyingMan(ctx: CanvasRenderingContext2D, cam: Camera, p: Palette, s: Sol
  * Figuren in Defilade und Sudden Strike: Stiefel, Hose, Feldbluse mit Koppel und Patronentaschen,
  * Gepäck, Arme an der Waffe, Holzschaft, Stahlhelm M35 bzw. wz. 31, Schatten nach Südosten.
  */
-function isoMan(ctx: CanvasRenderingContext2D, cam: Camera, p: Palette, s: Soldier, wlen: number, firing: boolean, kneel: boolean) {
+function isoMan(ctx: CanvasRenderingContext2D, cam: Camera, p: Palette, s: Soldier, wlen: number, firing: boolean, kneel: boolean, ready = true) {
   const z = cam.zoom * E_MAN;
   const down = s.state !== "ok";
   // durch die Luft geschleudert
@@ -457,7 +461,7 @@ function isoMan(ctx: CanvasRenderingContext2D, cam: Camera, p: Palette, s: Soldi
     ctx.moveTo(shoulder.x + 0.17 * z + lean, shoulder.y + 0.05 * z);
     ctx.lineTo(bot.x + (top.x - bot.x) * 0.3, bot.y + (top.y - bot.y) * 0.3);
     ctx.stroke();
-  } else if (wlen && !dazed) {
+  } else if (wlen && !dazed && ready) {
     const dir = cam.toScreen(x + fx * wlen * E_MAN, y + fy * wlen * E_MAN, aimH * sz);
     const back = cam.toScreen(x - fx * 0.22 * E_MAN, y - fy * 0.22 * E_MAN, (aimH - 0.06) * sz);
     ctx.strokeStyle = "#5b3e24";
@@ -489,7 +493,9 @@ function isoMan(ctx: CanvasRenderingContext2D, cam: Camera, p: Palette, s: Soldi
     ctx.beginPath();
     for (const sg of [-1, 1]) {
       ctx.moveTo(shoulder.x + sg * 0.19 * z + lean, shoulder.y + 0.05 * z);
-      ctx.lineTo(hip.x + sg * 0.24 * z + lean * 1.5, hip.y - 0.05 * z + (dazed ? Math.sin(NOW * 4 + sg) * 0.05 * z : 0));
+      // beim Gehen schwingen die Arme gegengleich zu den Beinen
+      const swing = s.moving ? Math.sin(NOW * 9 + s.id) * sg * 0.1 * z : 0;
+      ctx.lineTo(hip.x + sg * 0.24 * z + lean * 1.5 + swing, hip.y - 0.05 * z + (dazed ? Math.sin(NOW * 4 + sg) * 0.05 * z : 0));
     }
     ctx.stroke();
     if (wlen) {
@@ -1021,7 +1027,17 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
     if (!hp.isShown(u) || !inB(u.x, u.y, 30)) continue;
     ctx.fillStyle = teamColor(u.side, viewer) + (simple ? "cc" : "70");
     if (u.armored) {
-      onGroundRaw(ctx, u.x, u.y, u.heading, () => ctx.fillRect(-(u.def.look.len ?? 4) * E_VEH * 0.6, -(u.def.look.wid ?? 2) * E_VEH * 0.65, (u.def.look.len ?? 4) * E_VEH * 1.2, (u.def.look.wid ?? 2) * E_VEH * 1.3));
+      // nah heran ein feiner Rahmen in Teamfarbe statt einer Fläche
+      const Lr = (u.def.look.len ?? 4) * E_VEH, Wr = (u.def.look.wid ?? 2) * E_VEH;
+      if (z < 3.5) onGroundRaw(ctx, u.x, u.y, u.heading, () => ctx.fillRect(-Lr * 0.6, -Wr * 0.65, Lr * 1.2, Wr * 1.3));
+      else
+        onGroundRaw(ctx, u.x, u.y, u.heading, () => {
+          ctx.strokeStyle = teamColor(u.side, viewer) + "b0";
+          ctx.lineWidth = 0.18;
+          ctx.beginPath();
+          ctx.roundRect(-Lr * 0.6, -Wr * 0.62, Lr * 1.2, Wr * 1.24, 0.8);
+          ctx.stroke();
+        });
     } else {
       if (z < 3.5) {
         for (const sl of u.men) {
@@ -1286,8 +1302,9 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
           items.push({ d: cam.depth(s.x, s.y), f: () => isoBike(ctx, cam, pal, s.x, s.y, s.face) });
           return;
         }
-        const kneel = s.dig >= 0 || !!s.rescue || (s.cover >= 0 && ["wall", "corner"].includes(w.cover.points[s.cover].kind));
-        items.push({ d: cam.depth(s.x, s.y), f: () => isoMan(ctx, cam, pal, s, wl, fire, kneel) });
+        const kneel = s.dig >= 0 || !!s.rescue || !!s.kneel || (s.cover >= 0 && ["wall", "corner"].includes(w.cover.points[s.cover].kind));
+        const ready = u.alert || fire || isCrewUnit(u);
+        items.push({ d: cam.depth(s.x, s.y), f: () => isoMan(ctx, cam, pal, s, wl, fire, kneel, ready) });
       });
     }
     items.sort((a, b) => a.d - b.d);
