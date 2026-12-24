@@ -12,8 +12,16 @@ export function hash(a: number, b: number) {
 }
 
 export function shade(hex: string, f: number): string {
-  const n = parseInt(hex.slice(1), 16);
-  const r = Math.min(255, Math.round(((n >> 16) & 255) * f)), g = Math.min(255, Math.round(((n >> 8) & 255) * f)), b = Math.min(255, Math.round((n & 255) * f));
+  let r0: number, g0: number, b0: number;
+  if (hex.charCodeAt(0) === 114) {
+    // "rgb(r,g,b)" aus einem früheren shade()
+    const m = hex.slice(4, -1).split(",");
+    r0 = +m[0]; g0 = +m[1]; b0 = +m[2];
+  } else {
+    const n = parseInt(hex.slice(1), 16);
+    r0 = (n >> 16) & 255; g0 = (n >> 8) & 255; b0 = n & 255;
+  }
+  const r = Math.min(255, Math.round(r0 * f)), g = Math.min(255, Math.round(g0 * f)), b = Math.min(255, Math.round(b0 * f));
   return `rgb(${r},${g},${b})`;
 }
 

@@ -34,6 +34,15 @@ Keine Namen, Grafiken oder Werte aus Defilade oder Steel Division.
 - **Zurufe und Ton** (seit 0.7): Soldaten rufen bei Verwundung, Niederhalten, Rückzug, Feind- und Panzersichtung
   («Sanitäter!», «Kryj się!»), sichtbar als Sprechblase nur nah heran. Gefechtslärm ohne Tondateien (WebAudio), nach Entfernung
   gedämpft und mit Schallverzögerung. M schaltet den Ton.
+- **0.14 Laufwerk und Wannenform neu**: Jedes Kettenfahrzeug hat ein eigenes Seitenprofil (Unterwanne mit Bugform,
+  Aufbau, Motordeck, je mit eigener Breite), das in die Breite gezogen wird; jede Fläche bekommt Licht nach ihrer
+  Neigung (Sonne Nordwest). Die Kette ist ein echter Umlauf: konvexe Hülle um Treibrad, Leitrad, Laufrollen und
+  Stützrollen, in Gliedteilung abgetastet, jedes Glied eine eigene Fläche, Glieder laufen beim Fahren um, Kettenkante
+  mit Gliedfugen. Räder sind Scheiben in der Seitenebene (Reifen, Scheibe, Nabe, Bolzen), Treibrad gezahnt und drehend,
+  Leitrad mit Speichenlöchern. Federung je Modell: Blattfeder-Drehgestelle (Pz IV, 38(t)), Vickers-Federkästen (7TP),
+  Viertelfedern (Pz II), Längsträger (Pz I, TKS). Laufwerksmasse nach Seitenrissen geschätzt (Radzahl, -grösse und
+  -lage, Höhe von Treib- und Leitrad). Tarnmuster vorerst aus (Schalter CAMO), Grundfarben Panzergrau bzw. polnisches Oliv.
+  Fehler behoben: shade() auf ein Ergebnis von shade() ergab Schwarz.
 - **0.13 Panzer nach Quellen abgeglichen** (Masse aus historyofwar.org, Wikipedia, panzerworld, tanks-encyclopedia,
   armedconflicts): Länge/Breite Pz I B 4,42 × 2,06, Pz II C 4,81 × 2,22, 38(t) A 4,61 × 2,14, Pz IV B 5,92 × 2,83,
   7TP 4,56 × 2,43, TKS 2,58 × 1,78 m; Gesamthöhe (Wanne + Aufbau + Turm + Kuppel) auf 1,72 / 1,99 / 2,27 / 2,68 /
