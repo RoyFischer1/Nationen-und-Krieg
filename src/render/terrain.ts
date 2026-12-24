@@ -44,15 +44,29 @@ const FIELD: { base: RGB; alt: RGB; rows: number; kind: "stubble" | "plough" | "
   { base: [186, 168, 106], alt: [160, 142, 88], rows: 1.1, kind: "stubble" },
 ];
 
+const n1 = makeNoise(11), n2 = makeNoise(23), n3 = makeNoise(37);
+/** Felder: unregelmässige Streifen (Streifenflur) */
+function fieldAt(x: number, y: number) {
+  const wx = x + Math.sin(y / 90) * 20 + (n1(x / 60, y / 60) - 0.5) * 18;
+  const fx = Math.floor(wx / 170), fy = Math.floor((y + (n2(x / 70, y / 70) - 0.5) * 16) / 120);
+  return { id: fx * 1000 + fy, fx, fy };
+}
+/** Art des Feldes und Richtung der Reihen an einem Punkt (für Bewuchs wie Garbenhocken) */
+export function fieldInfo(x: number, y: number) {
+  const f = fieldAt(x, y);
+  const k = FIELD[Math.floor(hash(f.fx, f.fy) * FIELD.length)];
+  const ang = hash(f.fy, f.fx) > 0.5 ? 0.15 : Math.PI / 2 + 0.1;
+  return { kind: k.kind, ang, id: f.id };
+}
+/** Geländeart wie in der Bodenfarbe (mit ausgefransten Rändern) */
+export function groundKind(m: GameMap, x: number, y: number) {
+  const jx = (n2(x / 11 + 50, y / 11) - 0.5) * 16, jy = (n1(x / 11, y / 11 + 50) - 0.5) * 16;
+  const cx = Math.max(0, Math.min(m.w - 1, Math.floor((x + jx) / m.cell))), cy = Math.max(0, Math.min(m.h - 1, Math.floor((y + jy) / m.cell)));
+  return m.terrain[cy * m.w + cx];
+}
+
 /** Farbe des Bodens an (x, y) in Metern; px/py nur für das Pixelkorn */
 function makeSampler(m: GameMap) {
-  const n1 = makeNoise(11), n2 = makeNoise(23), n3 = makeNoise(37);
-  // Felder: unregelmässige Streifen (Streifenflur), je Feld eine Richtung der Reihen
-  const fieldAt = (x: number, y: number) => {
-    const wx = x + Math.sin(y / 90) * 20 + (n1(x / 60, y / 60) - 0.5) * 18;
-    const fx = Math.floor(wx / 170), fy = Math.floor((y + (n2(x / 70, y / 70) - 0.5) * 16) / 120);
-    return { id: fx * 1000 + fy, fx, fy };
-  };
   return (x: number, y: number, px: number, py: number, out: Uint8ClampedArray, i: number, fineScale: number) => {
     // Ränder von Wald und Dorf ausfransen statt 25-m-Kästchen
     const jx = (n2(x / 11 + 50, y / 11) - 0.5) * 16, jy = (n1(x / 11, y / 11 + 50) - 0.5) * 16;

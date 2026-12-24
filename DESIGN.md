@@ -34,6 +34,19 @@ Keine Namen, Grafiken oder Werte aus Defilade oder Steel Division.
 - **Zurufe und Ton** (seit 0.7): Soldaten rufen bei Verwundung, Niederhalten, Rückzug, Feind- und Panzersichtung
   («Sanitäter!», «Kryj się!»), sichtbar als Sprechblase nur nah heran. Gefechtslärm ohne Tondateien (WebAudio), nach Entfernung
   gedämpft und mit Schallverzögerung. M schaltet den Ton.
+- **Grafik 0.11 (realitätsnäher)**:
+  - Bäume nach Art: Kiefer (langer rötlicher Stamm, Krone oben), Fichte (gezackte Etagen), Eiche (dichte runde Krone),
+    Birke (weisser Stamm mit schwarzen Streifen, lockere Krone, schon etwas gelb). Je Zoomstufe einmal gezeichnet.
+  - Bewuchs und Kleinkram: Garbenhocken in Reihen auf den Stoppelfeldern, Büsche an Waldrändern und Feldrainen,
+    Heuschober an den Scheunen, Ziehbrunnen (żuraw), Holzstösse, Leiterwagen.
+  - Hecken als Blätterwand, Lattenzäune mit Pfosten, Querlatten und einzelnen fehlenden Latten, gekalkte Mauern mit
+    Abdeckung; alles in der Tiefensortierung (vorher flache Balken).
+  - Weiche Schatten (Weichzeichner nah heran), Kontaktschatten an den Mauern, lange Kiefernschatten.
+  - Figuren: Höhe und Breite im gleichen Massstab (vorher zu gedrungen), Grösse je Mann ±5 %, Gasmaskenbüchse bzw.
+    -tasche, Feldflasche, Brotbeutel; Massstab der Männer passt zu den Fahrzeugen.
+  - Fahrzeuge: Schlamm an der Wannenseite, Staub auf dem Deck, Kantenlicht, Scheinwerfer, Antenne bei deutschen Panzern;
+    Ketten- und Reifenspuren im Boden (verblassen in 3 min), Auspuffqualm beim Fahren.
+  - Farbgebung eines Spätsommernachmittags (leicht warm), dunklere Bildränder, Dunst oben.
 - **Nahkampf 0.10 (wie Defilade)**:
   - Handgranaten: Schützen von Infanterie und Aufklärung tragen je eine (aufgefüllt beim HQ oder Stützpunkt). Ist ein Ziel
     6–28 m entfernt, wirft die Gruppe höchstens alle 5 s eine (Chance 30 % je Gelegenheit, Streuung 0,6 m + 9 % der Weite).

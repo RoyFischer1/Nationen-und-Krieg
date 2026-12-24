@@ -194,6 +194,39 @@ export function drawVehicle(ctx: CanvasRenderingContext2D, cam: Camera, u: VehSt
   ctx.lineWidth = Math.max(0.5, 0.05 * z);
   ctx.stroke();
   camo(deck * E);
+  // Verschmutzung: Schlamm an der Wannenseite, Staub auf dem Deck, helle Kanten
+  if (!burnt) {
+    const sdy = F.side * (Wd / 2 - trackW * 0.55);
+    const m0 = F.W(-L / 2 + 0.2, sdy), m1 = F.W(L / 2 - 0.9, sdy);
+    const q = [cam.toScreen(m0.x, m0.y, deck * 0.86 * E), cam.toScreen(m1.x, m1.y, deck * 0.86 * E), cam.toScreen(m1.x, m1.y, deck * 0.95 * E), cam.toScreen(m0.x, m0.y, deck * 0.95 * E)];
+    const mud = ctx.createLinearGradient(q[0].x, q[0].y, q[3].x, q[3].y);
+    mud.addColorStop(0, "rgba(92,74,48,0.55)");
+    mud.addColorStop(1, "rgba(92,74,48,0)");
+    ctx.fillStyle = mud;
+    ctx.beginPath();
+    q.forEach((p2, i) => (i ? ctx.lineTo(p2.x, p2.y) : ctx.moveTo(p2.x, p2.y)));
+    ctx.fill();
+    onGround(ctx, cam, u.x, u.y, u.heading, deck * E + 0.01, () => {
+      for (let k = 0; k < 7; k++) {
+        ctx.fillStyle = `rgba(170,150,110,${0.1 + hash(id, k + 40) * 0.12})`;
+        ctx.beginPath();
+        ctx.ellipse((hash(id, k + 20) - 0.5) * L * 0.8 * E, (hash(k + 20, id) - 0.5) * Wd * 0.5 * E, 0.5 * E, 0.3 * E, hash(k, id) * 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    });
+    if (near) {
+      // Kantenlicht an der Oberkante der Wanne
+      const e0 = F.W(-L / 2 + 0.2, -F.side * (Wd / 2 - trackW * 0.55)), e1 = F.W(L / 2 - 0.9, -F.side * (Wd / 2 - trackW * 0.55));
+      const e2 = F.W(-L / 2 + 0.2, sdy), e3 = F.W(L / 2 - 0.9, sdy);
+      line3(ctx, cam, e2.x, e2.y, deck * E, e3.x, e3.y, deck * E, "rgba(255,255,240,0.18)", Math.max(0.6, 0.04 * z));
+      line3(ctx, cam, e0.x, e0.y, deck * E, e1.x, e1.y, deck * E, "rgba(255,255,240,0.1)", Math.max(0.6, 0.04 * z));
+      // Scheinwerfer auf den Kotflügeln
+      for (const sg of [-1, 1]) {
+        const hl = F.W(L / 2 - 0.45, sg * (Wd / 2 - 0.25));
+        prism(ctx, cam, circle(hl.x, hl.y, 0.12 * E, 8), deck * 0.86 * E, deck * 0.86 * E + 0.22 * E, "#2a2a26", "#4a4a44");
+      }
+    }
+  }
   if (near) {
     // Motordeck: Lüftungsgitter, Auspuff am Heck, Werkzeug auf dem Kotflügel, Fahrersehklappe
     onGround(ctx, cam, u.x, u.y, u.heading, deck * E, () => {
@@ -279,6 +312,12 @@ export function drawVehicle(ctx: CanvasRenderingContext2D, cam: Camera, u: VehSt
       const ck = cam.toScreen(tx - bs * sd * R * 0.88 * E - ba * R * 0.15 * E, ty + ba * sd * R * 0.88 * E - bs * R * 0.15 * E, deck * E + th * 0.5);
       cross(ctx, ck, 0.14 * z);
     }
+  }
+  // Antenne (deutsche Panzer mit Funk), leicht nach hinten gebogen
+  if (u.side === "DE" && !burnt && z > 5) {
+    const an = F.W(-L * 0.3, -F.side * (Wd / 2 - 0.3));
+    const top = { x: an.x - F.ca * 0.4 * E, y: an.y - F.sa * 0.4 * E };
+    line3(ctx, cam, an.x, an.y, deck * E, top.x, top.y, deck * E + 2.2 * E, "rgba(30,30,28,0.8)", Math.max(0.6, 0.025 * z));
   }
   if (firing && !burnt) {
     const tp = cam.toScreen(tx + ba * (bl + 0.4 * E), ty + bs * (bl + 0.4 * E), bh);

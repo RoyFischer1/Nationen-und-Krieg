@@ -23,6 +23,7 @@ import { drawBasesGround, drawFlag, teamColor, zoneLabel } from "./bases";
 import { BUILDINGS, type Building } from "../sim/world";
 import { V, flash, hash, line3, onGround, prism, rect, shade } from "./prim";
 import { drawVehicle } from "./vehicles";
+import { drawBarrierPiece, drawProp, drawTreeSprite, propsIn } from "./flora";
 import { TerrainTiles, crossingSpans, grainTexture } from "./terrain";
 import { Effects, bloodPool } from "./effects";
 import { drawIsoHouse, drawYards, drawHouseShadows, houseOverlay } from "./houses";
@@ -40,7 +41,7 @@ function setScale(cam: Camera) {
   V.y = cam.vy;
   V.zoom = cam.zoom;
   const t = Math.max(0, Math.min(1, (cam.zoom - 2) / 5));
-  E_MAN = 2.4 - 0.6 * t;
+  E_MAN = 2.2 - 0.72 * t;
   E_VEH = 2.3 - 0.9 * t;
 }
 
@@ -53,6 +54,7 @@ export interface IsoHelpers {
 }
 
 let detailPat: CanvasPattern | null = null;
+let vignette: HTMLCanvasElement | null = null;
 let effects = new Effects();
 let effectsWorld: unknown = null;
 let tiles: TerrainTiles | null = null;
@@ -67,40 +69,7 @@ const SHOUT: Record<Nation, Record<"medic" | "cover" | "tank" | "retreat" | "con
 
 // ------------------------------------------------------------------ Häuser und Bäume
 
-// Bäume sind von allen Seiten gleich: einmal je Zoomstufe in ein Bild zeichnen und dann nur noch kopieren
-const treeCache = new Map<string, { c: HTMLCanvasElement; ox: number; oy: number }>();
-let treeZoom = 0;
-function drawTreeCached(ctx: CanvasRenderingContext2D, cam: Camera, t: Tree, k: number, alpha: number) {
-  const zq = Math.round(Math.log(cam.zoom) * 40) / 40;
-  if (zq !== treeZoom) {
-    treeCache.clear();
-    treeZoom = zq;
-  }
-  const z = Math.exp(zq);
-  const rq = Math.round(t.r * 4) / 4;
-  const variant = Math.floor(hash(Math.round(t.x * 3), Math.round(t.y * 3)) * 4);
-  const key = `${t.conifer ? 1 : 0}${k % 2}${variant}${rq}`;
-  let e = treeCache.get(key);
-  if (!e) {
-    const w = Math.ceil(rq * 2.6 * z + 4), h = Math.ceil((t.conifer ? 13 : 3.5 + rq * 2.6 + 1) * 0.9 * z + rq * z + 6);
-    const c = document.createElement("canvas");
-    c.width = w;
-    c.height = h;
-    const g = c.getContext("2d")!;
-    const ox = w / 2, oy = h - 2;
-    const fake = { zoom: z, toScreen: (_x: number, _y: number, hh = 0) => ({ x: ox, y: oy - hh * ISO_H * z }) } as unknown as Camera;
-    // Variante über die Lage festlegen (gleiche Form für gleiche Variante)
-    drawIsoTree(g, fake, { x: variant * 0.37, y: variant * 0.21, r: rq, conifer: t.conifer }, k, 1);
-    e = { c, ox, oy };
-    treeCache.set(key, e);
-  }
-  const b = cam.toScreen(t.x, t.y, 0);
-  ctx.globalAlpha = alpha;
-  ctx.drawImage(e.c, b.x - e.ox, b.y - e.oy);
-  ctx.globalAlpha = 1;
-}
-
-function drawIsoTree(ctx: CanvasRenderingContext2D, cam: Camera, t: Tree, k: number, alpha: number) {
+export function drawIsoTree(ctx: CanvasRenderingContext2D, cam: Camera, t: Tree, k: number, alpha: number) {
   const z = cam.zoom;
   const trunkH = t.conifer ? 2.5 : 3.5;
   line3(ctx, cam, t.x, t.y, 0, t.x, t.y, trunkH + 1, "#4a3826", Math.max(1, 0.45 * z));
@@ -304,7 +273,9 @@ function isoMan(ctx: CanvasRenderingContext2D, cam: Camera, p: Palette, s: Soldi
   const dazed = !!s.daze && s.daze > NOW;
   const sway = dazed ? Math.sin(NOW * 3.1 + s.id) * 0.35 : 0;
   const x = s.x + sway * 0.5, y = s.y;
-  const H = (v: number) => cam.toScreen(x, y, v * (kneel ? 0.72 : 1));
+  // Höhen und Breiten im gleichen Massstab (vorher waren die Figuren zu gedrungen)
+  const sz = E_MAN * (0.95 + hash(s.id, 77) * 0.1);
+  const H = (v: number) => cam.toScreen(x, y, v * sz * (kneel ? 0.72 : 1));
   const foot = cam.toScreen(x, y, 0);
   const hip = H(0.92), chest = H(1.25), shoulder = H(1.42), head = H(1.62);
   const near = z > 9;
@@ -368,7 +339,39 @@ function isoMan(ctx: CanvasRenderingContext2D, cam: Camera, p: Palette, s: Soldi
       ctx.stroke();
     }
   };
-  if (!away) pack();
+  // Gasmaskenbüchse (deutsch, geriffelte Blechdose) bzw. Gasmaskentasche, Feldflasche, Brotbeutel
+  const gear = () => {
+    if (!near) return;
+    const gx = hip.x - sideX * 0.2 * z + lean, gy = hip.y - 0.02 * z;
+    if (de) {
+      ctx.fillStyle = "#59604e";
+      ctx.beginPath();
+      ctx.roundRect(gx - 0.07 * z, gy - 0.05 * z, 0.14 * z, 0.3 * z, 0.06 * z);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(0,0,0,0.3)";
+      ctx.lineWidth = Math.max(0.5, 0.015 * z);
+      for (let k = 1; k < 4; k++) {
+        ctx.beginPath();
+        ctx.moveTo(gx - 0.07 * z, gy - 0.05 * z + k * 0.075 * z);
+        ctx.lineTo(gx + 0.07 * z, gy - 0.05 * z + k * 0.075 * z);
+        ctx.stroke();
+      }
+    } else {
+      ctx.fillStyle = "#6a6440";
+      ctx.fillRect(gx - 0.09 * z, gy - 0.02 * z, 0.18 * z, 0.18 * z);
+    }
+    // Feldflasche und Brotbeutel an der anderen Seite
+    ctx.fillStyle = "#4a4434";
+    ctx.beginPath();
+    ctx.ellipse(hip.x + sideX * 0.2 * z + lean, hip.y + 0.06 * z, 0.06 * z, 0.09 * z, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = shade(p.uniform, 0.8);
+    ctx.fillRect(hip.x + sideX * 0.05 * z - 0.07 * z + lean, hip.y + 0.02 * z, 0.14 * z, 0.12 * z);
+  };
+  if (!away) {
+    pack();
+    gear();
+  }
   // Feldbluse: Schultern breiter als die Hüfte, links etwas heller (Licht von Nordwesten)
   const torso = (col: string) => {
     ctx.fillStyle = col;
@@ -399,7 +402,10 @@ function isoMan(ctx: CanvasRenderingContext2D, cam: Camera, p: Palette, s: Soldi
     ctx.fillRect(hip.x - 0.16 * z, hip.y - 0.1 * z, 0.1 * z, 0.09 * z);
     ctx.fillRect(hip.x + 0.06 * z, hip.y - 0.1 * z, 0.1 * z, 0.09 * z);
   }
-  if (away) pack();
+  if (away) {
+    gear();
+    pack();
+  }
   // Waffe und Arme
   const aimH = kneel ? 1.0 : 1.3;
   const throwing = s.throwAt !== undefined && NOW - s.throwAt < 0.55;
@@ -452,8 +458,8 @@ function isoMan(ctx: CanvasRenderingContext2D, cam: Camera, p: Palette, s: Soldi
     ctx.lineTo(bot.x + (top.x - bot.x) * 0.3, bot.y + (top.y - bot.y) * 0.3);
     ctx.stroke();
   } else if (wlen && !dazed) {
-    const dir = cam.toScreen(x + fx * wlen * E_MAN, y + fy * wlen * E_MAN, aimH);
-    const back = cam.toScreen(x - fx * 0.22 * E_MAN, y - fy * 0.22 * E_MAN, aimH - 0.06);
+    const dir = cam.toScreen(x + fx * wlen * E_MAN, y + fy * wlen * E_MAN, aimH * sz);
+    const back = cam.toScreen(x - fx * 0.22 * E_MAN, y - fy * 0.22 * E_MAN, (aimH - 0.06) * sz);
     ctx.strokeStyle = "#5b3e24";
     ctx.lineWidth = Math.max(1.2, 0.09 * z);
     ctx.beginPath();
@@ -857,6 +863,7 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
     effects = new Effects();
     effectsWorld = w;
   }
+  effects.vehScale = E_VEH;
   effects.update(w);
   const m = w.map;
   const z = cam.zoom;
@@ -1137,26 +1144,7 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
   // ---------------------------------------------------------- 2. Hecken, Zäune, Mauern
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   if (detail) {
-    for (const b of m.barriers) {
-      const mx = (b.x0 + b.x1) / 2, my = (b.y0 + b.y1) / 2;
-      if (!inB(mx, my, Math.hypot(b.x1 - b.x0, b.y1 - b.y0) / 2)) continue;
-      const h = b.kind === "hedge" ? 1.8 : b.kind === "wall" ? 1.4 : 1.1;
-      const col = b.kind === "hedge" ? "#3d5a2c" : b.kind === "wall" ? "#a09c92" : "#6e5638";
-      if (b.kind === "fence") {
-        const len = Math.hypot(b.x1 - b.x0, b.y1 - b.y0);
-        for (let d = 0; d <= len; d += 2.5) {
-          const x = b.x0 + ((b.x1 - b.x0) * d) / len, y = b.y0 + ((b.y1 - b.y0) * d) / len;
-          line3(ctx, cam, x, y, 0, x, y, h, "#4a3a26", Math.max(1, 0.15 * z));
-        }
-        line3(ctx, cam, b.x0, b.y0, h * 0.85, b.x1, b.y1, h * 0.85, col, Math.max(1, 0.12 * z));
-        line3(ctx, cam, b.x0, b.y0, h * 0.4, b.x1, b.y1, h * 0.4, col, Math.max(1, 0.12 * z));
-        continue;
-      }
-      const th = b.kind === "hedge" ? 1.3 : 0.6;
-      const dx = b.x1 - b.x0, dy = b.y1 - b.y0, l = Math.hypot(dx, dy);
-      const nx = (-dy / l) * th / 2, ny = (dx / l) * th / 2;
-      prism(ctx, cam, [{ x: b.x0 + nx, y: b.y0 + ny }, { x: b.x1 + nx, y: b.y1 + ny }, { x: b.x1 - nx, y: b.y1 - ny }, { x: b.x0 - nx, y: b.y0 - ny }], 0, h, shade(col, 1.2), col);
-    }
+    // als aufrechte Körper in der Tiefensortierung (Abschnitt 3)
   } else {
     ctx.setTransform(...ground);
     for (const b of m.barriers) drawBarrier(ctx, b, false);
@@ -1196,9 +1184,9 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
       items.push({ d: depth - Math.min(h.w, h.h) * 0.3, f: () => drawIsoHouse(ctx, cam, h, occupied.has(hi) || hidesUnit || hoverHouse === hi, w.time) });
     });
     // Bäume: halbtransparent, wenn eigene Einheiten im Wald stehen
-    m.trees.forEach((t, k) => {
+    m.trees.forEach((t) => {
       if (!inB(t.x, t.y, 10)) return;
-      items.push({ d: cam.depth(t.x, t.y), f: () => drawTreeCached(ctx, cam, t, k, z > 2.5 ? 0.8 : 0.95) });
+      items.push({ d: cam.depth(t.x, t.y), f: () => drawTreeSprite(ctx, cam, t, z > 2.5 ? 0.85 : 0.95) });
     });
     // Hauptquartier: Gutshaus als Gefechtsstand, Zelte, Lastwagenplatz
     for (const side of ["DE", "PL"] as Nation[]) {
@@ -1224,6 +1212,24 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
       if (viewer && bd.side !== viewer && !bd.seen?.[viewer]) continue;
       if (!inB(bd.x, bd.y, 20)) continue;
       items.push({ d: cam.depth(bd.x, bd.y), f: () => drawBuilding(ctx, cam, bd) });
+    }
+    // Hecken, Lattenzäune, Mauern in Stücken von höchstens 4 m, damit die Tiefe stimmt
+    for (const b of m.barriers) {
+      const len = Math.hypot(b.x1 - b.x0, b.y1 - b.y0);
+      if (!inB((b.x0 + b.x1) / 2, (b.y0 + b.y1) / 2, len / 2 + 4)) continue;
+      const n = Math.max(1, Math.ceil(len / 4));
+      for (let k = 0; k < n; k++) {
+        const d0 = (len * k) / n, d1 = (len * (k + 1)) / n, dm = (d0 + d1) / 2;
+        const x = b.x0 + ((b.x1 - b.x0) * dm) / len, y = b.y0 + ((b.y1 - b.y0) * dm) / len;
+        if (!inB(x, y, 3)) continue;
+        items.push({ d: cam.depth(x, y), f: () => drawBarrierPiece(ctx, cam, b, d0, d1) });
+      }
+    }
+    // Bewuchs und Kleinkram: Garbenhocken, Büsche, Heuschober, Brunnen, Holzstösse, Wagen
+    if (z > 2.6) for (const p of propsIn(m, B)) {
+      if (p.kind === "stook" && z < 3.4) continue;
+      if (!inB(p.x, p.y, 6)) continue;
+      items.push({ d: cam.depth(p.x, p.y), f: () => drawProp(ctx, cam, p) });
     }
     // Holzbrücken: Fahrbahn mit Bohlen, Geländer, Joche im Wasser
     for (const sp of crossingSpans(m)) {
@@ -1341,6 +1347,30 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
   }
   effects.draw(ctx, cam, w);
   effects.drawSmokes(ctx, cam, w);
+  // Farbgebung wie ein Spätsommernachmittag: leicht warm, Ränder etwas dunkler, ferne Dinge im Dunst
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalCompositeOperation = "multiply";
+  ctx.fillStyle = "rgb(255,247,234)";
+  ctx.fillRect(0, 0, cam.W, cam.H);
+  ctx.globalCompositeOperation = "source-over";
+  if (!vignette || vignette.width !== cam.W || vignette.height !== cam.H) {
+    vignette = document.createElement("canvas");
+    vignette.width = cam.W;
+    vignette.height = cam.H;
+    const vg = vignette.getContext("2d")!;
+    const gr = vg.createRadialGradient(cam.W / 2, cam.H / 2, Math.min(cam.W, cam.H) * 0.35, cam.W / 2, cam.H / 2, Math.hypot(cam.W, cam.H) * 0.6);
+    gr.addColorStop(0, "rgba(0,0,0,0)");
+    gr.addColorStop(1, "rgba(10,12,8,0.32)");
+    vg.fillStyle = gr;
+    vg.fillRect(0, 0, cam.W, cam.H);
+    // oben ein Hauch Dunst (weiter weg)
+    const hz = vg.createLinearGradient(0, 0, 0, cam.H * 0.35);
+    hz.addColorStop(0, "rgba(210,215,215,0.12)");
+    hz.addColorStop(1, "rgba(210,215,215,0)");
+    vg.fillStyle = hz;
+    vg.fillRect(0, 0, cam.W, cam.H * 0.35);
+  }
+  ctx.drawImage(vignette, 0, 0);
 
   // ---------------------------------------------------------- 4. Beschriftungen (keine taktischen Zeichen)
   const flagH = Math.min(42, Math.max(18, 8 * ISO_H * z));

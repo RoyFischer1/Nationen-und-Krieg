@@ -3,7 +3,7 @@
 import { ISO_H, type Camera } from "./camera";
 
 /** Blickrichtung der Kamera (für Drehung mit Q/E) und Zoom des aktuellen Bildes */
-export const V = { x: Math.SQRT1_2, y: Math.SQRT1_2, zoom: 1 };
+export const V = { x: Math.SQRT1_2, y: Math.SQRT1_2, zoom: 1, grain: true };
 
 export function hash(a: number, b: number) {
   let h = (a * 374761393 + b * 668265263) | 0;
@@ -49,7 +49,7 @@ export function prism(ctx: CanvasRenderingContext2D, cam: Camera, poly: P3[], z0
     ctx.lineTo(p3.x, p3.y);
     ctx.closePath();
     ctx.fill();
-    if (V.zoom > 4) grainFill(ctx, 0.5);
+    if (V.zoom > 4 && V.grain) grainFill(ctx, 0.5);
   }
   ctx.fillStyle = top;
   ctx.beginPath();

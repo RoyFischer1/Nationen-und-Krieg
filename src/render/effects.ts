@@ -48,10 +48,26 @@ function puff(r: number, g: number, b: number): HTMLCanvasElement {
   return c;
 }
 
+interface Mark {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  /** halber Abstand der Ketten bzw. Räder in m */
+  half: number;
+  t0: number;
+  track: boolean;
+}
+
 export class Effects {
   private parts: Particle[] = [];
   private seen = -1;
   private last = 0;
+  /** Spuren von Ketten und Rädern im Boden */
+  private marks: Mark[] = [];
+  private lastPos = new Map<number, { x: number; y: number; ex: number }>();
+  /** Vergrösserung der Fahrzeuge (aus der Kamera), damit die Spuren unter den Ketten liegen */
+  vehScale = 1.4;
 
   /** neue Explosionen in Partikel umsetzen und alle Partikel weiterrechnen */
   update(w: World) {
@@ -63,6 +79,29 @@ export class Effects {
       this.spawnBoom(f.x0, f.y0, f.r, f.t0, Math.round(f.x0 * 7 + f.y0 * 13 + f.t0 * 100));
     }
     this.seen = now;
+    // Fahrspuren und Auspuffqualm
+    for (const u of w.units) {
+      if (!u.armored && !u.lorry && u.def.mobility !== "wheel") continue;
+      if (u.dead) continue;
+      const lp = this.lastPos.get(u.id);
+      if (!lp) {
+        this.lastPos.set(u.id, { x: u.x, y: u.y, ex: now });
+        continue;
+      }
+      const d = Math.hypot(u.x - lp.x, u.y - lp.y);
+      if (d > 1.2) {
+        if (d < 15) this.marks.push({ x0: lp.x, y0: lp.y, x1: u.x, y1: u.y, half: ((u.def.look.wid ?? 2.2) / 2 - 0.25) * this.vehScale, t0: now, track: u.def.mobility === "track" });
+        lp.x = u.x;
+        lp.y = u.y;
+      }
+      if (u.moving && now - lp.ex > 0.22) {
+        lp.ex = now;
+        const L = ((u.def.look.len ?? 4.5) / 2) * this.vehScale;
+        const ex = u.x - Math.cos(u.heading) * L, ey = u.y - Math.sin(u.heading) * L;
+        this.parts.push({ x: ex, y: ey, h: 1.2, vx: -Math.cos(u.heading) * 0.6, vy: -Math.sin(u.heading) * 0.6, vh: 1.2, t0: now, life: 2.2, size: 0.45, kind: "smoke", rot: 0 });
+      }
+    }
+    if (this.marks.length > 3000) this.marks.splice(0, this.marks.length - 3000);
     const g = 9.81;
     for (const p of this.parts) {
       if (p.kind === "smoke" || p.kind === "fire") {
@@ -116,8 +155,42 @@ export class Effects {
     }
   }
 
-  /** Boden: Druckwellenring und Russ */
+  /** Boden: Fahrspuren, Druckwellenring */
   drawGround(ctx: CanvasRenderingContext2D, w: World) {
+    // Ketten- und Reifenspuren, nach drei Minuten verblasst
+    if (this.marks.length) {
+      ctx.lineCap = "butt";
+      for (const mk of this.marks) {
+        const age = w.time - mk.t0;
+        if (age > 180) continue;
+        const a = (1 - age / 180) * (mk.track ? 0.32 : 0.22);
+        const dx = mk.x1 - mk.x0, dy = mk.y1 - mk.y0, l = Math.hypot(dx, dy) || 1;
+        const nx = (-dy / l) * mk.half, ny = (dx / l) * mk.half;
+        ctx.strokeStyle = `rgba(62,50,34,${a})`;
+        ctx.lineWidth = mk.track ? 0.42 * (this.vehScale / 1.4) : 0.25;
+        ctx.beginPath();
+        ctx.moveTo(mk.x0 + nx, mk.y0 + ny);
+        ctx.lineTo(mk.x1 + nx, mk.y1 + ny);
+        ctx.moveTo(mk.x0 - nx, mk.y0 - ny);
+        ctx.lineTo(mk.x1 - nx, mk.y1 - ny);
+        ctx.stroke();
+        if (mk.track) {
+          // Stollenabdrücke
+          ctx.strokeStyle = `rgba(40,32,22,${a * 0.8})`;
+          ctx.lineWidth = 0.08;
+          ctx.beginPath();
+          for (let d = 0; d < l; d += 0.35) {
+            const x = mk.x0 + (dx * d) / l, y = mk.y0 + (dy * d) / l;
+            for (const sg of [-1, 1]) {
+              ctx.moveTo(x + nx * sg - (nx / mk.half) * 0.2, y + ny * sg - (ny / mk.half) * 0.2);
+              ctx.lineTo(x + nx * sg + (nx / mk.half) * 0.2, y + ny * sg + (ny / mk.half) * 0.2);
+            }
+          }
+          ctx.stroke();
+        }
+      }
+      ctx.lineCap = "round";
+    }
     for (const f of w.fx) {
       if (f.kind !== "boom") continue;
       const age = w.time - f.t0;
@@ -150,7 +223,7 @@ export class Effects {
       ctx.fillStyle = g;
       ctx.fillRect(c.x - R, c.y - R, R * 2, R * 2);
     }
-    const grey = puff(120, 112, 100), dust = puff(150, 132, 104), fireP = puff(255, 150, 50);
+    const grey = puff(120, 112, 100), dust = puff(150, 132, 104), fireP = puff(255, 150, 50), exhaust = puff(70, 68, 64);
     // erst Rauch (hinten), dann Feuer, dann Brocken
     const sorted = this.parts;
     for (const p of sorted) {
@@ -160,8 +233,9 @@ export class Effects {
       const c = cam.toScreen(p.x, p.y, p.h);
       if (p.kind === "smoke") {
         const s = p.size * (1 + k * 2.2) * z;
-        ctx.globalAlpha = Math.min(1, age * 4) * (1 - k) * 0.55;
-        ctx.drawImage(k < 0.25 ? grey : dust, c.x - s, c.y - s, s * 2, s * 2);
+        const small = p.size < 1;
+        ctx.globalAlpha = Math.min(1, age * 4) * (1 - k) * (small ? 0.4 : 0.55);
+        ctx.drawImage(small ? exhaust : k < 0.25 ? grey : dust, c.x - s, c.y - s, s * 2, s * 2);
       } else if (p.kind === "fire") {
         const s = p.size * (1 + k * 1.4) * z;
         ctx.globalAlpha = (1 - k) * 0.95;

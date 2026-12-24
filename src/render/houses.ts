@@ -663,22 +663,28 @@ export function drawYards(ctx: CanvasRenderingContext2D, m: { yards: { x: number
     if (y.kind === "garden") {
       ctx.fillStyle = "#8c7650";
       ctx.fillRect(-y.w / 2, -y.h / 2, y.w, y.h);
-      // Beete mit Kohl und Kartoffeln, dazwischen Wege
-      for (let lx = -y.w / 2 + 1; lx < y.w / 2 - 0.5; lx += 1.8) {
-        ctx.fillStyle = "#6f8a45";
-        ctx.fillRect(lx, -y.h / 2 + 0.8, 0.7, y.h - 1.6);
+      // Beete mit Kohl und Kartoffeln, dazwischen Wege (in einem Pfad, das spart viel Zeit)
+      ctx.fillStyle = "#6f8a45";
+      ctx.beginPath();
+      for (let lx = -y.w / 2 + 1; lx < y.w / 2 - 0.5; lx += 1.8) ctx.rect(lx, -y.h / 2 + 0.8, 0.7, y.h - 1.6);
+      ctx.fill();
+      if (V.zoom > 4) {
         ctx.fillStyle = "rgba(90,120,55,0.9)";
-        for (let ly = -y.h / 2 + 1.2; ly < y.h / 2 - 1; ly += 0.9) {
-          ctx.beginPath();
-          ctx.arc(lx + 0.35, ly, 0.32, 0, Math.PI * 2);
-          ctx.fill();
-        }
+        ctx.beginPath();
+        for (let lx = -y.w / 2 + 1; lx < y.w / 2 - 0.5; lx += 1.8)
+          for (let ly = -y.h / 2 + 1.2; ly < y.h / 2 - 1; ly += 0.9) {
+            ctx.moveTo(lx + 0.67, ly);
+            ctx.arc(lx + 0.35, ly, 0.32, 0, Math.PI * 2);
+          }
+        ctx.fill();
       }
     } else {
       ctx.fillStyle = "rgba(120,150,80,0.7)";
       ctx.fillRect(-y.w / 2, -y.h / 2, y.w, y.h);
       ctx.fillStyle = "rgba(240,235,200,0.35)"; // Fallobst und Blüten im Gras
-      for (let k = 0; k < 20; k++) ctx.fillRect((hash(k, Math.round(y.x)) - 0.5) * y.w, (hash(Math.round(y.y), k) - 0.5) * y.h, 0.25, 0.25);
+      ctx.beginPath();
+      for (let k = 0; k < 20; k++) ctx.rect((hash(k, Math.round(y.x)) - 0.5) * y.w, (hash(Math.round(y.y), k) - 0.5) * y.h, 0.25, 0.25);
+      ctx.fill();
     }
     ctx.restore();
   }
@@ -701,12 +707,31 @@ function hull(pts: P3[]): P3[] {
   return lo.slice(0, -1).concat(hi.slice(0, -1));
 }
 
-/** Schatten aller Häuser und Bäume im Ausschnitt, in Weltkoordinaten (Bodentransformation aktiv) */
+/**
+ * Schatten aller Häuser und Bäume im Ausschnitt, in Weltkoordinaten (Bodentransformation aktiv).
+ * Weiche Ränder: die Formen werden weit ausserhalb gezeichnet und nur ihr verwischter Schatten
+ * (shadowBlur) ins Bild verschoben.
+ */
 export function drawHouseShadows(ctx: CanvasRenderingContext2D, houses: House[], trees: Tree[], B: { x0: number; y0: number; x1: number; y1: number }, extra: { x: number; y: number; a: number; w: number; h: number; H: number }[] = []) {
-  ctx.fillStyle = "rgba(18,24,14,0.26)";
+  const T = ctx.getTransform();
+  const scale = Math.hypot(T.a, T.b);
+  // weiche Ränder nur nah heran (der Weichzeichner ist teuer); weiter weg einfache Flächen
+  const soft = scale > 3;
+  const OFF = soft ? 100000 : 0;
+  ctx.save();
+  const setShadow = (col: string, blur: number) => {
+    if (soft) {
+      ctx.shadowOffsetX = -T.a * OFF;
+      ctx.shadowOffsetY = -T.b * OFF;
+      ctx.shadowBlur = blur;
+      ctx.shadowColor = col;
+      ctx.fillStyle = "#000";
+    } else ctx.fillStyle = col;
+  };
+  setShadow("rgba(18,24,14,0.34)", Math.max(1.5, scale * 0.9));
   ctx.beginPath();
   const add = (x: number, y: number, a: number, w: number, hh: number, H: number) => {
-    const foot = rect(x, y, a, w, hh);
+    const foot = rect(x + OFF, y, a, w, hh);
     const top = foot.map((p) => ({ x: p.x + SUN.x * H, y: p.y + SUN.y * H }));
     const hl = hull(foot.concat(top));
     hl.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
@@ -724,17 +749,32 @@ export function drawHouseShadows(ctx: CanvasRenderingContext2D, houses: House[],
   }
   for (const e of extra) add(e.x, e.y, e.a, e.w, e.h, e.H);
   ctx.fill();
-  // Bäume: Kronenschatten als Ellipse
-  ctx.fillStyle = "rgba(18,24,14,0.22)";
+  // Kontaktschatten direkt an den Mauern (Umgebungsverdeckung)
+  setShadow("rgba(10,14,8,0.35)", Math.max(1, scale * 0.5));
   ctx.beginPath();
-  for (const t of trees) {
-    if (t.x < B.x0 - 20 || t.x > B.x1 + 10 || t.y < B.y0 - 20 || t.y > B.y1 + 10) continue;
-    const H = t.conifer ? 8 : 5.5;
-    const cx = t.x + SUN.x * H, cy = t.y + SUN.y * H;
-    ctx.moveTo(cx + t.r * 1.1, cy);
-    ctx.ellipse(cx, cy, t.r * 1.1, t.r * 0.85, 0.6, 0, Math.PI * 2);
+  for (const h of houses) {
+    if (h.ruin || h.x < B.x0 - 20 || h.x > B.x1 + 20 || h.y < B.y0 - 20 || h.y > B.y1 + 20) continue;
+    rect(h.x + OFF, h.y, h.a, h.w + 0.8, h.h + 0.8).forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.closePath();
   }
   ctx.fill();
+  // Bäume: Kronenschatten, für Kiefern lang gestreckt
+  setShadow("rgba(18,24,14,0.28)", Math.max(2, scale * 1.4));
+  ctx.beginPath();
+  if (scale > 2.2) for (const t of trees) {
+    if (t.x < B.x0 - 25 || t.x > B.x1 + 10 || t.y < B.y0 - 25 || t.y > B.y1 + 10) continue;
+    const H = t.conifer ? 11 : 6.5;
+    const cx = t.x + SUN.x * H + OFF, cy = t.y + SUN.y * H;
+    ctx.moveTo(cx + t.r * 1.2, cy);
+    ctx.ellipse(cx, cy, t.r * 1.2, t.r * 0.9, 0.6, 0, Math.PI * 2);
+    // Stammschatten
+    ctx.moveTo(t.x + OFF, t.y);
+    ctx.lineTo(t.x + OFF + SUN.x * H * 0.8 + 0.2, t.y + SUN.y * H * 0.8);
+    ctx.lineTo(t.x + OFF + SUN.x * H * 0.8 - 0.2, t.y + SUN.y * H * 0.8 + 0.3);
+    ctx.closePath();
+  }
+  ctx.fill();
+  ctx.restore();
 }
 
 /** Abzeichen über einem besetzten Haus: Männer drin / Plätze, in Teamfarbe; dazu Brandwarnung */
