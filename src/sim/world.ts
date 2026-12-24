@@ -13,7 +13,7 @@ import { ALL_UNITS, armySize, menCost, unitById } from "../data/units1939";
 import { COVER, CONCEAL, DEFAULT_MAP, SPEED_FACTOR, cellOf, generateMap, lineOfSight, terrainAt, type GameMap, type MapOptions, type Point, type Zone } from "./map";
 import { findPath } from "./pathfinding";
 import { CoverGrid } from "./cover";
-import { able, blast, fireMen, initMen, isCrew, placeMen, shootSoft, updateMen, type Soldier, type Work } from "./soldiers";
+import { able, blast, diveAway, fireMen, initMen, isCrew, placeMen, shootSoft, updateMen, type Soldier, type Work } from "./soldiers";
 import { Rng } from "./rng";
 
 export const RULES = {
@@ -112,6 +112,8 @@ export class Unit {
   moving = false;
   lastFired = -99;
   shoutAt = -99;
+  /** letzter Granatwurf der Gruppe (höchstens einer alle 5 s) */
+  grenAt = -99;
   /** Nebelhandgranaten der Gruppe */
   smoke = 0;
   crushAt = 0;
@@ -186,9 +188,25 @@ export interface Shout {
   x: number;
   y: number;
   side: Nation;
-  kind: "medic" | "cover" | "tank" | "retreat" | "contact";
+  kind: "medic" | "cover" | "tank" | "retreat" | "contact" | "grenade" | "throw";
   t: number;
 }
+
+/** Handgranate im Flug */
+export interface Grenade {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  t0: number;
+  dur: number;
+  side: Nation;
+  warned: boolean;
+  /** Stielhandgranate 24 oder wz. 33 */
+  stick: boolean;
+}
+
+export const GRENADE: Weapon = { name: "Handgranate", range: 30, rof: 1, acc: 1, he: 2.5, ap: 0, dmg: 0, supp: 20, aoe: 5 };
 
 export interface Fx {
   kind: "tracer" | "boom" | "wreck" | "muzzle" | "crater" | "body";
@@ -246,6 +264,7 @@ export class World {
   fx: Fx[] = [];
   shouts: Shout[] = [];
   smokes: Smoke[] = [];
+  grenades: Grenade[] = [];
   messages: { t: number; text: string; side: Nation | null }[] = [];
   private nextId = 1;
   private spotTimer = 0;
@@ -658,6 +677,7 @@ export class World {
     this.updateTraining(dt);
     this.updateBuildings(dt);
     this.updateFires(dt);
+    this.updateGrenades();
     this.frontTimer -= dt;
     if (this.frontTimer <= 0) {
       this.frontTimer = 2;
@@ -1098,6 +1118,48 @@ export class World {
     return false;
   }
 
+  /** Handgranate werfen (Flugzeit nach Weite) */
+  throwGrenade(u: Unit, x0: number, y0: number, x1: number, y1: number) {
+    const d = Math.hypot(x1 - x0, y1 - y0);
+    this.grenades.push({ x0, y0, x1, y1, t0: this.time, dur: 0.8 + d * 0.035, side: u.side, warned: false, stick: u.side === "DE" });
+    u.shoutAt = Math.min(u.shoutAt, this.time - 4);
+    this.shout(u, "throw");
+  }
+
+  /** Flug, Warnung («Granate!» – wer sie sieht, wirft sich weg) und Explosion */
+  private updateGrenades() {
+    if (!this.grenades.length) return;
+    const left: Grenade[] = [];
+    for (const g of this.grenades) {
+      const k = (this.time - g.t0) / g.dur;
+      if (!g.warned && k > 0.35) {
+        g.warned = true;
+        for (const u of this.units) {
+          if (u.side === g.side || u.armored || u.dead) continue;
+          let near = false;
+          for (const s of u.men) {
+            if (s.state !== "ok") continue;
+            const d = Math.hypot(s.x - g.x1, s.y - g.y1);
+            if (d > 7) continue;
+            near = true;
+            if (this.rng.next() > 0.7 || (s.daze && s.daze > this.time)) continue;
+            diveAway(this, s, g.x1, g.y1, g.t0 + g.dur + 0.6);
+          }
+          if (near) {
+            u.shoutAt = Math.min(u.shoutAt, this.time - 4);
+            this.shout(u, "grenade");
+          }
+        }
+      }
+      if (k >= 1) {
+        this.fx.push({ kind: "boom", x0: g.x1, y0: g.y1, x1: g.x1, y1: g.y1, t0: this.time, dur: 0.4, r: GRENADE.aoe!, hit: true, side: g.side });
+        blast(this, g.x1, g.y1, GRENADE, g.side);
+        this.damageHouses(g.x1, g.y1, 4);
+      } else left.push(g);
+    }
+    this.grenades = left;
+  }
+
   /** Ein Soldat der Einheit ruft etwas (höchstens alle 4 s je Einheit) */
   shout(u: Unit, kind: Shout["kind"]) {
     if (this.time - u.shoutAt < 4 || u.lorry) return;
@@ -1264,6 +1326,9 @@ export class World {
       this.addCrater(r.x, r.y, 0.8 + w.aoe * 0.08, this.time);
       this.addSmoke(r.x, r.y, "dust", w.aoe * 0.4);
       this.damageHouses(r.x, r.y, w.aoe);
+    } else if (big && !w.squad) {
+      // auch kleine Kanonen schlagen Löcher in Wände
+      this.damageHouses(r.x, r.y, Math.max(w.aoe ?? 0, 5));
     }
     if (t.strength <= 0 && !t.dead) u.kills++;
   }
@@ -1525,11 +1590,16 @@ export class World {
     for (const u of this.units) {
       if (u.armored || u.lorry || this.time < u.refillAt) continue;
       if (this.time - u.lastShotAt < 15) continue;
-      const missing = u.men.filter((m) => m.state === "dead" || m.state === "gone").length;
-      if (!missing) continue;
       const hq = this.map.hq[u.side];
       const atBase = Math.hypot(u.x - hq.x, u.y - hq.y) < 150 || this.map.zones.some((z) => z.owner === u.side && Math.hypot(u.x - z.site.x, u.y - z.site.y) < 80);
       if (!atBase) continue;
+      // Handgranaten und Nebel auffüllen
+      if (u.men.length && u.def.mobility === "foot" && u.def.category !== "art") {
+        for (const m of u.men) if (m.state === "ok" && m.gren === 0 && (u.def.category === "inf" || u.def.category === "recon") && u.def.weapons[m.weapon]?.squad) m.gren = 1;
+        u.smoke = 2;
+      }
+      const missing = u.men.filter((m) => m.state === "dead" || m.state === "gone").length;
+      if (!missing) continue;
       const st = this.sides[u.side];
       if (st.men < 1 || st.points < 2) continue;
       const slot = u.men.find((m) => m.state === "dead" || m.state === "gone")!;

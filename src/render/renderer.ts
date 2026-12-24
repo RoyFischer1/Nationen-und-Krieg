@@ -18,7 +18,7 @@ import type { Camera } from "./camera";
 import { drawIsoScene, drawWork } from "./iso";
 
 export const DETAIL_ZOOM = 1.6;
-export const MAX_ZOOM = 16;
+export const MAX_ZOOM = 22;
 /** Nicht weiter weg als diese Höhe: Übersicht gibt die Minikarte (wie in Defilade) */
 export const MIN_ZOOM = 1.8;
 

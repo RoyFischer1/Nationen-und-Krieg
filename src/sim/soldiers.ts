@@ -45,6 +45,50 @@ export interface Soldier {
   fly?: { x0: number; y0: number; t0: number; dur: number };
   /** benommen bis zu dieser Zeit: torkelt, schiesst nicht */
   daze?: number;
+  /** hat sich vor einer Granate weggeworfen: bleibt bis dann liegen */
+  dive?: number;
+  /** Schuss im Magazin; bei 0 wird nachgeladen */
+  mag?: number;
+  /** lädt nach bis zu dieser Zeit */
+  reload?: number;
+  /** Handgranaten */
+  gren?: number;
+  /** nächster Schuss nur für Bild und Ton */
+  vcool?: number;
+  /** nächste Gelegenheit, an eine Granate zu denken */
+  gcool?: number;
+  /** Zeitpunkt des letzten Wurfs (für die Wurfbewegung) */
+  throwAt?: number;
+  /** kriecht (niedergehalten und in Bewegung) */
+  crawl?: boolean;
+}
+
+/** Magazin und Nachladezeit je Waffe */
+export function magOf(w: { name: string; squad?: boolean; indirect?: boolean }): { n: number; t: number } {
+  const n = w.name;
+  if (w.indirect) return { n: 1000, t: 0 };
+  if (/MG ?34|ckm|rkm|wz\. ?28|wz\. ?30/i.test(n)) return { n: 50, t: 6 };
+  if (/MP|Pistole|Thompson|PM/i.test(n)) return { n: 32, t: 3 };
+  if (/wz\. ?35|PzB|Ur/i.test(n)) return { n: 4, t: 5 };
+  if (w.squad) return { n: 5, t: 3.5 };
+  return { n: 1000, t: 0 };
+}
+
+/** Vor einer Granate wegwerfen: 2,5–4 m weg vom Einschlag und flach hinlegen */
+export function diveAway(world: World, s: Soldier, gx: number, gy: number, until: number) {
+  const a = Math.atan2(s.y - gy, s.x - gx) + world.rng.range(-0.5, 0.5);
+  const dist = world.rng.range(2.5, 4);
+  s.fly = { x0: s.x, y0: s.y, t0: world.time, dur: 0.35 };
+  const nx = s.x + Math.cos(a) * dist, ny = s.y + Math.sin(a) * dist;
+  if (SPEED_FACTOR.foot[terrainAt(world.map, nx, ny)] > 0) {
+    s.x = nx;
+    s.y = ny;
+  }
+  s.face = a;
+  releaseCover(world, s);
+  s.prone = true;
+  s.moving = false;
+  s.dive = until;
 }
 
 /** Erdarbeit: Schützenloch oder ein 3-m-Stück Graben */
@@ -90,6 +134,7 @@ export function initMen(world: World, u: Unit) {
   u.men = ws.map((weapon) => ({
     id: world.nextSoldierId(), x: u.x, y: u.y, face: u.heading, state: "ok" as SoldierState, bleed: 0, cover: -1,
     prone: false, moving: false, weapon, cool: world.rng.range(0, 3), lastFired: -99, rescue: 0, rescueT: 0, dig: -1,
+    gren: (u.def.category === "inf" || u.def.category === "recon") && u.def.weapons[weapon]?.squad ? 1 : 0,
   }));
   // Wie viele Männer tragen jede Waffe? (für die Feuerrate pro Mann)
   u.carriers = u.def.weapons.map((_, i) => Math.max(1, ws.filter((w) => w === i).length));
@@ -241,8 +286,8 @@ export function updateMen(world: World, u: Unit, dt: number) {
       if (Math.hypot(s.x - u.x, s.y - u.y) > 60) s.state = "gone";
       continue;
     }
-    // benommen nach einer Explosion: torkelt auf der Stelle
-    if (s.daze && s.daze > world.time) {
+    // benommen nach einer Explosion: torkelt auf der Stelle; nach dem Wegwerfen liegen bleiben
+    if ((s.daze && s.daze > world.time) || (s.dive && s.dive > world.time)) {
       s.moving = false;
       continue;
     }
@@ -303,9 +348,11 @@ export function updateMen(world: World, u: Unit, dt: number) {
     const terr = terrainAt(m, s.x, s.y);
     let v = u.def.speed * Math.max(0.3, SPEED_FACTOR.foot[terr]);
     if (u.def.mobility === "horse" || u.def.mobility === "wheel") v = u.def.speed * Math.max(0.2, SPEED_FACTOR[u.def.mobility][terr]);
-    if (pinned) v *= 0.4;
-    if (d > 25) v *= 1.5; // aufschliessen
-    s.prone = pinned && !u.moving;
+    // niedergehalten: kriechen statt laufen
+    s.crawl = pinned && !isCrew(u) && u.def.mobility === "foot";
+    if (pinned) v *= s.crawl ? 0.3 : 0.4;
+    if (d > 25 && !s.crawl) v *= 1.5; // aufschliessen
+    s.prone = (pinned && !u.moving) || s.crawl;
     const step = Math.min(d, v * dt);
     const nx = s.x + (dx / d) * step, ny = s.y + (dy / d) * step;
     if (SPEED_FACTOR.foot[terrainAt(m, nx, ny)] > 0) {
@@ -506,11 +553,54 @@ export function blast(world: World, x: number, y: number, w: Weapon, side: Unit[
 export function fireMen(world: World, u: Unit, dt: number) {
   if (u.state === "routed") return;
   for (const s of u.men) {
-    if (!able(s) || s.weapon < 0 || s.rescue || (s.daze && s.daze > world.time)) continue;
-    s.cool -= dt;
-    if (s.cool > 0) continue;
+    if (!able(s) || s.weapon < 0 || s.rescue || (s.daze && s.daze > world.time) || (s.dive && s.dive > world.time)) continue;
     const ws = u.weapons[s.weapon];
     const w = ws.w;
+    // Handgranate, wenn der Feind nah genug ist (wie in Defilade: Häuser und Gräben ausräuchern)
+    s.gcool = (s.gcool ?? world.rng.range(0, 3)) - dt;
+    if ((s.gren ?? 0) > 0 && s.gcool <= 0 && !s.moving && !u.holdFire && w.squad) {
+      s.gcool = world.rng.range(1.5, 3);
+      const t = ws.target >= 0 ? world.get(ws.target) : undefined;
+      if (t && !t.dead && !t.armored) {
+        const men = t.men.filter((m) => m.state === "ok");
+        const aim = men.length ? men[Math.floor(world.rng.next() * men.length)] : t;
+        const d = Math.hypot(aim.x - s.x, aim.y - s.y);
+        if (d < 28 && d > 6 && world.time - u.grenAt > 5 && world.rng.next() < 0.3) {
+          u.grenAt = world.time;
+          const spread = 0.6 + d * 0.09;
+          world.throwGrenade(u, s.x, s.y, aim.x + world.rng.gauss() * spread, aim.y + world.rng.gauss() * spread);
+          s.gren = (s.gren ?? 1) - 1;
+          s.throwAt = world.time;
+          s.face = Math.atan2(aim.y - s.y, aim.x - s.x);
+          s.cool = Math.max(s.cool, 2.5);
+          continue;
+        }
+      }
+    }
+    // Gefechtslärm: Gewehrschützen feuern sichtbar und hörbar öfter, als die Simulation Treffer
+    // auswürfelt (die Wirkung steckt in den seltenen echten Schüssen). Magazin und Nachladen hier.
+    if (w.squad && ws.target >= 0 && !u.holdFire && !(s.reload && s.reload > world.time) && !s.moving) {
+      s.vcool = (s.vcool ?? world.rng.range(0, 6)) - dt;
+      if (s.vcool <= 0) {
+        s.vcool = world.rng.range(3.5, 8);
+        const t = world.get(ws.target);
+        if (t && !t.dead && Math.hypot(t.x - s.x, t.y - s.y) < w.range) {
+          const men = t.men.filter((m) => m.state === "ok");
+          const tm = men.length ? men[Math.floor(world.rng.next() * men.length)] : t;
+          world.fx.push({ kind: "tracer", x0: s.x, y0: s.y, x1: tm.x + world.rng.gauss() * 1.5, y1: tm.y + world.rng.gauss() * 1.5, t0: world.time, dur: 0.12, r: 1, hit: false, side: u.side });
+          s.lastFired = world.time;
+          s.face = Math.atan2(tm.y - s.y, tm.x - s.x);
+          const mg = magOf(w);
+          s.mag = (s.mag ?? mg.n) - 1;
+          if (s.mag <= 0) {
+            s.mag = mg.n;
+            s.reload = world.time + mg.t;
+          }
+        }
+      }
+    }
+    s.cool -= dt;
+    if (s.cool > 0) continue;
     if (ws.ammo <= 0) continue;
     if (u.def.setup > 0 && u.setupLeft > 0) continue;
     const rof = w.squad ? w.rof / u.carriers[s.weapon] : w.rof;

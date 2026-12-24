@@ -60,9 +60,9 @@ let tilesMap: unknown = null;
 
 let hoverHouse = -1;
 
-const SHOUT: Record<Nation, Record<"medic" | "cover" | "tank" | "retreat" | "contact", string>> = {
-  DE: { medic: "Sanitäter!", cover: "Deckung!", tank: "Panzer!", retreat: "Zurück!", contact: "Feind!" },
-  PL: { medic: "Sanitariusz!", cover: "Kryj się!", tank: "Czołg!", retreat: "Odwrót!", contact: "Nieprzyjaciel!" },
+const SHOUT: Record<Nation, Record<"medic" | "cover" | "tank" | "retreat" | "contact" | "grenade" | "throw", string>> = {
+  DE: { medic: "Sanitäter!", cover: "Deckung!", tank: "Panzer!", retreat: "Zurück!", contact: "Feind!", grenade: "Granate!", throw: "Handgranate!" },
+  PL: { medic: "Sanitariusz!", cover: "Kryj się!", tank: "Czołg!", retreat: "Odwrót!", contact: "Nieprzyjaciel!", grenade: "Granat!", throw: "Rzucam!" },
 };
 
 // ------------------------------------------------------------------ Häuser und Bäume
@@ -180,15 +180,26 @@ function lyingMan(ctx: CanvasRenderingContext2D, cam: Camera, p: Palette, s: Sol
       ctx.fill();
     }
     ctx.rotate(roll);
-    // Beine (gespreizt), Stiefel
+    // Beine (gespreizt), Stiefel; beim Kriechen wird abwechselnd ein Knie angezogen
     ctx.lineCap = "round";
     ctx.strokeStyle = shade(p.uniform, 0.72);
     ctx.lineWidth = 0.15;
+    const crawling = !!s.crawl && s.moving && !down;
+    const ph = crawling ? Math.sin(NOW * 5 + s.id) : 0;
     ctx.beginPath();
-    ctx.moveTo(-0.25, -0.07);
-    ctx.lineTo(-0.98, down ? -0.3 : -0.16);
-    ctx.moveTo(-0.25, 0.07);
-    ctx.lineTo(-0.98, down ? 0.22 : 0.16);
+    if (crawling) {
+      for (const sg of [-1, 1]) {
+        const bend = Math.max(0, ph * sg);
+        ctx.moveTo(-0.25, sg * 0.07);
+        ctx.lineTo(-0.55 + bend * 0.15, sg * (0.18 + bend * 0.3));
+        ctx.lineTo(-0.98 + bend * 0.3, sg * 0.14);
+      }
+    } else {
+      ctx.moveTo(-0.25, -0.07);
+      ctx.lineTo(-0.98, down ? -0.3 : -0.16);
+      ctx.moveTo(-0.25, 0.07);
+      ctx.lineTo(-0.98, down ? 0.22 : 0.16);
+    }
     ctx.stroke();
     ctx.strokeStyle = "#1e1a16";
     ctx.lineWidth = 0.16;
@@ -214,7 +225,13 @@ function lyingMan(ctx: CanvasRenderingContext2D, cam: Camera, p: Palette, s: Sol
     ctx.strokeStyle = shade(p.uniform, 0.9);
     ctx.lineWidth = 0.1;
     ctx.beginPath();
-    if (!down) {
+    if (crawling) {
+      // Ellbogen abwechselnd vor
+      ctx.moveTo(0.3, -0.17);
+      ctx.lineTo(0.5 + 0.15 * ph, -0.3);
+      ctx.moveTo(0.3, 0.17);
+      ctx.lineTo(0.5 - 0.15 * ph, 0.3);
+    } else if (!down) {
       ctx.moveTo(0.3, -0.17);
       ctx.lineTo(0.62, -0.09);
       ctx.moveTo(0.3, 0.17);
@@ -385,7 +402,56 @@ function isoMan(ctx: CanvasRenderingContext2D, cam: Camera, p: Palette, s: Soldi
   if (away) pack();
   // Waffe und Arme
   const aimH = kneel ? 1.0 : 1.3;
-  if (wlen && !dazed) {
+  const throwing = s.throwAt !== undefined && NOW - s.throwAt < 0.55;
+  const reloading = !!s.reload && s.reload > NOW && !throwing;
+  if (throwing) {
+    // Wurf: Arm holt hinter dem Kopf aus und schnellt nach vorn, die Waffe hängt in der anderen Hand
+    const k = (NOW - s.throwAt!) / 0.55;
+    const swing = -1.2 + k * 2.6; // Winkel von hinten nach vorn
+    const sh = { x: shoulder.x + sideX * 0.15 * z + lean, y: shoulder.y };
+    const hand = { x: sh.x + Math.sin(swing) * 0.5 * z * sideX, y: sh.y - Math.cos(swing) * 0.5 * z };
+    ctx.strokeStyle = shade(p.uniform, 0.88);
+    ctx.lineWidth = 0.09 * z;
+    ctx.beginPath();
+    ctx.moveTo(sh.x, sh.y);
+    ctx.lineTo(hand.x, hand.y);
+    ctx.moveTo(shoulder.x - sideX * 0.17 * z + lean, shoulder.y + 0.05 * z);
+    ctx.lineTo(hip.x - sideX * 0.22 * z, hip.y);
+    ctx.stroke();
+    if (k < 0.55) {
+      ctx.strokeStyle = de ? "#4a4030" : "#3c4a30";
+      ctx.lineWidth = Math.max(1, 0.06 * z);
+      ctx.beginPath();
+      ctx.moveTo(hand.x, hand.y);
+      ctx.lineTo(hand.x + 0.15 * z * sideX, hand.y - 0.2 * z);
+      ctx.stroke();
+    }
+  } else if (reloading && wlen) {
+    // Nachladen: Gewehr schräg vor der Brust, Hand am Verschluss bzw. am Magazin
+    const top = { x: chest.x + sideX * 0.45 * z, y: chest.y - 0.55 * z };
+    const bot = { x: chest.x - sideX * 0.25 * z, y: hip.y + 0.05 * z };
+    ctx.strokeStyle = "#5b3e24";
+    ctx.lineWidth = Math.max(1.2, 0.09 * z);
+    ctx.beginPath();
+    ctx.moveTo(bot.x, bot.y);
+    ctx.lineTo((bot.x + top.x) / 2, (bot.y + top.y) / 2);
+    ctx.stroke();
+    ctx.strokeStyle = "#181814";
+    ctx.lineWidth = Math.max(0.8, 0.05 * z);
+    ctx.beginPath();
+    ctx.moveTo((bot.x + top.x) / 2, (bot.y + top.y) / 2);
+    ctx.lineTo(top.x, top.y);
+    ctx.stroke();
+    const bolt = Math.sin(NOW * 7 + s.id) * 0.06 * z;
+    ctx.strokeStyle = shade(p.uniform, 0.88);
+    ctx.lineWidth = 0.09 * z;
+    ctx.beginPath();
+    ctx.moveTo(shoulder.x - 0.17 * z + lean, shoulder.y + 0.05 * z);
+    ctx.lineTo((bot.x + top.x) / 2 + bolt, (bot.y + top.y) / 2 + 0.05 * z);
+    ctx.moveTo(shoulder.x + 0.17 * z + lean, shoulder.y + 0.05 * z);
+    ctx.lineTo(bot.x + (top.x - bot.x) * 0.3, bot.y + (top.y - bot.y) * 0.3);
+    ctx.stroke();
+  } else if (wlen && !dazed) {
     const dir = cam.toScreen(x + fx * wlen * E_MAN, y + fy * wlen * E_MAN, aimH);
     const back = cam.toScreen(x - fx * 0.22 * E_MAN, y - fy * 0.22 * E_MAN, aimH - 0.06);
     ctx.strokeStyle = "#5b3e24";
@@ -1246,6 +1312,33 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
     }
   }
 
+  // Handgranaten im Flug: Stielhandgranate dreht sich im Bogen
+  for (const g of w.grenades) {
+    const k = (w.time - g.t0) / g.dur;
+    if (k < 0 || k > 1) continue;
+    const d = Math.hypot(g.x1 - g.x0, g.y1 - g.y0);
+    const hgt = 1.6 * (1 - k) + 4 * k * (1 - k) * (1.5 + d * 0.18);
+    const c = cam.toScreen(g.x0 + (g.x1 - g.x0) * k, g.y0 + (g.y1 - g.y0) * k, hgt);
+    const sh = cam.toScreen(g.x0 + (g.x1 - g.x0) * k, g.y0 + (g.y1 - g.y0) * k, 0);
+    ctx.fillStyle = "rgba(0,0,0,0.3)";
+    ctx.beginPath();
+    ctx.ellipse(sh.x, sh.y, 0.15 * z, 0.07 * z, 0, 0, Math.PI * 2);
+    ctx.fill();
+    const a = w.time * 14;
+    const L = Math.max(3, 0.38 * z);
+    ctx.strokeStyle = "#4a3e2c";
+    ctx.lineWidth = Math.max(1.2, 0.07 * z);
+    ctx.beginPath();
+    ctx.moveTo(c.x - Math.cos(a) * L * 0.5, c.y - Math.sin(a) * L * 0.5);
+    ctx.lineTo(c.x + Math.cos(a) * L * 0.5, c.y + Math.sin(a) * L * 0.5);
+    ctx.stroke();
+    if (g.stick) {
+      ctx.fillStyle = "#3e4438";
+      ctx.beginPath();
+      ctx.arc(c.x + Math.cos(a) * L * 0.5, c.y + Math.sin(a) * L * 0.5, Math.max(1.5, 0.09 * z), 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
   effects.draw(ctx, cam, w);
   effects.drawSmokes(ctx, cam, w);
 
@@ -1364,7 +1457,7 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
       ctx.lineTo(c.x, c.y + 2);
       ctx.lineTo(c.x + 4, c.y - 4.5);
       ctx.fill();
-      ctx.fillStyle = sh.kind === "medic" || sh.kind === "tank" ? "#a8201a" : "#222";
+      ctx.fillStyle = sh.kind === "medic" || sh.kind === "tank" || sh.kind === "grenade" ? "#a8201a" : "#222";
       ctx.fillText(txt, c.x, c.y - 9);
       ctx.globalAlpha = 1;
     }

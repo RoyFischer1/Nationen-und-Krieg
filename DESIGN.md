@@ -34,6 +34,18 @@ Keine Namen, Grafiken oder Werte aus Defilade oder Steel Division.
 - **Zurufe und Ton** (seit 0.7): Soldaten rufen bei Verwundung, Niederhalten, Rückzug, Feind- und Panzersichtung
   («Sanitäter!», «Kryj się!»), sichtbar als Sprechblase nur nah heran. Gefechtslärm ohne Tondateien (WebAudio), nach Entfernung
   gedämpft und mit Schallverzögerung. M schaltet den Ton.
+- **Nahkampf 0.10 (wie Defilade)**:
+  - Handgranaten: Schützen von Infanterie und Aufklärung tragen je eine (aufgefüllt beim HQ oder Stützpunkt). Ist ein Ziel
+    6–28 m entfernt, wirft die Gruppe höchstens alle 5 s eine (Chance 30 % je Gelegenheit, Streuung 0,6 m + 9 % der Weite).
+    Flugzeit 0,8 s + 0,035 s/m, sichtbar im Bogen; Wirkung 5 m, Sprengwirkung 2,5, Niederhalten 20, beschädigt Häuser.
+    Wer im Umkreis von 7 m die Granate sieht (70 %), ruft «Granate!» und wirft sich 2,5–4 m weg und bleibt bis kurz nach
+    der Explosion liegen.
+  - Gefechtslärm: Gewehrschützen feuern alle 3,5–8 s sichtbar und hörbar, nur für Bild und Ton; die Wirkung steckt
+    weiter in den seltenen echten Schüssen (Balance unverändert). Dabei zählen Magazine: Karabiner 5 Schuss / 3,5 s
+    Nachladen, MG 50 / 6 s, MP 32 / 3 s, Panzerbüchse 4 / 5 s; beim Nachladen hält der Mann die Waffe schräg vor der Brust.
+  - Niedergehaltene Gruppen kriechen (30 % Tempo) statt zu laufen, mit Kriechbewegung.
+  - Kleine Kanonen (ohne Wirkungsradius) schlagen bei Treffern auf Häuser Löcher (wie Wirkung 5).
+  - Nahansicht bis Zoom 22.
 - **Grafik 0.9 (Stil wie Defilade bzw. Sudden Strike 2, vorgerenderte Isometrie)**:
   - Gelände körnig statt flach: Grundkarte mit 2 px je m, nah heran scharfe Kacheln 96 × 96 m mit 6 px je m (nach Bedarf,
     höchstens eine je Bild). Felder wie in Polen im September: Stoppeln, Pflug mit Furchen, Kartoffeln/Rüben in Reihen, Wiesen;

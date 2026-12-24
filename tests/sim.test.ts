@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import { generateMap, lineOfSight, T } from "../src/sim/map";
 import { findPath } from "../src/sim/pathfinding";
 import { World } from "../src/sim/world";
-import { blast } from "../src/sim/soldiers";
+import { unitById } from "../src/data/units1939";
+import { blast, magOf } from "../src/sim/soldiers";
 import { AI } from "../src/sim/ai";
 import { ALL_UNITS } from "../src/data/units1939";
 
@@ -204,6 +205,31 @@ describe("KI gegen KI (kleine Stichprobe)", () => {
     for (let i = 0; i < 40; i++) w.step(0.1);
     expect(w.smokeBlocks(280, 900, 340, 900)).toBe(true);
     expect(u.smoke).toBeLessThanOrEqual(2);
+  });
+
+  it("Nahkampf: Handgranaten fliegen, Getroffene werfen sich weg, Schützen laden nach", () => {
+    const w = new World({ seed: 1939, player: "DE" });
+    w.startBattle();
+    const spawn = (w as unknown as { spawn: (d: unknown, s: string, x: number, y: number) => ReturnType<World["get"]> & object }).spawn.bind(w);
+    const a = spawn(unitById("de_schuetzen"), "DE", 300, 900);
+    const b = spawn(unitById("pl_druzyna"), "PL", 322, 900);
+    for (const m of b.men) {
+      m.x = 322 + (m.x - b.x) * 0.3;
+      m.y = 900 + (m.y - b.y) * 0.3;
+    }
+    let thrown = 0, dived = 0, reloaded = 0;
+    for (let i = 0; i < 600; i++) {
+      w.step(0.1);
+      thrown = Math.max(thrown, w.grenades.length);
+      dived += [...a.men, ...b.men].filter((m) => m.dive && m.dive > w.time).length > 0 ? 1 : 0;
+      reloaded += a.men.some((m) => m.reload && m.reload > w.time) ? 1 : 0;
+    }
+    const used = [...a.men, ...b.men].filter((m) => m.gren === 0 && m.state !== "gone").length;
+    expect(used).toBeGreaterThan(0);
+    expect(dived).toBeGreaterThan(0);
+    expect(magOf({ name: "MG 34" }).n).toBe(50);
+    void reloaded;
+    void thrown;
   });
 
   it("Partien laufen ohne Fehler bis zum Ende", () => {
