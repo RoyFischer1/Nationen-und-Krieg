@@ -4,24 +4,43 @@
 //  1. Einkommen gutschreiben
 //  2. alle 0,5 s: Aufklärung (wer sieht wen) und Zielwahl
 //  3. für jede Einheit: Moral erholen, bewegen, feuern
-//  4. jede Sekunde: Kontrollzonen auswerten, Siegpunkte vergeben, Sieg prüfen
+//  4. Orte: Stützpunkte bauen und einnehmen, Nachschublastwagen, Moral (wie Defilade, Modus Front)
 //  5. zerstörte Einheiten entfernen
 // Die Simulation kennt keine Grafik, darum läuft sie auch in Tests ohne Browser.
 
 import { isArmored, type Nation, type UnitDef, type Weapon } from "../data/types";
-import { ALL_UNITS, unitById } from "../data/units1939";
-import { COVER, CONCEAL, SPEED_FACTOR, cellOf, generateMap, lineOfSight, terrainAt, type GameMap, type Point } from "./map";
+import { ALL_UNITS, armySize, menCost, unitById } from "../data/units1939";
+import { COVER, CONCEAL, DEFAULT_MAP, SPEED_FACTOR, cellOf, generateMap, lineOfSight, terrainAt, type GameMap, type MapOptions, type Point, type Zone } from "./map";
 import { findPath } from "./pathfinding";
 import { CoverGrid } from "./cover";
 import { able, blast, fireMen, initMen, isCrew, placeMen, shootSoft, updateMen, type Soldier, type Work } from "./soldiers";
 import { Rng } from "./rng";
 
 export const RULES = {
-  /** Szenario: Die Wehrmacht greift mit mehr Kräften an, Polen verteidigt näher an den Dörfern */
-  deployBudget: { DE: 1050, PL: 850 } as Record<Nation, number>,
-  incomePerSec: { DE: 0.58, PL: 0.45 } as Record<Nation, number>,
-  scoreToWin: 1500,
-  timeLimit: 25 * 60,
+  /** Versorgung zu Beginn. Die Wehrmacht hat mehr Material, Polen mehr Männer */
+  startSupply: { DE: 700, PL: 900 } as Record<Nation, number>,
+  startMen: { DE: 120, PL: 170 } as Record<Nation, number>,
+  /** Männer pro Minute (der Pool füllt sich nur bis zum Startwert) */
+  menPerMin: { DE: 4, PL: 6 } as Record<Nation, number>,
+  /** Versorgung pro Minute aus dem Hauptquartier */
+  hqIncome: 25,
+  /** zusätzlich je gehaltenem Ort */
+  townIncome: 8,
+  /** Nachschub: alle 50 s fährt je Stützpunkt ein Lastwagen und bringt 35 Versorgung */
+  lorryEvery: 50,
+  lorryLoad: 35,
+  armyCap: 140,
+  captureTime: 8,
+  buildTime: 60,
+  siteRadius: 30,
+  /** Moral */
+  baseLoss: 12,
+  bleedStart: 10 * 60,
+  bleedPerBase: 2,
+  hqLoss: 6,
+  manLoss: 0.06,
+  vehicleLoss: 0.6,
+  maxTime: 45 * 60,
   spotInterval: 0.5,
   pinned: 60,
   routed: 100,
@@ -85,6 +104,9 @@ export class Unit {
   rescueAt = 0;
   /** Anteil der Soldaten in Deckung */
   coverRatio = 0;
+  /** Nachschublastwagen: Ziel-Ort */
+  lorry: string | null = null;
+  refillAt = 0;
 
   constructor(id: number, def: UnitDef, side: Nation, x: number, y: number) {
     this.id = id;
@@ -125,8 +147,13 @@ export interface Fx {
 }
 
 export interface SideState {
+  /** Versorgung */
   points: number;
-  score: number;
+  /** Männerpool */
+  men: number;
+  morale: number;
+  /** Versorgung pro Minute (für die Anzeige) */
+  income: number;
   ai: boolean;
   lost: number;
   destroyed: number;
@@ -135,6 +162,7 @@ export interface SideState {
 export interface WorldOptions {
   seed?: number;
   player: Nation | null;
+  map?: MapOptions;
 }
 
 export const enemyOf = (n: Nation): Nation => (n === "DE" ? "PL" : "DE");
@@ -168,11 +196,16 @@ export class World {
 
   constructor(opts: WorldOptions) {
     this.rng = new Rng(opts.seed ?? 1939);
-    this.map = generateMap(opts.seed ?? 1939);
+    this.map = generateMap(opts.seed ?? 1939, opts.map ?? DEFAULT_MAP);
     this.cover = new CoverGrid(this.map);
     this.player = opts.player;
-    const mk = (n: Nation): SideState => ({ points: RULES.deployBudget[n], score: 0, ai: opts.player !== n, lost: 0, destroyed: 0 });
+    const mk = (n: Nation): SideState => ({ points: RULES.startSupply[n], men: RULES.startMen[n], morale: 100, income: 0, ai: opts.player !== n, lost: 0, destroyed: 0 });
     this.sides = { DE: mk("DE"), PL: mk("PL") };
+    // Ausgangslage wie in Defilade: A deutsch, C polnisch, B (und D, E) neutral
+    const [A, , C] = this.map.zones;
+    A.base = { side: "DE", built: 1, capture: 0, capBy: null };
+    C.base = { side: "PL", built: 1, capture: 0, capBy: null };
+    for (const z of this.map.zones) this.refreshOwner(z);
   }
 
   // ------------------------------------------------------------ Abfragen
@@ -185,9 +218,10 @@ export class World {
     return ALL_UNITS.filter((d) => d.nation === side);
   }
 
+  /** vor Beginn dürfen Einheiten im Umkreis von 180 m um das eigene HQ umgestellt werden */
   inDeployZone(side: Nation, x: number, y: number): boolean {
-    const z = this.map.deploy[side];
-    return x >= z.x0 && x <= z.x1 && y > 20 && y < this.map.height - 20 && SPEED_FACTOR.foot[terrainAt(this.map, x, y)] > 0;
+    const hq = this.map.hq[side];
+    return Math.hypot(x - hq.x, y - hq.y) < 180 && x > 5 && y > 5 && x < this.map.width - 5 && y < this.map.height - 5 && SPEED_FACTOR.foot[terrainAt(this.map, x, y)] > 0;
   }
 
   log(text: string, side: Nation | null = null) {
@@ -198,35 +232,57 @@ export class World {
   // ------------------------------------------------------------ Kaufen und Aufstellen
 
   /** In der Aufstellung: Einheit an (x, y) platzieren. Im Gefecht: am Kartenrand nahe y eintreffen lassen. */
-  buy(side: Nation, defId: string, x?: number, y?: number): Unit | null {
+  /** Armeegrösse einer Seite (1 je Soldat, 2 je Fahrzeug) */
+  armySize(side: Nation): number {
+    let n = 0;
+    for (const u of this.units) if (u.side === side && !u.lorry) n += u.armored ? 2 : u.men.filter((m) => m.state === "ok" || m.state === "wounded").length;
+    return n;
+  }
+
+  /** Warum eine Einheit nicht gekauft werden kann (oder null) */
+  cannotBuy(side: Nation, def: UnitDef): string | null {
+    if (def.category === "log") return "nicht kaufbar";
+    if (this.phase === "ended") return "Gefecht beendet";
+    if (this.sides[side].points < def.cost) return "zu wenig Versorgung";
+    if (this.sides[side].men < menCost(def)) return "keine Männer";
+    if (this.armySize(side) + armySize(def) > RULES.armyCap) return "Armeegrenze erreicht";
+    return null;
+  }
+
+  /** Kaufen: Die Einheit erscheint beim eigenen Hauptquartier. */
+  buy(side: Nation, defId: string, _x?: number, _y?: number): Unit | null {
     const def = unitById(defId);
-    if (def.nation !== side || this.sides[side].points < def.cost || this.phase === "ended") return null;
-    let px: number, py: number;
-    if (this.phase === "setup") {
-      if (x === undefined || y === undefined || !this.inDeployZone(side, x, y)) return null;
-      px = x;
-      py = y;
-    } else {
-      const entries = this.map.entries[side];
-      const e = y === undefined ? this.rng.pick(entries) : entries.reduce((a, b) => (Math.abs(b.y - y) < Math.abs(a.y - y) ? b : a));
-      px = e.x + this.rng.range(-15, 15);
-      py = e.y + this.rng.range(-25, 25);
-    }
+    if (def.nation !== side || this.cannotBuy(side, def)) return null;
+    const hq = this.map.hq[side];
+    // im Halbkreis vor dem HQ verteilen
+    const k = this.units.filter((u) => u.side === side).length;
+    const toward = side === "DE" ? 0 : Math.PI;
+    const a = toward + ((k % 7) - 3) * 0.35, d = 40 + Math.floor(k / 7) * 25 + this.rng.range(-5, 5);
+    const px = Math.min(this.map.width - 10, Math.max(10, hq.x + Math.cos(a) * d));
+    const py = Math.min(this.map.height - 10, Math.max(10, hq.y + Math.sin(a) * d));
     this.sides[side].points -= def.cost;
-    const u = new Unit(this.nextId++, def, side, px, py);
+    this.sides[side].men -= menCost(def);
+    const u = this.spawn(def, side, px, py);
+    if (this.phase === "battle" && side === this.player) this.log(`Verstärkung beim Hauptquartier: ${def.name}`, side);
+    return u;
+  }
+
+  private spawn(def: UnitDef, side: Nation, x: number, y: number): Unit {
+    const u = new Unit(this.nextId++, def, side, x, y);
+    u.heading = u.threat = side === "DE" ? 0 : Math.PI;
     u.setupLeft = this.phase === "setup" ? 0 : def.setup;
     for (const ws of u.weapons) ws.cooldown = this.rng.range(0, 2);
     initMen(this, u);
     this.units.push(u);
-    if (this.phase === "battle" && side === this.player) this.log(`Verstärkung eingetroffen: ${def.name}`, side);
     return u;
   }
 
-  /** Nur in der Aufstellung: Einheit zurückgeben, Punkte werden erstattet. */
+  /** Nur vor Beginn: Einheit zurückgeben, Versorgung und Männer werden erstattet. */
   sell(id: number): boolean {
     const u = this.get(id);
     if (!u || this.phase !== "setup") return false;
     this.sides[u.side].points += u.def.cost;
+    this.sides[u.side].men += menCost(u.def);
     this.units = this.units.filter((v) => v !== u);
     return true;
   }
@@ -235,6 +291,7 @@ export class World {
     if (this.phase !== "setup") return;
     this.phase = "battle";
     this.log("Das Gefecht beginnt. 1. September 1939.");
+    for (const z of this.map.zones) this.refreshOwner(z);
   }
 
   // ------------------------------------------------------------ Befehle
@@ -338,6 +395,8 @@ export class World {
     const x = Math.min(this.map.width - 5, Math.max(5, p.x));
     const y = Math.min(this.map.height - 5, Math.max(5, p.y));
     u.path = findPath(this.map, mob, { x: u.x, y: u.y }, { x, y });
+    // erster Punkt ist die Mitte der Startzelle: weglassen, sonst dreht das Fahrzeug erst um
+    if (u.path.length > 1 && Math.hypot(u.path[0].x - u.x, u.path[0].y - u.y) < this.map.cell * 1.5) u.path.shift();
   }
 
   // ------------------------------------------------------------ Simulation
@@ -345,7 +404,16 @@ export class World {
   step(dt: number) {
     if (this.phase !== "battle") return;
     this.time += dt;
-    for (const s of ["DE", "PL"] as Nation[]) this.sides[s].points += RULES.incomePerSec[s] * dt;
+    for (const s of ["DE", "PL"] as Nation[]) {
+      const st = this.sides[s];
+      const towns = this.map.zones.filter((z) => z.owner === s).length;
+      const perMin = RULES.hqIncome + RULES.townIncome * towns;
+      st.points += (perMin / 60) * dt;
+      st.income = perMin + towns * 0; // Lastwagen kommen dazu (siehe logistics)
+      if (st.men < RULES.startMen[s]) st.men = Math.min(RULES.startMen[s], st.men + ((RULES.menPerMin[s] + towns) / 60) * dt);
+    }
+    this.updateTowns(dt);
+    this.logistics(dt);
 
     this.spotTimer -= dt;
     if (this.spotTimer <= 0) {
@@ -371,7 +439,8 @@ export class World {
     this.zoneTimer -= dt;
     if (this.zoneTimer <= 0) {
       this.zoneTimer = 1;
-      this.updateZones();
+      this.updateMoraleSides();
+      this.refill();
     }
 
     for (const u of this.units) {
@@ -399,6 +468,12 @@ export class World {
 
   private kill(u: Unit) {
     u.dead = true;
+    if (u.lorry) {
+      this.sides[u.side].morale -= 0.5;
+      if (u.side === this.player) this.log("Nachschublastwagen verloren!", u.side);
+      return;
+    }
+    if (u.armored) this.sides[u.side].morale -= RULES.vehicleLoss;
     for (const s of u.men) if (s.state === "wounded" || s.state === "stable") this.addBody(u, s);
     this.sides[u.side].lost += u.def.cost;
     this.sides[enemyOf(u.side)].destroyed += u.def.cost;
@@ -756,6 +831,7 @@ export class World {
       s.cover = -1;
     }
     this.addBody(u, s);
+    this.sides[u.side].morale -= RULES.manLoss;
     u.supp += 10;
     for (const o of this.units) if (o !== u && o.side === u.side && Math.hypot(o.x - u.x, o.y - u.y) < 40) o.supp += 3;
     u.strength = u.men.filter(able).length;
@@ -776,24 +852,170 @@ export class World {
     placeMen(this, u);
   }
 
-  private updateZones() {
+  // ------------------------------------------------------------ Orte, Stützpunkte, Nachschub, Moral
+
+  private refreshOwner(z: Zone) {
+    const prev = z.owner;
+    z.owner = z.base && z.base.built >= 1 ? z.base.side : null;
+    if (z.owner && z.owner !== prev) z.supply = findPath(this.map, "wheel", this.map.hq[z.owner], z.site);
+    if (!z.owner) z.supply = [];
+  }
+
+  isEngineer(u: Unit) {
+    return u.def.fn === "UCE---";
+  }
+
+  /** Pioniere bauen in einem Ort ohne Stützpunkt einen neuen (Defilade: Digger baut Forward base) */
+  orderBuildBase(units: Unit[], z: Zone): boolean {
+    const eng = units.filter((u) => this.isEngineer(u) && u.state !== "routed");
+    if (!eng.length) return false;
+    const side = eng[0].side;
+    if (z.base && z.base.side !== side) return false;
+    if (!z.base) z.base = { side, built: 0, capture: 0, capBy: null };
+    if (side === this.player) this.log(`Stützpunkt in ${z.name} geplant.`, side);
+    this.orderMove(eng, z.site);
+    return true;
+  }
+
+  private near(side: Nation | null, x: number, y: number, r: number, filter: (u: Unit) => boolean = () => true) {
+    return this.units.filter((u) => (side === null || u.side === side) && !u.lorry && u.state !== "routed" && u.def.category !== "art" && Math.hypot(u.x - x, u.y - y) < r && filter(u));
+  }
+
+  private updateTowns(dt: number) {
     for (const z of this.map.zones) {
-      let de = 0, pl = 0;
-      for (const u of this.units) {
-        if (u.state === "routed" || u.def.category === "art") continue;
-        if (Math.hypot(u.x - z.x, u.y - z.y) > z.r) continue;
-        if (u.side === "DE") de++;
-        else pl++;
+      const b = z.base;
+      if (!b) continue;
+      const enemy = b.side === "DE" ? "PL" : "DE";
+      // Einnehmen nur mit Truppen direkt am Stützpunkt, die nicht niedergehalten sind;
+      // verteidigt ist er, solange eigene Truppen im Umkreis von 60 m stehen
+      const attackers = this.near(enemy, z.site.x, z.site.y, RULES.siteRadius, (u) => u.state === "ok" && !u.moving);
+      const defenders = this.near(b.side, z.site.x, z.site.y, RULES.siteRadius * 2);
+      // Bau: Pioniere am Bauplatz, kein Feind in der Nähe
+      if (b.built < 1) {
+        const eng = defenders.filter((u) => this.isEngineer(u)).length;
+        const helpers = defenders.length - eng;
+        const threat = this.near(enemy, z.site.x, z.site.y, 120).length;
+        if (eng && !threat) {
+          b.built = Math.min(1, b.built + (dt / RULES.buildTime) * (1 + 0.5 * (eng - 1) + 0.2 * helpers));
+          if (b.built >= 1) {
+            this.refreshOwner(z);
+            this.log(`Stützpunkt in ${z.name} (${z.id}) fertig: ${b.side === "DE" ? "Deutschland" : "Polen"}`, b.side);
+          }
+        }
       }
-      const prev = z.owner;
-      if (de > 0 && pl === 0) z.owner = "DE";
-      else if (pl > 0 && de === 0) z.owner = "PL";
-      if (z.owner && z.owner !== prev) this.log(`${z.name} (${z.id}) eingenommen durch ${z.owner === "DE" ? "Deutschland" : "Polen"}`, z.owner);
-      if (z.owner) this.sides[z.owner].score += 1;
+      // Einnahme: Angreifer am Stützpunkt und kein Verteidiger mehr
+      if (attackers.length && !defenders.length) {
+        if (b.capture === 0 && b.side === this.player) this.log(`${z.name} wird angegriffen! Verteidiger zum Stützpunkt.`, b.side);
+        b.capture += dt;
+        b.capBy = enemy;
+        if (b.capture >= RULES.captureTime) {
+          if (b.built >= 1) {
+            if (b.takenAt === undefined || this.time - b.takenAt > 90) this.sides[b.side].morale -= RULES.baseLoss;
+            this.log(`${z.name} (${z.id}) eingenommen durch ${enemy === "DE" ? "Deutschland" : "Polen"}`, enemy);
+            // eingenommener Stützpunkt wechselt die Seite
+            z.base = { side: enemy, built: 1, capture: 0, capBy: null, takenAt: this.time };
+          } else {
+            this.log(`Bau in ${z.name} zerstört.`, enemy);
+            z.base = null;
+          }
+          this.refreshOwner(z);
+        }
+      } else {
+        b.capture = Math.max(0, b.capture - dt * 2);
+        if (!b.capture) b.capBy = null;
+      }
     }
-    const de = this.sides.DE.score, pl = this.sides.PL.score;
-    if (de >= RULES.scoreToWin || pl >= RULES.scoreToWin) this.end(de > pl ? "DE" : "PL");
-    else if (this.time >= RULES.timeLimit) this.end(de > pl ? "DE" : pl > de ? "PL" : "draw");
+  }
+
+  private lorryTimers = new Map<string, number>();
+
+  /** Nachschub: Lastwagen fahren vom HQ zu jedem eigenen Stützpunkt, liefern Versorgung und Munition */
+  private logistics(dt: number) {
+    for (const z of this.map.zones) {
+      if (!z.owner) continue;
+      const key = z.id + z.owner;
+      const t = (this.lorryTimers.get(key) ?? RULES.lorryEvery * 0.3) - dt;
+      if (t > 0) {
+        this.lorryTimers.set(key, t);
+        continue;
+      }
+      this.lorryTimers.set(key, RULES.lorryEvery);
+      const def = unitById(z.owner === "DE" ? "de_lkw" : "pl_lkw");
+      const hq = this.map.hq[z.owner];
+      const u = this.spawn(def, z.owner, hq.x, hq.y);
+      u.lorry = z.id;
+      u.holdFire = true;
+      u.path = z.supply.length ? z.supply.slice(1) : findPath(this.map, "wheel", hq, z.site);
+      u.order = { type: "move" };
+    }
+    for (const u of this.units) {
+      if (!u.lorry || u.dead) continue;
+      const z = this.map.zones.find((q) => q.id === u.lorry)!;
+      if (u.path.length) continue;
+      if (z.owner === u.side && Math.hypot(u.x - z.site.x, u.y - z.site.y) < 40) {
+        this.sides[u.side].points += RULES.lorryLoad;
+        for (const o of this.units) {
+          if (o.side !== u.side || Math.hypot(o.x - z.site.x, o.y - z.site.y) > 200) continue;
+          for (const ws of o.weapons) if (ws.w.ammo) ws.ammo = Math.min(ws.w.ammo, ws.ammo + Math.ceil(ws.w.ammo / 3));
+        }
+      }
+      u.dead = true; // abgeladen bzw. umgekehrt
+    }
+  }
+
+  /** Lastwagen pro Minute je Seite (für die Anzeige) */
+  lorryIncome(side: Nation) {
+    return this.map.zones.filter((z) => z.owner === side).length * RULES.lorryLoad * (60 / RULES.lorryEvery);
+  }
+
+  /** Gruppen in der Nähe von HQ oder Stützpunkt füllen sich auf (Männer und Versorgung) */
+  private refill() {
+    for (const u of this.units) {
+      if (u.armored || u.lorry || this.time < u.refillAt) continue;
+      if (this.time - u.lastShotAt < 15) continue;
+      const missing = u.men.filter((m) => m.state === "dead" || m.state === "gone").length;
+      if (!missing) continue;
+      const hq = this.map.hq[u.side];
+      const atBase = Math.hypot(u.x - hq.x, u.y - hq.y) < 150 || this.map.zones.some((z) => z.owner === u.side && Math.hypot(u.x - z.site.x, u.y - z.site.y) < 80);
+      if (!atBase) continue;
+      const st = this.sides[u.side];
+      if (st.men < 1 || st.points < 2) continue;
+      const slot = u.men.find((m) => m.state === "dead" || m.state === "gone")!;
+      slot.state = "ok";
+      slot.x = u.x;
+      slot.y = u.y;
+      slot.cover = -1;
+      slot.dig = -1;
+      slot.rescue = 0;
+      st.men -= 1;
+      st.points -= 2;
+      u.strength = u.men.filter(able).length;
+      u.refillAt = this.time + 6;
+    }
+  }
+
+  private updateMoraleSides() {
+    for (const side of ["DE", "PL"] as Nation[]) {
+      const st = this.sides[side];
+      const enemy: Nation = side === "DE" ? "PL" : "DE";
+      // Ab 10 Minuten: Wer weniger Stützpunkte hat, verliert laufend Moral
+      if (this.time > RULES.bleedStart) {
+        const own = this.map.zones.filter((z) => z.owner === side).length;
+        const their = this.map.zones.filter((z) => z.owner === enemy).length;
+        if (their > own) st.morale -= ((their - own) * RULES.bleedPerBase) / 60;
+      }
+      // Feind am eigenen HQ
+      const hq = this.map.hq[side];
+      if (this.near(enemy, hq.x, hq.y, 120).length && !this.near(side, hq.x, hq.y, 120).length) {
+        st.morale -= RULES.hqLoss / 60;
+      }
+      st.morale = Math.max(0, st.morale);
+    }
+    const de = this.sides.DE.morale, pl = this.sides.PL.morale;
+    if (de <= 0 || pl <= 0) {
+      this.log(`Die Armee ${de <= 0 ? "des Deutschen Reiches" : "Polens"} ist gebrochen.`);
+      this.end(de <= 0 ? "PL" : "DE");
+    } else if (this.time >= RULES.maxTime) this.end(de > pl ? "DE" : pl > de ? "PL" : "draw");
   }
 
   private end(w: Nation | "draw") {

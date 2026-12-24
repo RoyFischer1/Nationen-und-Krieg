@@ -18,6 +18,7 @@ import type { Unit, World } from "../sim/world";
 import { ISO_H, type Camera } from "./camera";
 import { drawCrossings, drawHouse, drawRiver, drawRoads, groundPattern, weaponLen, type Overlay, type TerrainLayers } from "./renderer";
 import { PAL, drawBarrier, drawBody, type Palette } from "./sprites";
+import { drawBasesGround, drawFlag, zoneColor, zoneLabel } from "./bases";
 import { NATION_COLOR } from "./symbols";
 
 export const ISO_DETAIL = 1.1;
@@ -396,6 +397,21 @@ function isoVehicle(ctx: CanvasRenderingContext2D, cam: Camera, u: { def: Unit["
     ctx.fillStyle = "rgba(0,0,0,0.3)";
     ctx.fillRect(-L / 2 + 0.8, -W / 2 + 0.8, L, W);
   });
+  if (lk.kind === "truck") {
+    const ca0 = Math.cos(u.heading), sa0 = Math.sin(u.heading);
+    for (const fx of [-0.32, 0.3]) for (const sy of [-0.5, 0.5]) {
+      const wx = u.x + fx * L * ca0 - sy * W * sa0, wy = u.y + fx * L * sa0 + sy * W * ca0;
+      const c = cam.toScreen(wx, wy, 0.45 * E_VEH);
+      ctx.fillStyle = "#1e1c1a";
+      ctx.beginPath();
+      ctx.ellipse(c.x, c.y, 0.45 * E_VEH * cam.zoom, 0.45 * E_VEH * cam.zoom, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Ladefläche mit Plane, Führerhaus vorn
+    prism(ctx, cam, rect(u.x - ca0 * L * 0.15, u.y - sa0 * L * 0.15, u.heading, L * 0.68, W), 0.5 * E_VEH, 1.9 * E_VEH, burnt ? hull : "#8a8468", burnt ? hull : "#7a7458");
+    prism(ctx, cam, rect(u.x + ca0 * L * 0.33, u.y + sa0 * L * 0.33, u.heading, L * 0.28, W * 0.9), 0.5 * E_VEH, 1.6 * E_VEH, hull, hull);
+    return;
+  }
   if (lk.kind === "car") {
     for (const fx of [-0.3, 0.3]) for (const sy of [-0.5, 0.5]) {
       const ca = Math.cos(u.heading), sa = Math.sin(u.heading);
@@ -598,16 +614,15 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
   ctx.lineWidth = 6 * px;
   ctx.strokeRect(0, 0, m.width, m.height);
 
-  if (w.phase === "setup") {
-    for (const side of ["DE", "PL"] as Nation[]) {
-      const dz = m.deploy[side];
-      ctx.fillStyle = side === w.player ? "rgba(255,255,255,0.13)" : "rgba(160,40,40,0.08)";
-      ctx.fillRect(dz.x0, 0, dz.x1 - dz.x0, m.height);
-      ctx.strokeStyle = side === w.player ? "rgba(255,255,255,0.6)" : "rgba(160,40,40,0.4)";
-      ctx.lineWidth = 2 * px;
-      ctx.strokeRect(dz.x0, 0, dz.x1 - dz.x0, m.height);
+  if (w.phase === "setup" && w.player) {
+      // vor Beginn: Umstellen im Umkreis von 180 m um das eigene HQ
+      const hq = m.hq[w.player];
+      ctx.fillStyle = "rgba(255,255,255,0.12)";
+      ctx.beginPath();
+      ctx.arc(hq.x, hq.y, 180, 0, Math.PI * 2);
+      ctx.fill();
     }
-  }
+    drawBasesGround(ctx, w, px, w.player);
   for (const zn of m.zones) {
     const col = zn.owner ? NATION_COLOR[zn.owner] : "#dddddd";
     ctx.fillStyle = col + "18";
@@ -772,6 +787,22 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
       if (!inB(t.x, t.y, 10)) return;
       items.push({ d: t.x + t.y, f: () => drawIsoTree(ctx, cam, t, k, z > 2.5 ? 0.8 : 0.95) });
     });
+    // Zelte und Material im HQ und an Stützpunkten
+    for (const side of ["DE", "PL"] as Nation[]) {
+      const h = m.hq[side];
+      const tents: [number, number, number][] = [[-22, -12, 0.2], [18, -16, -0.3], [-6, 18, 0.5], [26, 14, 0]];
+      for (const [ox, oy, a] of tents) {
+        const tx = h.x + ox, ty = h.y + oy;
+        if (!inB(tx, ty, 10)) continue;
+        items.push({ d: tx + ty, f: () => drawTent(ctx, cam, tx, ty, a, PAL[side].hull) });
+      }
+    }
+    for (const z of m.zones) {
+      if (!z.base || z.base.built < 0.3 || !inB(z.site.x, z.site.y, 10)) continue;
+      const tx = z.site.x + 4, ty = z.site.y - 4;
+      const col = PAL[z.base.side].hull;
+      items.push({ d: tx + ty, f: () => drawTent(ctx, cam, tx, ty, 0.4, col) });
+    }
     // Wracks
     for (const f of w.fx) {
       if (f.kind !== "wreck" || !f.defId || !inB(f.x0, f.y0, 10)) continue;
@@ -862,16 +893,31 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
   }
 
   // ---------------------------------------------------------- 4. Zeichen und Beschriftungen
+  const flagH = Math.max(22, 9 * ISO_H * z);
   for (const zn of m.zones) {
+    const f = cam.toScreen(zn.site.x, zn.site.y);
+    drawFlag(ctx, f.x, f.y, flagH, zn.base && zn.base.built >= 1 ? zn.base.side : null);
     const c = cam.toScreen(zn.x, zn.y - zn.r);
-    const col = zn.owner ? NATION_COLOR[zn.owner] : "#dddddd";
+    const col = zoneColor(zn);
     ctx.font = "bold 15px system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.lineWidth = 4;
     ctx.strokeStyle = "rgba(0,0,0,0.6)";
-    ctx.strokeText(`${zn.id} · ${zn.name}`, c.x, c.y - 8);
+    const label = zoneLabel(w, zn);
+    ctx.strokeText(label, c.x, c.y - 8);
     ctx.fillStyle = col;
-    ctx.fillText(`${zn.id} · ${zn.name}`, c.x, c.y - 8);
+    ctx.fillText(label, c.x, c.y - 8);
+  }
+  for (const side of ["DE", "PL"] as Nation[]) {
+    const f = cam.toScreen(m.hq[side].x, m.hq[side].y);
+    drawFlag(ctx, f.x, f.y, flagH * 1.5, side);
+    ctx.font = "bold 13px system-ui, sans-serif";
+    ctx.textAlign = "center";
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = "rgba(0,0,0,0.6)";
+    ctx.strokeText("Hauptquartier", f.x, f.y + 16);
+    ctx.fillStyle = NATION_COLOR[side];
+    ctx.fillText("Hauptquartier", f.x, f.y + 16);
   }
   if (viewer) {
     for (const u of w.units) {
@@ -909,6 +955,28 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
     ctx.lineWidth = 1;
     ctx.fillRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
     ctx.strokeRect(Math.min(x0, x1), Math.min(y0, y1), Math.abs(x1 - x0), Math.abs(y1 - y0));
+  }
+}
+
+function drawTent(ctx: CanvasRenderingContext2D, cam: Camera, x: number, y: number, a: number, col: string) {
+  const L = 7, W = 5, H = 3.2;
+  const ca = Math.cos(a), sa = Math.sin(a);
+  const r1 = { x: x - ca * L / 2, y: y - sa * L / 2 }, r2 = { x: x + ca * L / 2, y: y + sa * L / 2 };
+  const side = (s: number) => [
+    cam.toScreen(r1.x - sa * s * W / 2, r1.y + ca * s * W / 2, 0),
+    cam.toScreen(r2.x - sa * s * W / 2, r2.y + ca * s * W / 2, 0),
+    cam.toScreen(r2.x, r2.y, H),
+    cam.toScreen(r1.x, r1.y, H),
+  ];
+  for (const sgn of [-1, 1]) {
+    const pts = side(sgn);
+    ctx.fillStyle = shade(col, sgn > 0 ? 1.15 : 0.85);
+    ctx.beginPath();
+    pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = "rgba(0,0,0,0.3)";
+    ctx.stroke();
   }
 }
 

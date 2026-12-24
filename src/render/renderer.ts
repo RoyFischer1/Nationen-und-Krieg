@@ -11,7 +11,8 @@ import { unitById } from "../data/units1939";
 import { T, elevAt, type GameMap, type House, type Point } from "../sim/map";
 import type { Unit, World } from "../sim/world";
 import { drawBarrier, drawBody, drawSoft, drawSprite, spriteRadius, type ManView } from "./sprites";
-import { NATION_COLOR, symbolFor } from "./symbols";
+import { drawBasesGround, drawFlag, zoneColor, zoneLabel } from "./bases";
+import { symbolFor } from "./symbols";
 import type { Camera } from "./camera";
 import { drawIsoScene, drawWork } from "./iso";
 
@@ -395,18 +396,15 @@ export class Renderer {
       for (const f of w.fx) if (f.kind === "body" && inView(f.x0, f.y0, 5)) drawBody(ctx, f.side, f.x0, f.y0, f.heading ?? 0);
     }
 
-    if (w.phase === "setup") {
-      for (const side of ["DE", "PL"] as Nation[]) {
-        const dz = m.deploy[side];
-        ctx.fillStyle = side === w.player ? "rgba(255,255,255,0.13)" : "rgba(160,40,40,0.08)";
-        ctx.fillRect(dz.x0, 0, dz.x1 - dz.x0, m.height);
-        ctx.strokeStyle = side === w.player ? "rgba(255,255,255,0.6)" : "rgba(160,40,40,0.4)";
-        ctx.lineWidth = 2 * px;
-        ctx.setLineDash([10 * px, 6 * px]);
-        ctx.strokeRect(dz.x0, 0, dz.x1 - dz.x0, m.height);
-        ctx.setLineDash([]);
-      }
+    if (w.phase === "setup" && w.player) {
+      // vor Beginn: Umstellen im Umkreis von 180 m um das eigene HQ
+      const hq = m.hq[w.player];
+      ctx.fillStyle = "rgba(255,255,255,0.12)";
+      ctx.beginPath();
+      ctx.arc(hq.x, hq.y, 180, 0, Math.PI * 2);
+      ctx.fill();
     }
+    drawBasesGround(ctx, w, px, w.player);
 
     if (w.player) {
       for (const e of m.entries[w.player]) {
@@ -421,7 +419,7 @@ export class Renderer {
     }
 
     for (const zn of m.zones) {
-      const col = zn.owner ? NATION_COLOR[zn.owner] : "#dddddd";
+      const col = zoneColor(zn);
       ctx.fillStyle = col + (detail ? "10" : "22");
       ctx.beginPath();
       ctx.arc(zn.x, zn.y, zn.r, 0, Math.PI * 2);
@@ -438,11 +436,13 @@ export class Renderer {
       ctx.textAlign = "center";
       ctx.lineWidth = 4 * px;
       ctx.strokeStyle = "rgba(0,0,0,0.6)";
-      const label = `${zn.id} · ${zn.name}`;
+      const label = zoneLabel(w, zn);
       ctx.strokeText(label, zn.x, zn.y - zn.r - 8 * px);
       ctx.fillStyle = col;
       ctx.fillText(label, zn.x, zn.y - zn.r - 8 * px);
+      drawFlag(ctx, zn.site.x, zn.site.y, Math.max(14, 26 * px), zn.base && zn.base.built >= 1 ? zn.base.side : null);
     }
+    for (const side of ["DE", "PL"] as Nation[]) drawFlag(ctx, m.hq[side].x, m.hq[side].y, Math.max(20, 36 * px), side);
 
     // Wracks
     for (const f of w.fx) {

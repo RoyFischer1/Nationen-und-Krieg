@@ -1,7 +1,7 @@
 # Nationen und Krieg
 
-Taktisches Echtzeit-Strategiespiel 1914–1945 im Browser. Prototyp 0.1: Zweiter Weltkrieg,
-Polenfeldzug September 1939, Deutsches Reich gegen Polen.
+Echtzeit-Strategiespiel 1914–1945 im Browser nach dem Vorbild von Defilade (Modus Front). Prototyp 0.5: Zweiter Weltkrieg,
+Polen September 1939, Deutsches Reich gegen Polen, auf generierten Karten von 1,1 bis 2,2 km.
 
 ## Spielen
 
@@ -17,6 +17,7 @@ Polenfeldzug September 1939, Deutsches Reich gegen Polen.
 | Rechtsklick | bewegen, auf sichtbaren Feind: angreifen |
 | F, dann Klick | Feuerauftrag für Mörser und Artillerie |
 | H | Feuer halten (Hinterhalt) |
+| B | Pioniere: Stützpunkt im nächsten freien Ort bauen |
 | G | Eingraben (Schützenlöcher) |
 | T, dann Linie ziehen | Graben ausheben |
 | V | isometrische Ansicht / Draufsicht |

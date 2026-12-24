@@ -18,12 +18,12 @@ describe("Karte und Wegsuche", () => {
       const mm = generateMap(seed);
       for (const mob of ["foot", "wheel", "track"] as const)
         for (const side of ["DE", "PL"] as const)
-          for (const z of mm.zones) expect(findPath(mm, mob, mm.entries[side][1], z).length, `seed ${seed} ${mob} ${side} -> ${z.id}`).toBeGreaterThan(0);
+          for (const z of mm.zones) expect(findPath(mm, mob, mm.hq[side], z).length, `seed ${seed} ${mob} ${side} -> ${z.id}`).toBeGreaterThan(0);
     }
     for (const mob of ["foot", "horse", "wheel", "track", "towed"] as const)
       for (const side of ["DE", "PL"] as const)
         for (const z of m.zones) {
-          const p = findPath(m, mob, m.entries[side][1], z);
+          const p = findPath(m, mob, m.hq[side], z);
           expect(p.length, `${mob} ${side} -> ${z.id}`).toBeGreaterThan(0);
         }
   });
@@ -42,7 +42,7 @@ describe("Einheitendaten", () => {
   it("alle Einheiten sind vollständig", () => {
     for (const d of ALL_UNITS) {
       expect(d.weapons.length).toBeGreaterThan(0);
-      expect(d.cost).toBeGreaterThan(0);
+      if (d.category !== "log") expect(d.cost).toBeGreaterThan(0);
       expect(d.note.length).toBeGreaterThan(20);
     }
     expect(new Set(ALL_UNITS.map((d) => d.id)).size).toBe(ALL_UNITS.length);
@@ -69,16 +69,18 @@ describe("Befehle", () => {
   });
   it("Angriffsbefehl: Panzer fährt auf Schussweite heran und feuert", () => {
     const w = new World({ seed: 1939, player: "DE" });
-    const tank = w.buy("DE", "de_pz38t", 450, 1000)!;
+    const tank = w.buy("DE", "de_pz38t")!;
     w.startBattle();
+    tank.x = 300;
+    tank.y = 750;
     const tks = w.buy("PL", "pl_tks")!;
-    tks.x = 450 + 1300;
-    tks.y = 1000;
+    tks.x = 1100;
+    tks.y = 750;
     w.regroup(tks);
     tks.lastSeen.DE = { t: 0, x: tks.x, y: tks.y };
     w.orderAttack([tank], tks);
     for (let i = 0; i < 20 * 120 && !tks.dead; i++) w.step(0.05);
-    expect(tank.x).toBeGreaterThan(600);
+    expect(tank.x).toBeGreaterThan(400);
   });
 });
 
@@ -125,6 +127,9 @@ describe("Eingraben", () => {
     const w = new World({ seed: 1939, player: "DE" });
     const u = w.buy("DE", "de_schuetzen", 300, 1000)!;
     w.startBattle();
+    u.x = 320;
+    u.y = 990;
+    w.regroup(u);
     w.orderTrench([u], { x: 320, y: 960 }, { x: 320, y: 1020 });
     for (let i = 0; i < 20 * 90; i++) w.step(0.05);
     const tr = w.works.filter((k) => k.kind === "trench");
@@ -142,12 +147,12 @@ describe("KI gegen KI (kleine Stichprobe)", () => {
       ais.forEach((a) => a.deploy());
       w.startBattle();
       let steps = 0;
-      while (w.phase === "battle" && steps < 30 * 60 * 20) {
+      while (w.phase === "battle" && steps < 46 * 60 * 20) {
         ais.forEach((a) => a.tick(0.05));
         w.step(0.05);
         steps++;
       }
-      results.push(`seed ${seed}: ${w.winner} nach ${(w.time / 60).toFixed(1)} min, Punkte DE ${w.sides.DE.score} PL ${w.sides.PL.score}, Verluste DE ${w.sides.DE.lost} PL ${w.sides.PL.lost}`);
+      results.push(`seed ${seed}: ${w.winner} nach ${(w.time / 60).toFixed(1)} min, Moral DE ${Math.round(w.sides.DE.morale)} PL ${Math.round(w.sides.PL.morale)}, Orte ${w.map.zones.map((z) => z.id + ':' + (z.owner ?? '-')).join(' ')}, Verluste DE ${w.sides.DE.lost} PL ${w.sides.PL.lost}`);
       expect(w.phase).toBe("ended");
     }
     console.log(results.join("\n"));

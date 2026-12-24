@@ -6,7 +6,7 @@ export type Nation = "DE" | "PL";
 export type Epoch = "WW1" | "INTERWAR" | "WW2";
 
 /** Kategorien wie im Kaufmenü */
-export type Category = "inf" | "sup" | "at" | "recon" | "tank" | "art";
+export type Category = "inf" | "sup" | "at" | "recon" | "tank" | "art" | "log";
 
 /**
  * Bewegungsklasse: bestimmt, wie schnell sich eine Einheit in welchem Gelände bewegt.
@@ -50,7 +50,7 @@ export interface Armor {
 
 /** Aussehen in der Nahansicht (Masse in m, ungefähr historisch) */
 export interface Look {
-  kind: "inf" | "tank" | "tankette" | "car" | "moto" | "horse" | "atgun" | "atrifle" | "mortar" | "mg" | "fieldgun" | "howitzer";
+  kind: "inf" | "tank" | "tankette" | "car" | "truck" | "moto" | "horse" | "atgun" | "atrifle" | "mortar" | "mg" | "fieldgun" | "howitzer";
   len?: number;
   wid?: number;
   /** Turmradius */
@@ -88,6 +88,8 @@ export interface UnitDef {
   setup: number;
   weapons: Weapon[];
   look: Look;
+  /** Besatzung bei Fahrzeugen (zählt gegen den Männerpool) */
+  crew?: number;
   /** historische Einordnung, wird im Spiel angezeigt */
   note: string;
 }

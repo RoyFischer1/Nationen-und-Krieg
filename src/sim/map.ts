@@ -59,13 +59,32 @@ export interface Point {
   y: number;
 }
 
+/** Stützpunkt in einem Ort (Defilade: forward base) */
+export interface Base {
+  side: Nation;
+  /** Baufortschritt 0..1, erst bei 1 gehört der Ort der Seite */
+  built: number;
+  /** Fortschritt der feindlichen Einnahme in Sekunden */
+  capture: number;
+  capBy: Nation | null;
+  /** Zeitpunkt der letzten Einnahme: Wer einen frisch eroberten Stützpunkt gleich wieder verliert, verliert keine Moral */
+  takenAt?: number;
+}
+
+/** Ort mit Bauplatz für einen Stützpunkt */
 export interface Zone {
   id: string;
   name: string;
   x: number;
   y: number;
   r: number;
+  /** Besitzer = Seite mit fertigem Stützpunkt */
   owner: Nation | null;
+  /** Bauplatz des Stützpunkts */
+  site: Point;
+  base: Base | null;
+  /** Weg der Nachschublastwagen vom eigenen HQ */
+  supply: Point[];
 }
 
 export interface House {
@@ -109,8 +128,34 @@ export interface GameMap {
   trees: Tree[];
   barriers: Barrier[];
   zones: Zone[];
+  /** Hauptquartier je Seite */
+  hq: Record<Nation, Point>;
   entries: Record<Nation, Point[]>;
   deploy: Record<Nation, { x0: number; x1: number }>;
+  /** Kartencode zum Teilen */
+  code: string;
+}
+
+export interface MapOptions {
+  /** Kantenlänge in m: 1100, 1500 oder 2200 */
+  size: number;
+  river: boolean;
+  /** 3 oder 5 Orte */
+  towns: number;
+}
+
+export const DEFAULT_MAP: MapOptions = { size: 1500, river: true, towns: 3 };
+
+const TOWN_NAMES = ["Dąbrowa", "Wola", "Kłodawa", "Zelów", "Brzeziny", "Łęki", "Strzelce", "Bielawy", "Rogów", "Chełmno", "Sobota", "Mokra", "Wizna", "Lipniki", "Borowo"];
+
+/** Kartencode: Seed, Grösse, Fluss, Orte, z. B. "1939-15-F-3" */
+export const mapCode = (seed: number, o: MapOptions) => `${seed}-${Math.round(o.size / 100)}-${o.river ? "F" : "O"}-${o.towns}`;
+export function parseMapCode(code: string): { seed: number; opts: MapOptions } | null {
+  const m = /^(\d+)-(\d+)-([FO])-(\d)$/.exec(code.trim());
+  if (!m) return null;
+  const size = Number(m[2]) * 100;
+  if (![1100, 1500, 2200].includes(size)) return null;
+  return { seed: Number(m[1]), opts: { size, river: m[3] === "F", towns: Number(m[4]) === 5 ? 5 : 3 } };
 }
 
 // ------------------------------------------------------------------ Hilfsfunktionen
@@ -215,64 +260,95 @@ function wiggle(rng: Rng, pts: Point[], amp: number): Point[] {
 }
 
 /**
- * Szenario "An der Warthe": Eine polnische Verteidigungslinie hinter einem Fluss.
- * Die Deutschen kommen von Westen und müssen über zwei Brücken oder eine Furt.
- * Drei Dörfer in der Kartenmitte sind die Kontrollzonen.
+ * Kartengenerator nach dem Vorbild von Defilade (Modus Front):
+ * quadratische Karte von 1,1 bis 2,2 km, Hauptquartiere am West- und Ostrand,
+ * Orte A (deutsche Seite), B (umkämpfte Mitte) und C (polnische Seite), bei fünf Orten zwei weitere
+ * im Norden und Süden. Optional ein Fluss zwischen A und B mit Brücken und einer Furt.
  */
-export function generateMap(seed = 1939): GameMap {
+export function generateMap(seed = 1939, opts: MapOptions = DEFAULT_MAP): GameMap {
   const rng = new Rng(seed);
-  const cell = 25, w = 128, h = 80;
+  const cell = 25;
+  const S = opts.size;
+  const w = Math.round(S / cell), h = w;
   const width = w * cell, height = h * cell;
   const n = w * h;
   const terrain = new Uint8Array(n);
   const elev = new Float32Array(n);
+  const k = w / 60; // Massstab der Rauschebenen relativ zur 1,5-km-Karte
 
-  // Höhen: zwei Rauschebenen, Hügelzüge bis rund 40 m
-  const n1 = valueNoise(rng, w, h, 22);
-  const n2 = valueNoise(rng, w, h, 8);
+  const n1 = valueNoise(rng, w, h, Math.max(6, 12 * k));
+  const n2 = valueNoise(rng, w, h, Math.max(3, 5 * k));
 
-  // Fluss von Nord nach Süd
+  // Hauptquartiere und Orte
+  const hq: Record<Nation, Point> = {
+    DE: { x: 70, y: height * rng.range(0.35, 0.65) },
+    PL: { x: width - 70, y: height * rng.range(0.35, 0.65) },
+  };
+  const names = [...TOWN_NAMES].sort(() => rng.next() - 0.5);
+  const r = Math.max(100, S * 0.085);
+  const zone = (id: string, x: number, y: number): Zone => ({ id, name: names.pop()!, x, y, r, owner: null, site: { x, y }, base: null, supply: [] });
+  const zones: Zone[] = [
+    zone("A", width * rng.range(0.25, 0.3), height * rng.range(0.3, 0.7)),
+    zone("B", width * rng.range(0.47, 0.53), height * rng.range(0.3, 0.7)),
+    zone("C", width * rng.range(0.7, 0.75), height * rng.range(0.3, 0.7)),
+  ];
+  if (opts.towns === 5) {
+    zones.push(zone("D", width * rng.range(0.4, 0.6), height * rng.range(0.1, 0.18)));
+    zones.push(zone("E", width * rng.range(0.4, 0.6), height * rng.range(0.82, 0.9)));
+  }
+  const [A, B, C] = zones;
+
+  // Fluss zwischen A und B, von Nord nach Süd
   const river: Point[] = [];
-  for (let y = -50; y <= height + 50; y += 50) {
-    river.push({ x: 1150 + 110 * Math.sin(y / 320) + 50 * Math.sin(y / 120 + 1), y });
+  if (opts.river) {
+    const rx = (A.x + B.x) / 2, amp = S * 0.04;
+    const ph = rng.range(0, 6);
+    for (let y = -50; y <= height + 50; y += 40) river.push({ x: rx + amp * Math.sin(y / (S * 0.18) + ph) + amp * 0.4 * Math.sin(y / (S * 0.07)), y });
   }
 
-  const zones: Zone[] = [
-    { id: "A", name: "Dąbrowa", x: 1600, y: 430, r: 190, owner: null },
-    { id: "B", name: "Sieradz-Wola", x: 1750, y: 1000, r: 200, owner: null },
-    { id: "C", name: "Kłodawa", x: 1550, y: 1600, r: 190, owner: null },
-  ];
-
+  // Strassen: HQ – A – B – C – HQ als Hauptachse, dazu Querverbindungen und Feldwege
   const roads: Point[][] = [
-    wiggle(rng, [{ x: 0, y: 1000 }, { x: 900, y: 980 }, { x: 1750, y: 1000 }, { x: 2600, y: 1020 }, { x: width, y: 1000 }], 40),
-    wiggle(rng, [{ x: 0, y: 380 }, { x: 800, y: 420 }, { x: 1600, y: 430 }, { x: 2500, y: 560 }, { x: width, y: 620 }], 50),
-    wiggle(rng, [{ x: 0, y: 1700 }, { x: 900, y: 1660 }, { x: 1550, y: 1600 }, { x: 2400, y: 1640 }, { x: width, y: 1650 }], 50),
-    wiggle(rng, [{ x: 1600, y: 430 }, { x: 1720, y: 700 }, { x: 1750, y: 1000 }, { x: 1650, y: 1300 }, { x: 1550, y: 1600 }], 30),
-    wiggle(rng, [{ x: 2500, y: 560 }, { x: 2600, y: 1020 }, { x: 2400, y: 1640 }], 40),
+    wiggle(rng, [hq.DE, { x: hq.DE.x + 60, y: hq.DE.y }, A, B, C, { x: hq.PL.x - 60, y: hq.PL.y }, hq.PL], S * 0.02),
+    wiggle(rng, [{ x: A.x, y: 0 }, A, { x: A.x + rng.range(-80, 80), y: height }], S * 0.025),
+    wiggle(rng, [{ x: C.x, y: 0 }, C, { x: C.x + rng.range(-80, 80), y: height }], S * 0.025),
   ];
+  if (opts.towns === 5) {
+    const [, , , D, E] = zones;
+    roads.push(wiggle(rng, [A, D, C], S * 0.02), wiggle(rng, [A, E, C], S * 0.02), wiggle(rng, [D, B, E], S * 0.015));
+  } else {
+    roads.push(wiggle(rng, [B, { x: B.x + rng.range(-100, 100), y: rng.next() < 0.5 ? 0 : height }], S * 0.02));
+  }
+  // Bauplatz: am Strassenrand nahe der Ortsmitte
+  for (const z of zones) z.site = { x: z.x + rng.range(-20, 20), y: z.y + 28 };
 
   for (let cy = 0; cy < h; cy++)
     for (let cx = 0; cx < w; cx++) {
       const i = cy * w + cx;
       const p = { x: (cx + 0.5) * cell, y: (cy + 0.5) * cell };
       let e = n1[i] * 32 + n2[i] * 9;
-      const dr = distToPolyline(p, river);
+      const dr = river.length ? distToPolyline(p, river) : Infinity;
       // Flusstal absenken
-      e -= Math.max(0, 1 - dr / 500) * 14;
+      e -= Math.max(0, 1 - dr / (S * 0.2)) * 14;
       // Dörfer leicht einebnen
       for (const z of zones) {
-        const dz = Math.hypot(p.x - z.x, p.y - z.y);
-        if (dz < 300) e = e * (0.6 + 0.4 * (dz / 300)) + 4 * (1 - dz / 300);
+        const dz = Math.hypot(p.x - z.x, p.y - z.y), R = z.r * 1.6;
+        if (dz < R) e = e * (0.6 + 0.4 * (dz / R)) + 4 * (1 - dz / R);
       }
       elev[i] = Math.max(0, e);
     }
 
   // Wald
-  const forestNoise = valueNoise(rng, w, h, 10);
-  const forestBig = valueNoise(rng, w, h, 30);
+  const forestNoise = valueNoise(rng, w, h, Math.max(4, 6 * k));
+  const forestBig = valueNoise(rng, w, h, Math.max(8, 15 * k));
   for (let i = 0; i < n; i++) {
-    if (forestNoise[i] * 0.6 + forestBig[i] * 0.6 > 0.78) terrain[i] = T.FOREST;
+    if (forestNoise[i] * 0.6 + forestBig[i] * 0.6 > 0.8) terrain[i] = T.FOREST;
   }
+  // um die Hauptquartiere frei
+  for (let cy = 0; cy < h; cy++)
+    for (let cx = 0; cx < w; cx++) {
+      const px = (cx + 0.5) * cell, py = (cy + 0.5) * cell;
+      if (Math.hypot(px - hq.DE.x, py - hq.DE.y) < 140 || Math.hypot(px - hq.PL.x, py - hq.PL.y) < 140) terrain[cy * w + cx] = T.OPEN;
+    }
 
   // Ortschaften mit Häusern
   const houses: House[] = [];
@@ -287,6 +363,7 @@ export function generateMap(seed = 1939): GameMap {
   // Häuser entlang der Dorfstrassen, Giebel zur Strasse, dazu Scheunen und eine Kirche
   const fits = (hx: number, hy: number, rad: number) =>
     houses.every((o) => Math.hypot(o.x - hx, o.y - hy) > rad + Math.max(o.w, o.h) * 0.55) &&
+    zones.every((z) => Math.hypot(z.site.x - hx, z.site.y - hy) > rad + 22) &&
     roads.every((r) => distToPolyline({ x: hx, y: hy }, r) > rad + 5);
   for (const z of zones) {
     const rr = z.r * 0.8;
@@ -350,9 +427,10 @@ export function generateMap(seed = 1939): GameMap {
     for (let cx = 0; cx < w; cx++) {
       const i = cy * w + cx;
       const p = { x: (cx + 0.5) * cell, y: (cy + 0.5) * cell };
-      const d = distToPolyline(p, river);
+      const d = river.length ? distToPolyline(p, river) : Infinity;
       if (d < 30) {
-        if (dRoad[i] < 40) terrain[i] = p.y > 1450 ? T.FORD : T.BRIDGE;
+        // Querstrassen im Süden: Furt, sonst Brücke
+        if (dRoad[i] < 40) terrain[i] = p.y > height * 0.75 ? T.FORD : T.BRIDGE;
         else terrain[i] = T.RIVER;
       } else if (d < 60 && terrain[i] === T.FOREST) {
         terrain[i] = T.OPEN; // Uferwiesen
@@ -375,11 +453,12 @@ export function generateMap(seed = 1939): GameMap {
     const t = terrain[Math.floor(y / cell) * w + Math.floor(x / cell)];
     return t === T.OPEN;
   };
-  for (let k = 0; k < 140; k++) {
+  const hedgeCount = Math.round(110 * (S / 1500) ** 2);
+  for (let q = 0; q < hedgeCount; q++) {
     let x = rng.range(100, width - 100), y = rng.range(60, height - 60);
     if (!openAt(x, y)) continue;
     const ang = rng.pick([0, Math.PI / 2]) + rng.range(-0.12, 0.12);
-    const len = rng.range(60, 220);
+    const len = rng.range(50, 180);
     const kind = rng.next() < 0.8 ? "hedge" : "fence";
     let x0 = x, y0 = y;
     for (let d = 0; d < len; d += 5) {
@@ -414,12 +493,10 @@ export function generateMap(seed = 1939): GameMap {
   }
 
   return {
-    name: "An der Warthe, September 1939",
-    w, h, cell, width, height, terrain, elev, roads, river, houses, trees, barriers, zones,
-    entries: {
-      DE: [{ x: 30, y: 380 }, { x: 30, y: 1000 }, { x: 30, y: 1700 }],
-      PL: [{ x: width - 30, y: 620 }, { x: width - 30, y: 1000 }, { x: width - 30, y: 1650 }],
-    },
-    deploy: { DE: { x0: 0, x1: 600 }, PL: { x0: 2300, x1: width } },
+    name: `Polen, September 1939 · ${(S / 1000).toFixed(1).replace(".", ",")} km`,
+    w, h, cell, width, height, terrain, elev, roads, river, houses, trees, barriers, zones, hq,
+    entries: { DE: [hq.DE], PL: [hq.PL] },
+    deploy: { DE: { x0: 0, x1: 200 }, PL: { x0: width - 200, x1: width } },
+    code: mapCode(seed, opts),
   };
 }

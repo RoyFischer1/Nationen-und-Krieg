@@ -199,7 +199,47 @@ export const POLISH_1939: UnitDef[] = [
   },
 ];
 
-export const ALL_UNITS: UnitDef[] = [...GERMAN_1939, ...POLISH_1939];
+// ---------------------------------------------------------------- Nachschub (nicht kaufbar)
+
+export const LORRIES: UnitDef[] = [
+  {
+    id: "de_lkw", nation: "DE", epoch: "WW2", name: "Opel Blitz 3 t", short: "Lkw", category: "log", fn: "UUS---", echelon: "-A",
+    cost: 0, strength: 4, armor: { front: 1, side: 1, top: 1 }, mobility: "wheel", speed: 10, vision: 300, stealth: 0.9, setup: 0,
+    weapons: [{ name: "keine", range: 1, rof: 0.01, acc: 0, he: 0, ap: 0, dmg: 0, supp: 0 }], look: { kind: "truck", len: 6.0, wid: 2.3 },
+    note: "Nachschublastwagen. Fährt Munition und Material vom Hauptquartier zu den Stützpunkten.",
+  },
+  {
+    id: "pl_lkw", nation: "PL", epoch: "WW2", name: "Polski Fiat 621", short: "Lkw", category: "log", fn: "UUS---", echelon: "-A",
+    cost: 0, strength: 4, armor: { front: 1, side: 1, top: 1 }, mobility: "wheel", speed: 9, vision: 300, stealth: 0.9, setup: 0,
+    weapons: [{ name: "keine", range: 1, rof: 0.01, acc: 0, he: 0, ap: 0, dmg: 0, supp: 0 }], look: { kind: "truck", len: 5.8, wid: 2.2 },
+    note: "Polnischer Lizenzbau eines Fiat-Lastwagens, Rückgrat des motorisierten Nachschubs 1939.",
+  },
+];
+
+// ---------------------------------------------------------------- Massstab nach Defilade
+//
+// Defilade spielt auf Karten von 1,1 bis 2,2 km mit kurzen Kampfdistanzen. Die Werte oben sind
+// historisch angelehnt; hier werden Reichweiten, Sicht und Tempo auf diesen Massstab gebracht.
+const RANGE_DIRECT = 0.6, RANGE_INDIRECT = 0.7, VISION = 0.62, SPEED = 0.85;
+function rescale(d: UnitDef): UnitDef {
+  d.vision = Math.round(d.vision * VISION);
+  d.speed = Math.round(d.speed * SPEED * 10) / 10;
+  d.weapons = d.weapons.map((w) => ({
+    ...w,
+    range: Math.round(w.range * (w.indirect ? RANGE_INDIRECT : RANGE_DIRECT)),
+    minRange: w.minRange ? Math.round(w.minRange * RANGE_INDIRECT) : undefined,
+  }));
+  if (d.armor.front > 1 && d.crew === undefined) d.crew = d.category === "recon" ? 3 : d.id === "pl_tks" || d.id === "pl_tks20" ? 2 : d.id === "de_pz4" ? 5 : 3;
+  return d;
+}
+[...GERMAN_1939, ...POLISH_1939].forEach(rescale);
+
+/** Männer, die eine Einheit aus dem Pool braucht */
+export const menCost = (d: UnitDef) => (d.armor.front > 0 ? d.crew ?? 0 : d.strength);
+/** Platz in der Armeegrenze: 1 je Soldat, 2 je Fahrzeug */
+export const armySize = (d: UnitDef) => (d.category === "log" ? 0 : d.armor.front > 0 ? 2 : d.strength);
+
+export const ALL_UNITS: UnitDef[] = [...GERMAN_1939, ...POLISH_1939, ...LORRIES];
 
 export const unitById = (id: string): UnitDef => {
   const d = ALL_UNITS.find((u) => u.id === id);

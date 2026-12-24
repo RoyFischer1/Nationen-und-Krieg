@@ -1,14 +1,14 @@
 # Nationen und Krieg – Designdokument
 
-Stand: Prototyp 0.4 (22.12.2026). Dieses Dokument ist der gemeinsame Stand für Roy, ChatGPT und Claude.
+Stand: Prototyp 0.5 (24.12.2026). Dieses Dokument ist der gemeinsame Stand für Roy, ChatGPT und Claude.
 Wer eine Grundsatzentscheidung ändert, trägt sie hier ein.
 
 ## Ziel
 
-Taktisches Echtzeit-Strategiespiel im Browser, angelehnt an das Grundprinzip von Steel Division:
-grosse Karte, Einheiten in Zug- und Gruppengrösse, Sichtlinie, Deckung, Unterdrückung, Punkte für Verstärkungen.
-Zeitraum 1914–1945 mit drei Modi: Erster Weltkrieg, Zwischenkriegszeit, Zweiter Weltkrieg.
-Keine Namen, Grafiken oder Werte aus Steel Division.
+Echtzeit-Strategiespiel im Browser, seit 0.5 vollständig nach dem Vorbild von **Defilade** (RBGames), Modus **Front**:
+kleine, generierte Karten, Hauptquartiere, Stützpunkte in Orten, physischer Nachschub, Männerpool, Moral bis zur gebrochenen Armee,
+einzelne Soldaten mit Deckung, Gräben, isometrische Ansicht. Zeitraum 1914–1945 mit drei Epochen. Steel Division ist nicht mehr das Vorbild.
+Keine Namen, Grafiken oder Werte aus Defilade oder Steel Division.
 
 ## Entscheidungen
 
@@ -27,17 +27,24 @@ Keine Namen, Grafiken oder Werte aus Steel Division.
 
 ## Regeln im Prototyp
 
-- **Karte** 3,2 × 2 km, Raster 25 m. Gelände: offen, Wald, Ortschaft, Strasse, Fluss, Brücke, Furt; dazu Höhen bis rund 40 m.
-- **Sichtlinie**: blockiert durch Höhen, Wald (14 m) und Häuser (9 m). Die ersten und letzten 35 m zählen nicht, damit man am Waldrand hinaus- und hineinsieht.
-- **Entdeckung**: Sichtweite des Beobachters × Tarnung der Einheit × Gelände (Wald 0,5, Ort 0,55). Bewegung ×1,25, Feuern ×1,8 für 4 s.
-- **Treffer**: Grundgenauigkeit sinkt mit der Distanz, bei Bewegung (Infanterie ×0,35, Fahrzeuge ×0,5), Unterdrückung und Deckung.
-- **Panzerung**: vorn/Seite (Winkel ±45°) und oben (gegen Artillerie). Durchschlag sinkt bis zur Maximaldistanz um 35 %. Kein Durchschlag = kein Schaden.
-- **Unterdrückung** 0–100: ab 60 niedergehalten (halbes Tempo, schlechter treffen), ab 100 Rückzug um rund 350 m, bis sie unter 40 fällt. Fahrzeuge weichen nicht zurück.
-- **Steilfeuer** (Mörser, Artillerie): braucht nur Sicht einer eigenen Einheit, Streuung 8 m + 2 % der Distanz, Splitter im Radius `aoe`, Unterdrückung bis 3 × `aoe`. Begrenzte Munition.
-- **Gezogene Geschütze und sMG** brauchen nach jeder Bewegung einige Sekunden, um in Stellung zu gehen.
-- **Punkte**: Aufstellung DE 1050 / PL 850, danach 35 bzw. 27 Punkte pro Minute. Verstärkungen erscheinen am Kartenrand.
-- **Sieg**: Jede gehaltene Zone gibt 1 Siegpunkt pro Sekunde. 1500 Siegpunkte oder die höhere Zahl nach 25 Minuten. Eine Zone wechselt, wenn nur noch eine Seite (ohne Artillerie, ohne zurückweichende Einheiten) darin steht.
-- **Verlustfaktor** gegen Infanterie: × 1,5 (`RULES.lethality`), damit Gefechte nicht zu lange dauern.
+- **Karte** (Generator wie Defilade): quadratisch 1,1 / 1,5 / 2,2 km, Raster 25 m. Hauptquartiere am West- (DE) und Ostrand (PL).
+  Orte A (deutsche Seite), B (Mitte, neutral), C (polnische Seite), bei fünf Orten D und E im Norden und Süden. Optional ein Fluss zwischen A und B
+  mit Brücken, im Süden eine Furt. Wälder, Hecken, Höhen. Kartencode `Seed-Grösse-Fluss-Orte`, z. B. `1939-15-F-3`.
+- **Start**: A hat einen deutschen, C einen polnischen Stützpunkt. Vor Beginn kauft man Einheiten; sie stehen beim HQ.
+- **Stützpunkte**: Pioniere bauen in einem Ort ohne Stützpunkt einen neuen (60 s, weitere Gruppen helfen, Bau ruht bei Feinden im Umkreis von 120 m).
+  Ein fertiger Stützpunkt macht den Ort zum eigenen.
+- **Einnehmen**: Eigene Truppen (nicht niedergehalten, stehend) 8 s direkt am feindlichen Stützpunkt (30 m), kein Verteidiger im Umkreis von 60 m.
+  Ein eroberter Stützpunkt wechselt die Seite; ein unfertiger wird zerstört.
+- **Versorgung**: HQ 25 pro Minute, je Ort 8 pro Minute, dazu Nachschublastwagen: Alle 50 s fährt je Stützpunkt ein Lastwagen vom HQ dorthin
+  und bringt 35 Versorgung und Munition für Einheiten im Umkreis von 200 m. Lastwagen können abgeschossen werden (gelbe Linie = Nachschubweg).
+- **Männer**: Start DE 120 / PL 170, Zuwachs 4 bzw. 6 pro Minute plus 1 je Ort, höchstens bis zum Startwert. Jede Einheit kostet ihre Mannschaft
+  (Fahrzeuge die Besatzung). Gruppen beim HQ oder einem Stützpunkt füllen sich auf (1 Mann alle 6 s, 2 Versorgung).
+- **Armeegrenze**: 140, 1 je Soldat, 2 je Fahrzeug.
+- **Moral** 100: −12 je verlorenem Stützpunkt (nicht, wenn er erst vor weniger als 90 s erobert wurde), −0,06 je Gefallenem, −0,6 je Fahrzeug,
+  −0,5 je Lastwagen. Ab Minute 10 verliert die Seite mit weniger Stützpunkten 2 pro Minute je Stützpunkt Unterschied. Feind am eigenen HQ
+  ohne Verteidiger: −6 pro Minute. Bei 0 ist die Armee gebrochen. Nach 45 Minuten gewinnt die höhere Moral.
+- **Massstab**: Reichweiten direkt × 0,6, Steilfeuer × 0,7, Sicht × 0,62, Tempo × 0,85 gegenüber den Grundwerten in `units1939.ts`.
+- **Sichtlinie, Entdeckung, Treffer, Panzerung, Unterdrückung, Steilfeuer** wie bisher (siehe unten).
 
 ## Einzelne Soldaten und Deckung (seit 0.3, angelehnt an Defilade)
 
@@ -68,7 +75,7 @@ Werte in `src/data/units1939.ts`. Panzerung in mm nach historischen Angaben, Rei
 
 ## Balance-Stand
 
-KI gegen KI, 6 Partien (Testlauf `npm test`), Stand 0.3: Deutschland gewinnt 4, Polen 2. Deckung stärkt die Verteidiger, darum wurde das deutsche Budget erhöht. Für einen Prototyp vertretbar,
+KI gegen KI, 6 Partien (Testlauf `npm test`), Stand 0.5: Deutschland 3, Polen 3; Partien dauern 15–22 Minuten. Polen erhält dafür mehr Versorgung (900 statt 700) und mehr Männer. Für einen Prototyp vertretbar,
 aber noch nicht ausgeglichen. Stellschrauben: Aufstellungsbudget, Einkommen, Aufstellungszone Polen (x ≥ 2300 m).
 
 ## Offene Fragen
@@ -78,8 +85,8 @@ aber noch nicht ausgeglichen. Stellschrauben: Aufstellungsbudget, Einkommen, Auf
 1. **Lizenz**: MIT (frei nutzbar) oder «All rights reserved»?
 2. **Nachschub**: Artillerie hat begrenzte Munition, aber noch keine Versorgung. Versorgungsfahrzeuge einbauen?
 3. **Transport**: Infanterie zu Fuss ist langsam. Lastwagen bzw. Pferdewagen als Transport einbauen?
-4. **Phasen wie bei Steel Division** (A/B/C mit unterschiedlichem Einkommen) oder einfaches Dauereinkommen?
-5. **Frontlinie** statt Kontrollzonen?
+4. **Gebäude wie in Defilade** (Kaserne, Fabrik, Sanitätszelt, Vorposten) statt Kauf beim HQ?
+5. **Frontlinie als Fläche** (blaue und rote Zonen) zusätzlich zu den Orten?
 6. **Luftwaffe** (Stuka, PZL P.11) als Fähigkeit statt als Einheit?
 7. **Erster Weltkrieg**: Mechanik für Gräben, Feuerwalze, Gas, Stosstrupps.
 8. **Zwischenkriegszeit**: welches Szenario zuerst (Polnisch-Sowjetischer Krieg 1920 oder Spanischer Bürgerkrieg)?

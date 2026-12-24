@@ -1,31 +1,43 @@
-// Einfache Gegner-KI.
+// Gegner-KI für den Modus Front (nach Defilade).
 //
 // Ablauf alle 2 Sekunden:
-//  1. Punkte ausgeben: Bei genug Punkten wird eine Einheit nach einem Mischungsschlüssel gekauft.
-//  2. Jeder Einheit ohne aktuellen Auftrag wird eine Kontrollzone zugeteilt. Zonen, die der KI
-//     nicht gehören, sind wichtiger. Die KI verteilt ihre Einheiten, statt alles auf eine Zone zu werfen.
-//  3. Je nach Einheitentyp wird ein Ziel in der Zone oder davor gewählt:
-//     Infanterie und Panzer gehen in die Zone, Panzerabwehr und MG sichern davor,
-//     Mörser stehen weiter hinten, Artillerie bleibt in der Aufstellungszone.
+//  1. Kaufen: nach Mischungsschlüssel, solange Versorgung, Männer und Armeegrenze reichen.
+//     Gibt es einen Ort ohne Stützpunkt und keine Pioniere, werden zuerst Pioniere gekauft.
+//  2. Aufgaben verteilen, in dieser Reihenfolge:
+//     - Pioniere bauen Stützpunkte in neutralen Orten.
+//     - Jeder eigene Stützpunkt bekommt zwei Gruppen als Besatzung; sie graben sich ein.
+//     - Alle anderen greifen den nächsten feindlichen Stützpunkt an (stehen sie darauf und
+//       ist kein Verteidiger mehr da, ist er nach 8 s eingenommen). Gibt es keinen, das feindliche HQ.
+//     - Panzerabwehr und MG sichern 60–150 m vor dem Ziel, Mörser 300–450 m dahinter,
+//       Artillerie bleibt beim HQ.
 
 import type { Category, Nation, UnitDef } from "../data/types";
 import type { Point, Zone } from "./map";
 import { SPEED_FACTOR, terrainAt } from "./map";
 import type { Unit, World } from "./world";
 
-const MIX: Record<Category, number> = { inf: 0.36, sup: 0.16, at: 0.14, recon: 0.08, tank: 0.18, art: 0.08 };
+const MIX: Record<Category, number> = { inf: 0.4, sup: 0.16, at: 0.12, recon: 0.06, tank: 0.18, art: 0.08, log: 0 };
 
 export class AI {
   private timer = 0;
   private nextBuy = 0;
   constructor(private world: World, readonly side: Nation) {}
 
-  private pickDef(maxCost: number): UnitDef | null {
+  private get enemy(): Nation {
+    return this.side === "DE" ? "PL" : "DE";
+  }
+
+  private pickDef(): UnitDef | null {
     const w = this.world;
-    const defs = w.defsFor(this.side).filter((d) => d.cost <= maxCost);
+    const defs = w.defsFor(this.side).filter((d) => !w.cannotBuy(this.side, d));
     if (!defs.length) return null;
-    // Kategorie nach Mischungsschlüssel, korrigiert um das, was schon auf dem Feld steht
-    const own = w.units.filter((u) => u.side === this.side);
+    const own = w.units.filter((u) => u.side === this.side && !u.lorry);
+    // Pioniere, wenn ein Ort ohne Stützpunkt wartet
+    const needEng = w.map.zones.some((z) => !z.base || (z.base.side === this.side && z.base.built < 1));
+    if (needEng && own.filter((u) => w.isEngineer(u)).length < 1) {
+      const eng = defs.find((d) => d.fn === "UCE---");
+      if (eng) return eng;
+    }
     const total = own.reduce((s, u) => s + u.def.cost, 0) + 1;
     const share = (c: Category) => own.filter((u) => u.def.category === c).reduce((s, u) => s + u.def.cost, 0) / total;
     const cats = [...new Set(defs.map((d) => d.category))];
@@ -42,23 +54,15 @@ export class AI {
     return w.rng.pick(defs.filter((d) => d.category === cat));
   }
 
-  /** Aufstellung vor Gefechtsbeginn */
+  /** Einkauf vor Beginn: rund drei Viertel der Versorgung */
   deploy() {
     const w = this.world;
-    const z = w.map.deploy[this.side];
-    const front = this.side === "DE" ? z.x1 - 60 : z.x0 + 60;
-    const back = this.side === "DE" ? z.x0 + 80 : z.x1 - 80;
+    const keep = w.sides[this.side].points * 0.25;
     let guard = 0;
-    while (w.sides[this.side].points >= 25 && guard++ < 200) {
-      const def = this.pickDef(w.sides[this.side].points);
-      if (!def) break;
-      const lane = w.rng.pick(w.map.zones);
-      const baseX = def.category === "art" ? back : front + (this.side === "DE" ? -1 : 1) * w.rng.range(0, 150);
-      for (let tries = 0; tries < 20; tries++) {
-        const x = baseX + w.rng.range(-40, 40);
-        const y = lane.y + w.rng.range(-220, 220);
-        if (w.buy(this.side, def.id, x, y)) break;
-      }
+    while (w.sides[this.side].points > keep && guard++ < 60) {
+      const d = this.pickDef();
+      if (!d || w.sides[this.side].points - d.cost < keep * 0.5) break;
+      w.buy(this.side, d.id);
     }
   }
 
@@ -69,7 +73,7 @@ export class AI {
     if (this.timer > 0) return;
     this.timer = 2;
     this.spend();
-    const own = w.units.filter((u) => u.side === this.side);
+    const own = w.units.filter((u) => u.side === this.side && !u.lorry);
     for (const u of own) {
       if (u.state === "routed") {
         u.ai.task = "";
@@ -77,87 +81,102 @@ export class AI {
       }
       if (u.order.type === "attack") continue;
       const idle = !u.path.length;
-      // am Ziel angekommen: eingraben (ausser Aufklärung)
-      if (idle && !u.armored && !u.dig && !u.ai.dug && u.ai.task === "move" && u.def.category !== "recon") {
+      if (idle && !u.armored && !u.dig && !u.ai.dug && u.ai.task.startsWith("garrison")) {
         w.orderDig([u]);
         u.ai.dug = true;
       }
-      if (!u.ai.task || w.time > u.ai.until || (idle && u.ai.task === "move" && w.time > u.ai.until - 15)) {
-        this.assign(u, own);
-      }
+      if (!u.ai.task || w.time > u.ai.until || !this.taskValid(u)) this.assign(u, own);
     }
   }
 
   private spend() {
     const w = this.world;
     if (w.time < this.nextBuy) return;
-    const pts = w.sides[this.side].points;
-    if (pts < 60) return;
-    const def = this.pickDef(pts);
-    if (!def) return;
-    w.buy(this.side, def.id);
-    this.nextBuy = w.time + w.rng.range(8, 20);
+    const d = this.pickDef();
+    if (!d || w.sides[this.side].points < d.cost + 20) return;
+    w.buy(this.side, d.id);
+    this.nextBuy = w.time + w.rng.range(6, 15);
   }
 
-  private zonePriority(z: Zone, own: Unit[]): number {
-    const assigned = own.filter((u) => u.ai.dest && Math.hypot(u.ai.dest.x - z.x, u.ai.dest.y - z.y) < z.r * 2).length;
-    const base = z.owner === this.side ? 1 : z.owner === null ? 2.5 : 3;
-    return base / (1 + assigned * 0.35);
+  private zone(id: string): Zone | undefined {
+    return this.world.map.zones.find((z) => z.id === id);
+  }
+
+  private taskValid(u: Unit): boolean {
+    const [kind, id] = u.ai.task.split(":");
+    const z = id ? this.zone(id) : undefined;
+    if (kind === "build") return !!z && (!z.base || (z.base.side === this.side && z.base.built < 1));
+    if (kind === "garrison") return !!z && z.owner === this.side;
+    if (kind === "attack") return !!z && z.base?.side === this.enemy;
+    return true;
   }
 
   private assign(u: Unit, own: Unit[]) {
     const w = this.world;
-    u.ai.until = w.time + w.rng.range(30, 50);
+    const m = w.map;
+    u.ai.until = w.time + w.rng.range(35, 60);
+    const hq = m.hq[this.side];
+    const front = (p: Point) => Math.min(Math.hypot(p.x - hq.x, p.y - hq.y), ...m.zones.filter((z) => z.owner === this.side).map((z) => Math.hypot(p.x - z.x, p.y - z.y)));
+
     if (u.def.category === "art") {
       u.ai.task = "hold";
-      u.ai.dest = null;
       if (!u.ai.dug) {
         w.orderDig([u]);
         u.ai.dug = true;
       }
       return;
     }
-    // Zone gewichtet zufällig wählen
-    const zones = w.map.zones;
-    const pr = zones.map((z) => this.zonePriority(z, own));
-    let r = w.rng.next() * pr.reduce((a, b) => a + b, 0);
-    let zone = zones[0];
-    for (let i = 0; i < zones.length; i++) {
-      r -= pr[i];
-      if (r <= 0) {
-        zone = zones[i];
-        break;
+    u.ai.dug = false;
+    // 1. Pioniere bauen
+    if (w.isEngineer(u)) {
+      const sites = m.zones.filter((z) => !z.base || (z.base.side === this.side && z.base.built < 1)).sort((a, b) => front(a) - front(b));
+      const z = sites.find((s) => !own.some((o) => o !== u && o.ai.task === "build:" + s.id)) ?? sites[0];
+      if (z && w.orderBuildBase([u], z)) {
+        u.ai.task = "build:" + z.id;
+        return;
       }
     }
-    const homeX = w.map.deploy[this.side].x0 + (w.map.deploy[this.side].x1 - w.map.deploy[this.side].x0) / 2;
-    const dirX = Math.sign(homeX - zone.x); // Richtung zur eigenen Seite
-    let dest: Point;
-    switch (u.def.category) {
-      case "inf":
-      case "tank": {
-        const a = w.rng.range(0, Math.PI * 2), d = Math.sqrt(w.rng.next()) * zone.r * 0.6;
-        dest = { x: zone.x + Math.cos(a) * d, y: zone.y + Math.sin(a) * d };
-        break;
+    // 2. Besatzung für eigene Stützpunkte
+    if (!u.armored && u.def.category !== "recon") {
+      for (const z of m.zones.filter((q) => q.owner === this.side)) {
+        const n = own.filter((o) => o.ai.task === "garrison:" + z.id).length;
+        if (n < 2) {
+          u.ai.task = "garrison:" + z.id;
+          const a = w.rng.range(0, Math.PI * 2), d = w.rng.range(8, 35);
+          this.go(u, { x: z.site.x + Math.cos(a) * d, y: z.site.y + Math.sin(a) * d });
+          return;
+        }
       }
-      case "recon":
-        dest = { x: zone.x + dirX * 250, y: zone.y + w.rng.range(-150, 150) };
-        break;
+    }
+    // 3. Angriff auf den nächsten feindlichen Stützpunkt (bzw. Bau), sonst auf das feindliche HQ
+    const targets = m.zones.filter((z) => z.base?.side === this.enemy).sort((a, b) => front(a) - front(b));
+    const tz = targets[0];
+    const tgt: Point = tz ? tz.site : m.hq[this.enemy];
+    u.ai.task = tz ? "attack:" + tz.id : "attack-hq";
+    const dx = hq.x - tgt.x, dy = hq.y - tgt.y, l = Math.hypot(dx, dy) || 1;
+    const back = (d: number) => ({ x: tgt.x + (dx / l) * d + w.rng.range(-40, 40), y: tgt.y + (dy / l) * d + w.rng.range(-40, 40) });
+    switch (u.def.category) {
       case "at":
-        dest = { x: zone.x + dirX * w.rng.range(60, 200), y: zone.y + w.rng.range(-180, 180) };
+        this.go(u, back(w.rng.range(80, 150)));
         break;
       case "sup":
-        if (u.def.weapons.some((wp) => wp.indirect)) dest = { x: zone.x + dirX * w.rng.range(450, 700), y: zone.y + w.rng.range(-200, 200) };
-        else dest = { x: zone.x + dirX * w.rng.range(100, 250), y: zone.y + w.rng.range(-180, 180) };
+        this.go(u, u.def.weapons.some((wp) => wp.indirect) ? back(w.rng.range(300, 450)) : back(w.rng.range(60, 120)));
         break;
-      default:
-        dest = { x: zone.x, y: zone.y };
+      case "recon":
+        this.go(u, back(w.rng.range(150, 220)));
+        break;
+      default: {
+        const a = w.rng.range(0, Math.PI * 2), d = w.rng.range(0, 20);
+        this.go(u, { x: tgt.x + Math.cos(a) * d, y: tgt.y + Math.sin(a) * d });
+      }
     }
-    // auf passierbares Gelände ziehen
-    for (let i = 0; i < 8 && SPEED_FACTOR.foot[terrainAt(w.map, dest.x, dest.y)] === 0; i++) dest.x += dirX * 40;
-    u.ai.task = "move";
+  }
+
+  private go(u: Unit, p: Point) {
+    const w = this.world;
+    const dest = { x: Math.min(w.map.width - 10, Math.max(10, p.x)), y: Math.min(w.map.height - 10, Math.max(10, p.y)) };
+    for (let i = 0; i < 8 && SPEED_FACTOR.foot[terrainAt(w.map, dest.x, dest.y)] === 0; i++) dest.x += 25;
     u.ai.dest = dest;
-    u.ai.dug = false;
     w.orderMove([u], dest);
   }
 }
-

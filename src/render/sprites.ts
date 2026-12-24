@@ -501,6 +501,20 @@ export function drawSprite(ctx: CanvasRenderingContext2D, s: SpriteState) {
       return tankette(ctx, s, p, burnt);
     case "car":
       return car(ctx, s, p, burnt);
+    case "truck": {
+      const L = (s.look.len ?? 6) * S, W = (s.look.wid ?? 2.2) * S;
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.rotate(s.heading);
+      ctx.fillStyle = "rgba(0,0,0,0.3)";
+      ctx.fillRect(-L / 2 + 0.6, -W / 2 + 0.6, L, W);
+      ctx.fillStyle = burnt ? "#2b2622" : "#857f62";
+      ctx.fillRect(-L / 2, -W / 2, L * 0.68, W);
+      ctx.fillStyle = burnt ? "#2b2622" : p.hull;
+      ctx.fillRect(L * 0.2, -W * 0.45, L * 0.3, W * 0.9);
+      ctx.restore();
+      return;
+    }
     case "moto":
       return motorcycles(ctx, s, p);
     case "horse":

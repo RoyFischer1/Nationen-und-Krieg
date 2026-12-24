@@ -105,3 +105,11 @@ button.on { border-color: var(--accent); color: var(--accent); }
   border: 1px solid var(--accent); color: var(--accent); font-weight: 700; letter-spacing: 3px; pointer-events: none;
 }
 .loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 18px; background: #1c1e1a; }
+
+/* Kartengenerator */
+.gen { display: flex; flex-wrap: wrap; gap: 14px 22px; margin-top: 12px; }
+.gen > div { display: flex; align-items: center; gap: 6px; }
+.gen label { color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: 1px; margin-right: 4px; }
+.gen button { padding: 4px 10px; }
+.gen input { font: inherit; background: #1b1d18; color: var(--text); border: 1px solid var(--line); padding: 4px 8px; width: 120px; border-radius: 3px; }
+.unitbtn small { font-size: 11px; }

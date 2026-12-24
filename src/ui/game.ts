@@ -1,7 +1,7 @@
 // Steuert eine laufende Partie: Spielschleife, Kamera, Maus und Tastatur, Benutzeroberfläche.
 
 import type { Category, Nation, UnitDef } from "../data/types";
-import { unitById } from "../data/units1939";
+import { armySize, menCost, unitById } from "../data/units1939";
 import { MAX_ZOOM, Renderer, type Overlay } from "../render/renderer";
 import { Camera } from "../render/camera";
 import { NATION_COLOR, NATION_NAME, symbolDataUrl } from "../render/symbols";
@@ -20,6 +20,7 @@ const CAT_NAME: Record<Category, string> = {
   recon: "Aufklärung",
   tank: "Panzer",
   art: "Artillerie",
+  log: "Nachschub",
 };
 const CAT_ORDER: Category[] = ["inf", "sup", "at", "recon", "tank", "art"];
 
@@ -46,7 +47,7 @@ export class Game {
   private disposers: (() => void)[] = [];
 
   constructor(private canvas: HTMLCanvasElement, private root: HTMLElement, cfg: GameConfig, private onMenu: () => void) {
-    this.world = new World({ seed: cfg.seed, player: cfg.player });
+    this.world = new World({ seed: cfg.seed, player: cfg.player, map: cfg.map });
     for (const s of ["DE", "PL"] as Nation[]) if (this.world.sides[s].ai) this.ais.push(new AI(this.world, s));
     this.ais.forEach((a) => a.deploy());
     if (!cfg.player) this.world.startBattle();
@@ -56,8 +57,9 @@ export class Game {
     const m = this.world.map;
     // Start: isometrische Ansicht über der eigenen Aufstellungszone
     this.cam.zoom = 0.9;
-    this.cam.cx = cfg.player === "PL" ? 2700 : cfg.player === "DE" ? 400 : m.width / 2;
-    this.cam.cy = m.height / 2;
+    const home = cfg.player ? m.hq[cfg.player] : { x: m.width / 2, y: m.height / 2 };
+    this.cam.cx = cfg.player ? home.x + (cfg.player === "DE" ? 250 : -250) : home.x;
+    this.cam.cy = home.y;
     this.clampView();
     (window as unknown as { nuk: Game }).nuk = this; // für automatische Tests
 
@@ -170,7 +172,7 @@ export class Game {
     return best;
   }
 
-  private isOwn = (u: Unit) => !this.player || u.side === this.player;
+  private isOwn = (u: Unit) => (!this.player || u.side === this.player) && !u.lorry;
   private isEnemy = (u: Unit) => !!this.player && u.side !== this.player;
 
   private selectedUnits(): Unit[] {
@@ -277,6 +279,7 @@ export class Game {
       else if (k === "-") this.zoomBy(1 / 1.2);
       else if (k === "v") this.cam.iso = !this.cam.iso;
       else if (k === "g") this.world.orderDig(sel);
+      else if (k === "b") this.buildNearest(sel);
       else if (k === "t") this.ov.trenchMode = sel.some((u) => !u.armored);
       this.updateUI(true);
     });
@@ -358,8 +361,10 @@ export class Game {
         <span class="title">NATIONEN UND KRIEG</span>
         <span>${w.map.name}</span>
         <span class="grow"></span>
-        ${pl ? `<span class="pts">Punkte <b id="pts">0</b></span>` : ""}
-        <span class="score"><span style="color:var(--de)">DE <b id="sde">0</b></span><span class="bar"><i id="bde" style="left:0;background:var(--de)"></i><i id="bpl" style="right:0;background:var(--pl)"></i></span><span style="color:var(--pl)"><b id="spl">0</b> PL</span></span>
+        ${pl ? `<span class="pts" title="Versorgung: Hauptquartier, gehaltene Orte und Nachschublastwagen">Versorgung <b id="pts">0</b> <small id="inc"></small></span>
+        <span class="pts" title="Männerpool: füllt sich langsam bis zum Startwert">Männer <b id="men">0</b></span>
+        <span class="pts" title="Armeegrenze: 1 je Soldat, 2 je Fahrzeug">Armee <b id="army">0</b>/${RULES.armyCap}</span>` : ""}
+        <span class="score" title="Moral: Bei 0 ist die Armee gebrochen"><span style="color:var(--de)">DE <b id="sde">100</b></span><span class="bar"><i id="bde" style="left:0;background:var(--de)"></i><i id="bpl" style="right:0;background:var(--pl)"></i></span><span style="color:var(--pl)"><b id="spl">100</b> PL</span></span>
         <span id="clock">0:00</span>
         <span class="speed"><button id="pause">❚❚</button> <button data-sp="1">1×</button><button data-sp="2">2×</button><button data-sp="4">4×</button></span>
         <button id="menu">Menü</button>
@@ -373,6 +378,7 @@ export class Game {
         Rechtsklick: bewegen · auf Feind: angreifen<br>
         <kbd>F</kbd> Feuerauftrag (Mörser, Artillerie) · <kbd>H</kbd> Feuer halten<br>
         <kbd>G</kbd> Eingraben · <kbd>T</kbd> + Linie ziehen: Graben ausheben<br>
+        <kbd>B</kbd> Pioniere: Stützpunkt im nächsten freien Ort bauen<br>
         <kbd>V</kbd> isometrisch / Draufsicht<br>
         <kbd>X</kbd> Halt · <kbd>R</kbd> Reichweiten · <kbd>Leertaste</kbd> Pause<br>
         <kbd>WASD</kbd>/Pfeile, mittlere Maustaste: Kamera<br>Mausrad: von der Lagekarte bis zur Nahansicht<br>
@@ -380,7 +386,8 @@ export class Game {
       </div>
       <div class="paused" id="paused" style="display:none">PAUSE</div>`;
     const $ = (id: string) => this.root.querySelector<HTMLElement>("#" + id)!;
-    for (const id of ["pts", "sde", "spl", "bde", "bpl", "clock", "info", "log", "paused", "pause"]) this.els[id] = $(id);
+    for (const id of ["sde", "spl", "bde", "bpl", "clock", "info", "log", "paused", "pause"]) this.els[id] = $(id);
+    if (pl) for (const id of ["pts", "inc", "men", "army"]) this.els[id] = $(id);
     $("menu").addEventListener("click", () => this.onMenu());
     $("pause").addEventListener("click", () => (this.paused = !this.paused));
     $("hidehelp").addEventListener("click", (e) => {
@@ -397,6 +404,7 @@ export class Game {
       if (a === "hold") this.world.setHoldFire(sel, !sel.every((u) => u.holdFire));
       if (a === "fire") this.ov.fireMode = true;
       if (a === "dig") this.world.orderDig(sel);
+      if (a === "build") this.buildNearest(sel);
       if (a === "trench") this.ov.trenchMode = true;
       this.updateUI(true);
     });
@@ -406,16 +414,16 @@ export class Game {
 
   private buildBuy(side: Nation) {
     const box = this.root.querySelector<HTMLElement>("#buy")!;
-    const defs = this.world.defsFor(side);
+    const defs = this.world.defsFor(side).filter((d) => d.category !== "log");
     box.innerHTML = `
       <div id="buyhint" class="hint"></div>
-      <button class="primary start" id="startbtn">Gefecht beginnen</button>
+      <button class="primary start" id="startbtn">Beginnen</button>
       ${CAT_ORDER.map((c) => {
         const list = defs.filter((d) => d.category === c);
         if (!list.length) return "";
         return `<h3>${CAT_NAME[c]}</h3>${list.map((d) => `
           <button class="unitbtn" data-def="${d.id}" title="${d.note.replace(/"/g, "&quot;")}">
-            <img src="${symbolDataUrl(d, true)}" alt=""><span class="n">${d.name}</span><span class="c">${d.cost}</span>
+            <img src="${symbolDataUrl(d, true)}" alt=""><span class="n">${d.name}<br><small style="color:var(--muted)">${menCost(d)} Mann · Armee ${armySize(d)}</small></span><span class="c">${d.cost}</span>
           </button>`).join("")}`;
       }).join("")}`;
     box.querySelector("#startbtn")!.addEventListener("click", () => {
@@ -427,11 +435,8 @@ export class Game {
       this.buyButtons.set(b.dataset.def!, b);
       b.addEventListener("click", () => {
         const id = b.dataset.def!;
-        if (this.world.phase === "setup") {
-          this.ov.placing = this.ov.placing === id ? null : id;
-        } else if (this.world.phase === "battle") {
-          const cy = this.cam.cy;
-          const u = this.world.buy(side, id, undefined, cy);
+        if (this.world.phase !== "ended") {
+          const u = this.world.buy(side, id);
           if (u) this.ov.selected = new Set([u.id]);
         }
         this.updateUI(true);
@@ -444,29 +449,34 @@ export class Game {
   private updateUI(force = false) {
     const w = this.world;
     const e = this.els;
-    if (this.player) e.pts.textContent = String(Math.floor(w.sides[this.player].points));
-    e.sde.textContent = String(Math.floor(w.sides.DE.score));
-    e.spl.textContent = String(Math.floor(w.sides.PL.score));
-    e.bde.style.width = `${(w.sides.DE.score / RULES.scoreToWin) * 50}%`;
-    e.bpl.style.width = `${(w.sides.PL.score / RULES.scoreToWin) * 50}%`;
-    e.clock.textContent = w.phase === "setup" ? "Aufstellung" : `${fmtTime(w.time)} / ${fmtTime(RULES.timeLimit)}`;
+    if (this.player) {
+      const st = w.sides[this.player];
+      e.pts.textContent = String(Math.floor(st.points));
+      e.inc.textContent = `+${Math.round(st.income + w.lorryIncome(this.player))}/min`;
+      e.men.textContent = String(Math.floor(st.men));
+      e.army.textContent = String(w.armySize(this.player));
+    }
+    e.sde.textContent = String(Math.ceil(w.sides.DE.morale));
+    e.spl.textContent = String(Math.ceil(w.sides.PL.morale));
+    e.bde.style.width = `${w.sides.DE.morale / 2}%`;
+    e.bpl.style.width = `${w.sides.PL.morale / 2}%`;
+    e.clock.textContent = w.phase === "setup" ? "Vorbereitung" : fmtTime(w.time);
     e.paused.style.display = this.paused && w.phase === "battle" ? "block" : "none";
     this.root.querySelectorAll<HTMLButtonElement>("[data-sp]").forEach((b) => b.classList.toggle("on", Number(b.dataset.sp) === this.speed));
 
     if (this.player) {
-      const pts = w.sides[this.player].points;
       for (const [id, b] of this.buyButtons) {
-        const d = unitById(id);
-        b.disabled = pts < d.cost || w.phase === "ended";
-        b.classList.toggle("active", this.ov.placing === id);
+        const why = w.cannotBuy(this.player, unitById(id));
+        b.disabled = !!why;
+        b.title = why ?? "";
       }
       const hint = this.root.querySelector<HTMLElement>("#buyhint")!;
       const start = this.root.querySelector<HTMLElement>("#startbtn")!;
       start.style.display = w.phase === "setup" ? "block" : "none";
       hint.innerHTML =
         w.phase === "setup"
-          ? `<b>Aufstellung.</b> Einheit wählen und in die helle Zone klicken. Rechtsklick auf eigene Einheit: zurückgeben. Ausgewählte Einheiten mit Rechtsklick umstellen.<br>Danach kommen laufend ${Math.round(RULES.incomePerSec[this.player] * 60)} Punkte pro Minute hinzu.`
-          : `<b>Verstärkung.</b> Gekaufte Einheiten treffen am Kartenrand ein, beim Eintrittspunkt (▶) auf Höhe der Bildschirmmitte.`;
+          ? `<b>Vorbereitung.</b> Einheiten kaufen, sie stehen beim Hauptquartier bereit. Rechtsklick auf eigene Einheit: zurückgeben.<br><b>Ziel:</b> Stützpunkte des Gegners einnehmen (8 s darauf stehen, kein Verteidiger in 60 m), bis seine Moral bei 0 ist. Pioniere bauen neue Stützpunkte in neutralen Orten (B).`
+          : `<b>Verstärkung</b> erscheint beim Hauptquartier. Gruppen beim HQ oder an einem Stützpunkt füllen sich auf. Lastwagen bringen Versorgung zu den Stützpunkten – schützt die Nachschublinien.`;
     }
 
     // Meldungen
@@ -491,11 +501,26 @@ export class Game {
     }
   }
 
+  /** Pioniere bauen im nächstgelegenen Ort ohne (fertigen) eigenen Stützpunkt */
+  private buildNearest(sel: Unit[]) {
+    const eng = sel.filter((u) => this.world.isEngineer(u));
+    if (!eng.length) return;
+    const cx = eng.reduce((s, u) => s + u.x, 0) / eng.length, cy = eng.reduce((s, u) => s + u.y, 0) / eng.length;
+    const z = this.world.map.zones
+      .filter((q) => !q.base || (q.base.side === eng[0].side && q.base.built < 1))
+      .sort((a, b) => Math.hypot(a.x - cx, a.y - cy) - Math.hypot(b.x - cx, b.y - cy))[0];
+    if (!z) {
+      this.world.log("Kein Ort ohne Stützpunkt in Reichweite.", eng[0].side);
+      return;
+    }
+    this.world.orderBuildBase(eng, z);
+  }
+
   private buttonsHtml(sel: Unit[]): string {
     if (this.world.phase !== "battle" || !this.player) return "";
     const hold = sel.every((u) => u.holdFire);
     const arty = sel.some((u) => u.def.weapons.some((w) => w.indirect));
-    return `<div class="btns"><button data-act="stop">Halt (X)</button><button data-act="hold" class="${hold ? "on" : ""}">Feuer halten (H)</button>${arty ? `<button data-act="fire" class="${this.ov.fireMode ? "on" : ""}">Feuerauftrag (F)</button>` : ""}${sel.some((u) => !u.armored) ? `<button data-act="dig" class="${sel.some((u) => u.dig?.kind === "hole") ? "on" : ""}">Eingraben (G)</button><button data-act="trench" class="${this.ov.trenchMode ? "on" : ""}">Graben ziehen (T)</button>` : ""}</div>`;
+    return `<div class="btns"><button data-act="stop">Halt (X)</button><button data-act="hold" class="${hold ? "on" : ""}">Feuer halten (H)</button>${arty ? `<button data-act="fire" class="${this.ov.fireMode ? "on" : ""}">Feuerauftrag (F)</button>` : ""}${sel.some((u) => this.world.isEngineer(u)) ? `<button data-act="build">Stützpunkt bauen (B)</button>` : ""}${sel.some((u) => !u.armored) ? `<button data-act="dig" class="${sel.some((u) => u.dig?.kind === "hole") ? "on" : ""}">Eingraben (G)</button><button data-act="trench" class="${this.ov.trenchMode ? "on" : ""}">Graben ziehen (T)</button>` : ""}</div>`;
   }
 
   private unitHtml(u: Unit): string {
@@ -542,10 +567,10 @@ export class Game {
     div.className = "menu";
     const win = w.winner;
     const title = win === "draw" ? "Unentschieden" : this.player ? (win === this.player ? "Sieg" : "Niederlage") : `Sieg: ${NATION_NAME[win as Nation]}`;
-    const row = (s: Nation) => `<tr><td style="color:${NATION_COLOR[s]}">${NATION_NAME[s]}</td><td>${Math.floor(w.sides[s].score)}</td><td>${w.sides[s].destroyed}</td><td>${w.sides[s].lost}</td></tr>`;
+    const row = (s: Nation) => `<tr><td style="color:${NATION_COLOR[s]}">${NATION_NAME[s]}</td><td>${Math.ceil(w.sides[s].morale)}</td><td>${w.map.zones.filter((z) => z.owner === s).length}</td><td>${w.sides[s].destroyed}</td><td>${w.sides[s].lost}</td></tr>`;
     div.innerHTML = `<div class="box" style="width:min(520px,94vw)">
       <h1>${title}</h1><div class="sub">${w.map.name} · nach ${fmtTime(w.time)}</div>
-      <table style="width:100%;font-size:15px"><tr style="color:var(--muted)"><td>Nation</td><td>Siegpunkte</td><td>Vernichtet (Punkte)</td><td>Verloren (Punkte)</td></tr>${row("DE")}${row(enemyOf("DE"))}</table>
+      <table style="width:100%;font-size:15px"><tr style="color:var(--muted)"><td>Nation</td><td>Moral</td><td>Orte</td><td>Vernichtet</td><td>Verloren</td></tr>${row("DE")}${row(enemyOf("DE"))}</table>
       <div class="actions"><button class="primary" id="again">Zum Menü</button><button id="stay">Karte ansehen</button></div></div>`;
     this.root.appendChild(div);
     div.querySelector("#again")!.addEventListener("click", () => this.onMenu());
