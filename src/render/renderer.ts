@@ -6,6 +6,7 @@
 //    Bäume, Häuser und Strassen als Vektorgrafik, Granattrichter und brennende Wracks.
 // Das Grundgelände (Felder, Schummerung, Höhenlinien) wird einmal als Bild berechnet.
 
+import { renderTerrainTextured } from "./terrain";
 import type { Nation } from "../data/types";
 import { unitById } from "../data/units1939";
 import { T, elevAt, type GameMap, type House, type Point } from "../sim/map";
@@ -68,17 +69,55 @@ export function drawRoads(ctx: CanvasRenderingContext2D, m: GameMap) {
 }
 
 export function drawRiver(ctx: CanvasRenderingContext2D, m: GameMap) {
+  if (m.river.length < 2) return;
   ctx.lineCap = "round";
   ctx.lineJoin = "round";
-  ctx.strokeStyle = "rgba(70,110,140,0.45)";
-  ctx.lineWidth = 72;
-  line(ctx, m.river);
-  ctx.strokeStyle = "#5f87a6";
-  ctx.lineWidth = 58;
-  line(ctx, m.river);
-  ctx.strokeStyle = "rgba(140,175,200,0.35)";
-  ctx.lineWidth = 20;
-  line(ctx, m.river);
+  // Uferböschung mit Gras und Schilf, dann Schlammufer, dann Wasser, in der Mitte tiefer
+  const layers: [string, number][] = [
+    ["#5d6a3c", 76],
+    ["#6e6a46", 66],
+    ["#7f7656", 61],
+    ["#3f6680", 58],
+    ["#3a5f78", 46],
+    ["#335670", 30],
+  ];
+  for (const [col, w] of layers) {
+    ctx.strokeStyle = col;
+    ctx.lineWidth = w;
+    line(ctx, m.river);
+  }
+  // Strömungslinien und Lichtreflexe
+  const off = (o: number) =>
+    m.river.map((p, i) => {
+      const a = m.river[Math.max(0, i - 1)], b = m.river[Math.min(m.river.length - 1, i + 1)];
+      const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1;
+      return { x: p.x - (dy / l) * o, y: p.y + (dx / l) * o };
+    });
+  ctx.setLineDash([9, 14]);
+  for (const [o, col, w] of [[-18, "rgba(170,200,215,0.22)", 0.8], [-6, "rgba(170,200,215,0.16)", 0.6], [8, "rgba(170,200,215,0.2)", 0.7], [20, "rgba(20,40,55,0.25)", 0.8]] as [number, string, number][]) {
+    ctx.strokeStyle = col;
+    ctx.lineWidth = w;
+    line(ctx, off(o));
+  }
+  ctx.setLineDash([]);
+  // Schilf am Ufer
+  ctx.strokeStyle = "rgba(120,130,70,0.7)";
+  ctx.lineWidth = 0.35;
+  for (const o of [-30.5, 30.5]) {
+    const pts = off(o);
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], len = Math.hypot(b.x - a.x, b.y - a.y);
+      ctx.beginPath();
+      for (let d = 0; d < len; d += 0.9) {
+        const x = a.x + ((b.x - a.x) * d) / len, y = a.y + ((b.y - a.y) * d) / len;
+        const j = hash(Math.round(x * 3), Math.round(y * 3));
+        if (j < 0.35) continue;
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + (j - 0.6) * 1.5, y - 1 - j);
+      }
+      ctx.stroke();
+    }
+  }
 }
 
 export function drawCrossings(ctx: CanvasRenderingContext2D, m: GameMap, x0 = 0, y0 = 0, x1 = m.w, y1 = m.h) {
@@ -289,7 +328,7 @@ export class Renderer {
   private lastDraw = performance.now();
 
   constructor(private canvas: HTMLCanvasElement, private world: World) {
-    this.terrain = renderTerrain(world.map);
+    this.terrain = renderTerrainTextured(world.map);
     this.ground = canvas.getContext("2d")!.createPattern(groundPattern(), "repeat");
   }
 
@@ -346,7 +385,7 @@ export class Renderer {
     ctx.fillRect(0, 0, W, H);
     ctx.setTransform(z, 0, 0, z, -view.x * z, -view.y * z);
     ctx.imageSmoothingEnabled = true;
-    ctx.drawImage(this.terrain.base, 0, 0);
+    ctx.drawImage(this.terrain.base, 0, 0, this.world.map.width, this.world.map.height);
     const px = 1 / z;
     if (!detail) ctx.drawImage(this.terrain.contours, 0, 0);
     else if (this.ground) {

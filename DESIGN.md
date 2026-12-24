@@ -34,6 +34,21 @@ Keine Namen, Grafiken oder Werte aus Defilade oder Steel Division.
 - **Zurufe und Ton** (seit 0.7): Soldaten rufen bei Verwundung, Niederhalten, Rückzug, Feind- und Panzersichtung
   («Sanitäter!», «Kryj się!»), sichtbar als Sprechblase nur nah heran. Gefechtslärm ohne Tondateien (WebAudio), nach Entfernung
   gedämpft und mit Schallverzögerung. M schaltet den Ton.
+- **Grafik 0.9 (Stil wie Defilade bzw. Sudden Strike 2, vorgerenderte Isometrie)**:
+  - Gelände körnig statt flach: Grundkarte mit 2 px je m, nah heran scharfe Kacheln 96 × 96 m mit 6 px je m (nach Bedarf,
+    höchstens eine je Bild). Felder wie in Polen im September: Stoppeln, Pflug mit Furchen, Kartoffeln/Rüben in Reihen, Wiesen;
+    Feldraine als Grasstreifen; Wald- und Dorfränder ausgefranst. Feldwege mit weichen Rändern, Spurrillen, Mittelstreifen und
+    Pfützen. Fluss mit Böschung, Schlammufer, tieferer Mitte, Strömungslinien und Schilf; Holzbrücken mit Jochen, Bohlen und
+    Geländer entlang der Strasse, Furten als Kiesbank.
+  - Front: nur noch ein Hauch Farbe, dazu eine helle Frontlinie (Marching Squares); nah heran nur die Linie.
+  - Explosionen aus Partikeln: Lichtblitz, Feuerball, Erdbrocken und Splitter im Wurf, Funken, Druckwellenring, Staubwolke.
+  - Rauch nimmt die Sicht (Summe der Dichten entlang der Sichtlinie ≥ 1): Nebelhandgranate 45 s (je Gruppe 2, geworfen beim
+    Bergen unter Feuer zwischen Verwundeten und Feind), Staub nach Einschlägen (≥ 10 m Wirkung, 8–9 s, halbe Dichte),
+    Brandrauch brennender Häuser, Staub einstürzender Häuser. Wind treibt nach Osten.
+  - Druckwelle: Männer bis 1,4 × Wirkungsradius fliegen bis 6 m weg und sind 1,5–5 s benommen (torkeln, schiessen nicht).
+  - Soldaten in realistischen Proportionen, Schatten nach Südosten, feiner Teamring statt Fläche; Liegende, Verwundete und
+    Gefallene als liegende Figuren; Blutlachen wachsen unter Verwundeten und Gefallenen.
+  - Bildschirmkorn auf Wänden, Dächern und Fahrzeugflächen.
 - **Grafik 0.8**: Schatten von Häusern, Bäumen und Fahrzeugen (Sonne im Nordwesten), Grasbüschel, Blumen und Steine
   nah heran, Laubbäume aus mehreren Blätterballen, Häuser mit Sockel, Bretter- oder Putzstruktur, Eckbalken, Fenstern mit
   Rahmen, Kreuz und Läden, Tür, Kamin, Stroh-, Ziegel- oder Schindeldach. Panzer mit Lauf-, Treib- und Leitrad, mitlaufenden

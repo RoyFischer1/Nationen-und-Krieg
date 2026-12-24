@@ -49,6 +49,7 @@ export function prism(ctx: CanvasRenderingContext2D, cam: Camera, poly: P3[], z0
     ctx.lineTo(p3.x, p3.y);
     ctx.closePath();
     ctx.fill();
+    if (V.zoom > 4) grainFill(ctx, 0.5);
   }
   ctx.fillStyle = top;
   ctx.beginPath();
@@ -107,3 +108,27 @@ export function onGround(ctx: CanvasRenderingContext2D, cam: Camera, x: number, 
   ctx.restore();
 }
 
+
+let grainPat: CanvasPattern | null = null;
+/** Bildschirmkorn über Flächen (Putz, Stroh, Ziegel, Stahl), wie bei vorgerenderten Grafiken */
+export function grainFill(ctx: CanvasRenderingContext2D, alpha = 0.5) {
+  if (!grainPat) {
+    const c = document.createElement("canvas");
+    c.width = c.height = 128;
+    const g = c.getContext("2d")!;
+    const img = g.createImageData(128, 128);
+    for (let i = 0; i < 128 * 128; i++) {
+      const v = hash(i, 4242), w = hash(i >> 2, 99);
+      const l = v > 0.5 ? 255 : 0;
+      img.data.set([l, l, l, Math.abs(v - 0.5) * 60 + w * 14], i * 4);
+    }
+    g.putImageData(img, 0, 0);
+    grainPat = ctx.createPattern(c, "repeat");
+  }
+  if (!grainPat) return;
+  const a = ctx.globalAlpha;
+  ctx.globalAlpha = a * alpha;
+  ctx.fillStyle = grainPat;
+  ctx.fill();
+  ctx.globalAlpha = a;
+}

@@ -257,7 +257,7 @@ function valueNoise(rng: Rng, w: number, h: number, scale: number): Float32Array
   return out;
 }
 
-function distToPolyline(p: Point, line: Point[]): number {
+export function distToPolyline(p: Point, line: Point[]): number {
   let best = Infinity;
   for (let i = 0; i < line.length - 1; i++) {
     const a = line[i], b = line[i + 1];

@@ -41,6 +41,10 @@ export interface Soldier {
   rescueT: number;
   /** Index der Grabarbeit in world.works oder -1 */
   dig: number;
+  /** durch eine Explosion geschleudert: Startpunkt und Zeit (die Position ist schon die Landestelle) */
+  fly?: { x0: number; y0: number; t0: number; dur: number };
+  /** benommen bis zu dieser Zeit: torkelt, schiesst nicht */
+  daze?: number;
 }
 
 /** Erdarbeit: Schützenloch oder ein 3-m-Stück Graben */
@@ -199,6 +203,13 @@ export function updateMen(world: World, u: Unit, dt: number) {
         best.rescue = w.id;
         best.rescueT = 0;
         releaseCover(world, best);
+        // unter Feuer: Nebelhandgranate zwischen den Verwundeten und den Feind (wie in Defilade)
+        if (u.smoke > 0 && world.time - u.lastShotAt < 5) {
+          const a = u.threat;
+          world.addSmoke(w.x + Math.cos(a) * 12, w.y + Math.sin(a) * 12, "grenade");
+          u.smoke--;
+          world.shout(u, "cover");
+        }
       }
     }
   }
@@ -228,6 +239,11 @@ export function updateMen(world: World, u: Unit, dt: number) {
       s.prone = true;
       // abtransportiert, sobald die Gruppe weitergezogen ist
       if (Math.hypot(s.x - u.x, s.y - u.y) > 60) s.state = "gone";
+      continue;
+    }
+    // benommen nach einer Explosion: torkelt auf der Stelle
+    if (s.daze && s.daze > world.time) {
+      s.moving = false;
       continue;
     }
     // Ziel bestimmen
@@ -456,6 +472,22 @@ export function blast(world: World, x: number, y: number, w: Weapon, side: Unit[
       const d = Math.hypot(s.x - x, s.y - y);
       if (d > aoe * 3) continue;
       near = Math.max(near, 1 - d / (aoe * 3));
+      // Druckwelle: Männer nah am Einschlag fliegen weg, Überlebende sind benommen
+      const throwR = aoe * 1.4;
+      if (d < throwR && s.state === "ok" && !s.fly) {
+        const k = 1 - d / throwR;
+        const dist = k * Math.min(6, aoe * 0.4) * (0.6 + 0.4 * world.rng.next());
+        if (dist > 0.8) {
+          const ang = d > 0.2 ? Math.atan2(s.y - y, s.x - x) : world.rng.range(0, Math.PI * 2);
+          s.fly = { x0: s.x, y0: s.y, t0: world.time, dur: 0.35 + dist * 0.07 };
+          s.x = Math.max(1, Math.min(world.map.width - 1, s.x + Math.cos(ang) * dist));
+          s.y = Math.max(1, Math.min(world.map.height - 1, s.y + Math.sin(ang) * dist));
+          s.face = ang;
+          releaseCover(world, s);
+          s.prone = true;
+          s.daze = world.time + 1.5 + k * 3.5;
+        } else if (k > 0.2) s.daze = world.time + 0.8 + k * 2;
+      }
       if (d > aoe && s.id !== directHit) continue;
       const exp = soldierExposure(world, s, x, y);
       let p = s.id === directHit ? 0.85 : center * Math.pow(1 - d / aoe, 1.2);
@@ -474,7 +506,7 @@ export function blast(world: World, x: number, y: number, w: Weapon, side: Unit[
 export function fireMen(world: World, u: Unit, dt: number) {
   if (u.state === "routed") return;
   for (const s of u.men) {
-    if (!able(s) || s.weapon < 0 || s.rescue) continue;
+    if (!able(s) || s.weapon < 0 || s.rescue || (s.daze && s.daze > world.time)) continue;
     s.cool -= dt;
     if (s.cool > 0) continue;
     const ws = u.weapons[s.weapon];

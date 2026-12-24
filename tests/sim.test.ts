@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { generateMap, lineOfSight, T } from "../src/sim/map";
 import { findPath } from "../src/sim/pathfinding";
 import { World } from "../src/sim/world";
+import { blast } from "../src/sim/soldiers";
 import { AI } from "../src/sim/ai";
 import { ALL_UNITS } from "../src/data/units1939";
 
@@ -185,6 +186,24 @@ describe("KI gegen KI (kleine Stichprobe)", () => {
     for (let i = 0; i < 300; i++) w.step(0.1);
     expect(w.map.flattened?.length ?? 0).toBeGreaterThan(0);
     expect(w.map.barriers.length).toBeGreaterThanOrEqual(n0);
+  });
+
+  it("Explosion schleudert Männer weg, Nebel nimmt die Sicht", () => {
+    const w = new World({ seed: 1939, player: "DE" });
+    const u = w.buy("DE", "de_schuetzen", 300, 900)!;
+    w.startBattle();
+    for (let i = 0; i < 50; i++) w.step(0.1);
+    const s0 = u.men[3];
+    const before = { x: s0.x, y: s0.y };
+    blast(w, s0.x + 1.5, s0.y, { name: "Test", range: 1, rof: 1, acc: 1, he: 5, ap: 0, dmg: 0, supp: 30, aoe: 14 }, "PL");
+    const thrown = u.men.filter((m) => m.fly);
+    expect(thrown.length).toBeGreaterThan(0);
+    if (s0.fly) expect(Math.hypot(s0.x - before.x, s0.y - before.y)).toBeGreaterThan(0.8);
+    expect(w.smokeBlocks(280, 900, 340, 900)).toBe(false);
+    w.addSmoke(310, 900, "grenade");
+    for (let i = 0; i < 40; i++) w.step(0.1);
+    expect(w.smokeBlocks(280, 900, 340, 900)).toBe(true);
+    expect(u.smoke).toBeLessThanOrEqual(2);
   });
 
   it("Partien laufen ohne Fehler bis zum Ende", () => {

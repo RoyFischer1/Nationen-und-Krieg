@@ -112,6 +112,8 @@ export class Unit {
   moving = false;
   lastFired = -99;
   shoutAt = -99;
+  /** Nebelhandgranaten der Gruppe */
+  smoke = 0;
   crushAt = 0;
   lastShotAt = -99;
   holdFire = false;
@@ -162,6 +164,22 @@ export class Unit {
     return Math.max(...this.def.weapons.map((w) => w.range));
   }
 }
+
+/** Rauchwolke: Nebelhandgranate, Staub einer Explosion oder Rauch eines Brandes; treibt mit dem Wind */
+export interface Smoke {
+  x: number;
+  y: number;
+  /** Anfangsradius, wächst mit der Zeit */
+  r: number;
+  t0: number;
+  dur: number;
+  /** Dichte 0..1; Summe ≥ 1 entlang einer Sichtlinie nimmt die Sicht */
+  dens: number;
+  kind: "grenade" | "dust" | "fire";
+}
+
+/** Wind in m/s (nach Osten, leicht nach Norden) */
+export const WIND = { x: 0.55, y: -0.18 };
 
 /** Zurufe der Soldaten (wie in Defilade hört man sie nur nah heran) */
 export interface Shout {
@@ -227,6 +245,7 @@ export class World {
   sides: Record<Nation, SideState>;
   fx: Fx[] = [];
   shouts: Shout[] = [];
+  smokes: Smoke[] = [];
   messages: { t: number; text: string; side: Nation | null }[] = [];
   private nextId = 1;
   private spotTimer = 0;
@@ -494,6 +513,7 @@ export class World {
     u.setupLeft = this.phase === "setup" ? 0 : def.setup;
     for (const ws of u.weapons) ws.cooldown = this.rng.range(0, 2);
     initMen(this, u);
+    if (def.mobility === "foot" && def.category !== "art" && !u.armored) u.smoke = 2;
     this.units.push(u);
     return u;
   }
@@ -730,6 +750,7 @@ export class World {
     h.hp = 0;
     if (h.fire) h.burnt = true;
     this.fx.push({ kind: "boom", x0: h.x, y0: h.y, x1: h.x, y1: h.y, t0: this.time, dur: 1.2, r: Math.max(h.w, h.h) * 0.7, hit: true, side: "DE" });
+    this.smokes.push({ x: h.x, y: h.y, r: Math.max(h.w, h.h) * 0.7, t0: this.time, dur: 14, dens: 0.7, kind: "dust" });
     const inside = new Set<number>();
     this.cover.points.forEach((c, ci) => {
       if (c.house !== hi) return;
@@ -779,6 +800,7 @@ export class World {
     if (this.fireTimer < 0.5) return;
     const t = this.fireTimer;
     this.fireTimer = 0;
+    if (this.smokes.length) this.smokes = this.smokes.filter((s) => this.time - s.t0 < s.dur);
     const hs = this.map.houses;
     hs.forEach((h, hi) => {
       if (!h.fire) return;
@@ -788,6 +810,7 @@ export class World {
         return;
       }
       const fuel = h.style === "thatch" || h.kind === "barn" ? 1.6 : h.style === "wood" ? 1.2 : 0.6;
+      if (h.fire > 0.35 && this.rng.next() < t / 3) this.addSmoke(h.x + WIND.x * 6, h.y + WIND.y * 6, "fire", Math.max(h.w, h.h) * 0.6);
       h.fire = Math.min(1, h.fire + t * 0.03 * fuel);
       h.hp = (h.hp ?? 100) - t * h.fire * 2.2 * fuel;
       if (h.hp <= 0) {
@@ -930,7 +953,7 @@ export class World {
     const key = a.id < b.id ? a.id * 100000 + b.id : b.id * 100000 + a.id;
     let v = this.losCache.get(key);
     if (v === undefined) {
-      v = lineOfSight(this.map, a.x, a.y, b.x, b.y);
+      v = lineOfSight(this.map, a.x, a.y, b.x, b.y) && !(this.smokes.length && this.smokeBlocks(a.x, a.y, b.x, b.y));
       this.losCache.set(key, v);
     }
     return v;
@@ -1040,6 +1063,39 @@ export class World {
     const ns = u.supp >= RULES.pinned ? "pinned" : "ok";
     if (ns === "pinned" && u.state === "ok") this.shout(u, "cover");
     u.state = ns;
+  }
+
+  addSmoke(x: number, y: number, kind: Smoke["kind"], r?: number) {
+    const spec = kind === "grenade" ? { r: 7, dur: 45, dens: 1 } : kind === "fire" ? { r: 6, dur: 22, dens: 0.55 } : { r: r ?? 5, dur: 8, dens: 0.4 };
+    this.smokes.push({ x, y, r: r ?? spec.r, t0: this.time, dur: spec.dur, dens: spec.dens, kind });
+    if (this.smokes.length > 120) this.smokes.splice(0, this.smokes.length - 120);
+  }
+
+  /** Lage, Grösse und Dichte einer Wolke jetzt (oder null, wenn verflogen) */
+  smokeNow(s: Smoke): { x: number; y: number; r: number; d: number } | null {
+    const age = this.time - s.t0;
+    if (age < 0 || age > s.dur) return null;
+    const f = age / s.dur;
+    const ramp = s.kind === "grenade" ? Math.min(1, age / 2.5) : Math.min(1, age / 0.6);
+    const fade = f > 0.65 ? 1 - (f - 0.65) / 0.35 : 1;
+    const drift = s.kind === "grenade" ? 0.35 : 1;
+    return { x: s.x + WIND.x * age * drift, y: s.y + WIND.y * age * drift, r: s.r * (1 + f * (s.kind === "grenade" ? 0.9 : 1.6)), d: s.dens * ramp * fade };
+  }
+
+  /** Nimmt Rauch die Sicht zwischen zwei Punkten? */
+  smokeBlocks(ax: number, ay: number, bx: number, by: number): boolean {
+    let sum = 0;
+    const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1;
+    for (const s of this.smokes) {
+      const n = this.smokeNow(s);
+      if (!n || n.d < 0.05) continue;
+      const t = Math.max(0, Math.min(1, ((n.x - ax) * dx + (n.y - ay) * dy) / l2));
+      const d = Math.hypot(ax + dx * t - n.x, ay + dy * t - n.y);
+      if (d >= n.r) continue;
+      sum += n.d * 1.6 * (1 - (d / n.r) ** 2);
+      if (sum >= 1) return true;
+    }
+    return false;
   }
 
   /** Ein Soldat der Einheit ruft etwas (höchstens alle 4 s je Einheit) */
@@ -1206,6 +1262,7 @@ export class World {
     if (w.aoe) this.fx.push({ kind: "boom", x0: r.x, y0: r.y, x1: r.x, y1: r.y, t0: this.time, dur: 0.4, r: w.aoe, hit: true, side: u.side });
     if (w.aoe && w.aoe >= 10) {
       this.addCrater(r.x, r.y, 0.8 + w.aoe * 0.08, this.time);
+      this.addSmoke(r.x, r.y, "dust", w.aoe * 0.4);
       this.damageHouses(r.x, r.y, w.aoe);
     }
     if (t.strength <= 0 && !t.dead) u.kills++;
@@ -1224,6 +1281,7 @@ export class World {
     const tImpact = this.time + Math.min(3, d / 600);
     this.fx.push({ kind: "boom", x0: ix, y0: iy, x1: ix, y1: iy, t0: tImpact, dur: 0.7, r: aoe, hit: true, side: u.side });
     this.addCrater(ix, iy, 0.8 + aoe * 0.08, tImpact);
+    if (aoe >= 10) this.smokes.push({ x: ix, y: iy, r: aoe * 0.45, t0: tImpact, dur: 9, dens: 0.35, kind: "dust" });
     this.damageHouses(ix, iy, aoe);
     if (ws.ammo === 0 && u.side === this.player) this.log(`${u.def.short}: keine Munition mehr.`, u.side);
     // gepanzerte Ziele: Volltreffer von oben

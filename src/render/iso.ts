@@ -17,12 +17,14 @@ import type { House, Point, Tree } from "../sim/map";
 import type { Soldier, Work } from "../sim/soldiers";
 import type { Unit, World } from "../sim/world";
 import { ISO_H, type Camera } from "./camera";
-import { drawCrossings, drawHouse, drawRiver, drawRoads, groundPattern, weaponLen, type Overlay, type TerrainLayers } from "./renderer";
-import { PAL, drawBarrier, drawBody, type Palette } from "./sprites";
+import { drawHouse, weaponLen, type Overlay, type TerrainLayers } from "./renderer";
+import { PAL, drawBarrier, type Palette } from "./sprites";
 import { drawBasesGround, drawFlag, teamColor, zoneLabel } from "./bases";
 import { BUILDINGS, type Building } from "../sim/world";
 import { V, flash, hash, line3, onGround, prism, rect, shade } from "./prim";
 import { drawVehicle } from "./vehicles";
+import { TerrainTiles, crossingSpans, grainTexture } from "./terrain";
+import { Effects, bloodPool } from "./effects";
 import { drawIsoHouse, drawYards, drawHouseShadows, houseOverlay } from "./houses";
 import type { Nation as N2 } from "../data/types";
 
@@ -50,43 +52,12 @@ export interface IsoHelpers {
   drawSymbolAt: (ctx: CanvasRenderingContext2D, u: Unit, sx: number, sy: number, alpha: number, size: number) => void;
 }
 
-let pattern: CanvasPattern | null = null;
 let detailPat: CanvasPattern | null = null;
+let effects = new Effects();
+let effectsWorld: unknown = null;
+let tiles: TerrainTiles | null = null;
+let tilesMap: unknown = null;
 
-/** Kachel 32 × 32 m (8 px je m) mit Grasbüschel, Feldblumen und Steinen */
-function groundDetail(): HTMLCanvasElement {
-  const c = document.createElement("canvas");
-  c.width = c.height = 256;
-  const g = c.getContext("2d")!;
-  g.lineCap = "round";
-  for (let k = 0; k < 900; k++) {
-    const x = hash(k, 1) * 256, y = hash(k, 2) * 256;
-    const dark = hash(k, 3) < 0.55;
-    g.strokeStyle = dark ? "rgba(55,75,35,0.35)" : "rgba(170,190,110,0.3)";
-    g.lineWidth = 1;
-    g.beginPath();
-    for (let j = -1; j <= 1; j++) {
-      g.moveTo(x + j * 1.2, y);
-      g.lineTo(x + j * 2 + (hash(k, j + 5) - 0.5) * 2, y - 3 - hash(k, 4) * 3);
-    }
-    g.stroke();
-  }
-  for (let k = 0; k < 70; k++) {
-    const x = hash(k, 11) * 256, y = hash(k, 12) * 256;
-    g.fillStyle = ["rgba(240,235,210,0.7)", "rgba(230,200,70,0.7)", "rgba(160,120,200,0.6)"][k % 3];
-    g.beginPath();
-    g.arc(x, y, 1.1, 0, Math.PI * 2);
-    g.fill();
-  }
-  for (let k = 0; k < 40; k++) {
-    const x = hash(k, 21) * 256, y = hash(k, 22) * 256;
-    g.fillStyle = "rgba(130,125,115,0.55)";
-    g.beginPath();
-    g.ellipse(x, y, 1.6 + hash(k, 23) * 1.5, 1 + hash(k, 24), hash(k, 25) * 3, 0, Math.PI * 2);
-    g.fill();
-  }
-  return c;
-}
 let hoverHouse = -1;
 
 const SHOUT: Record<Nation, Record<"medic" | "cover" | "tank" | "retreat" | "contact", string>> = {
@@ -192,159 +163,310 @@ function drawIsoTree(ctx: CanvasRenderingContext2D, cam: Camera, t: Tree, k: num
 
 // ------------------------------------------------------------------ Soldaten und Fahrzeuge
 
+/** aktuelle Spielzeit für Animationen (Flug, Taumeln) */
+let NOW = 0;
+
+/** liegender Mann (Deckung, verwundet, gefallen, nach dem Wegschleudern), in der Bodenebene */
+function lyingMan(ctx: CanvasRenderingContext2D, cam: Camera, p: Palette, s: Soldier, x: number, y: number, h: number, face: number, wlen: number, firing: boolean, roll: number) {
+  const dead = s.state === "dead";
+  const down = s.state !== "ok";
+  onGround(ctx, cam, x, y, face, h, () => {
+    ctx.scale(E_MAN, E_MAN);
+    // Schatten nach Südosten
+    if (h < 0.2) {
+      ctx.fillStyle = "rgba(10,14,8,0.28)";
+      ctx.beginPath();
+      ctx.ellipse(-0.25, 0.22, 0.95, 0.32, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.rotate(roll);
+    // Beine (gespreizt), Stiefel
+    ctx.lineCap = "round";
+    ctx.strokeStyle = shade(p.uniform, 0.72);
+    ctx.lineWidth = 0.15;
+    ctx.beginPath();
+    ctx.moveTo(-0.25, -0.07);
+    ctx.lineTo(-0.98, down ? -0.3 : -0.16);
+    ctx.moveTo(-0.25, 0.07);
+    ctx.lineTo(-0.98, down ? 0.22 : 0.16);
+    ctx.stroke();
+    ctx.strokeStyle = "#1e1a16";
+    ctx.lineWidth = 0.16;
+    ctx.beginPath();
+    ctx.moveTo(-0.86, down ? -0.27 : -0.15);
+    ctx.lineTo(-1.04, down ? -0.32 : -0.17);
+    ctx.moveTo(-0.86, down ? 0.2 : 0.15);
+    ctx.lineTo(-1.04, down ? 0.24 : 0.17);
+    ctx.stroke();
+    // Rumpf mit Koppel
+    ctx.fillStyle = p.uniform;
+    ctx.beginPath();
+    ctx.ellipse(0.05, 0, 0.36, 0.2, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(0,0,0,0.35)";
+    ctx.lineWidth = 0.03;
+    ctx.stroke();
+    ctx.fillStyle = "#2a241c";
+    ctx.fillRect(-0.26, -0.18, 0.06, 0.36);
+    ctx.fillStyle = shade(p.uniform, 0.6); // Gepäck
+    ctx.fillRect(-0.05, -0.12, 0.26, 0.24);
+    // Arme nach vorn zur Waffe
+    ctx.strokeStyle = shade(p.uniform, 0.9);
+    ctx.lineWidth = 0.1;
+    ctx.beginPath();
+    if (!down) {
+      ctx.moveTo(0.3, -0.17);
+      ctx.lineTo(0.62, -0.09);
+      ctx.moveTo(0.3, 0.17);
+      ctx.lineTo(0.55, 0.12);
+    } else {
+      ctx.moveTo(0.3, -0.17);
+      ctx.lineTo(0.45, -0.45);
+      ctx.moveTo(0.3, 0.17);
+      ctx.lineTo(0.12, 0.42);
+    }
+    ctx.stroke();
+    // Kopf und Helm
+    ctx.fillStyle = "#c9a88a";
+    ctx.beginPath();
+    ctx.arc(0.5, 0, 0.1, 0, Math.PI * 2);
+    ctx.fill();
+    if (!dead || hash(s.id, 3) > 0.3) {
+      ctx.fillStyle = p.helmet;
+      ctx.beginPath();
+      ctx.ellipse(dead ? 0.47 : 0.5, 0, 0.15, 0.14, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(0,0,0,0.35)";
+      ctx.lineWidth = 0.025;
+      ctx.stroke();
+    }
+    if (wlen) {
+      const wx = down ? 0.1 : 0.4, wy = down ? 0.5 : 0.04;
+      ctx.strokeStyle = "#5b3e24";
+      ctx.lineWidth = 0.08;
+      ctx.beginPath();
+      ctx.moveTo(wx - 0.35, wy);
+      ctx.lineTo(wx + wlen * 0.45, wy);
+      ctx.stroke();
+      ctx.strokeStyle = "#1c1c16";
+      ctx.lineWidth = 0.05;
+      ctx.beginPath();
+      ctx.moveTo(wx + wlen * 0.4, wy);
+      ctx.lineTo(wx + wlen, wy);
+      ctx.stroke();
+      if (firing && !down) {
+        ctx.fillStyle = "rgba(255,225,130,0.95)";
+        ctx.beginPath();
+        ctx.arc(wx + wlen + 0.15, wy, 0.18, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+  });
+}
+
+/**
+ * Soldat in realistischen Proportionen (Kopf etwa ein Achtel der Grösse), wie die vorgerenderten
+ * Figuren in Defilade und Sudden Strike: Stiefel, Hose, Feldbluse mit Koppel und Patronentaschen,
+ * Gepäck, Arme an der Waffe, Holzschaft, Stahlhelm M35 bzw. wz. 31, Schatten nach Südosten.
+ */
 function isoMan(ctx: CanvasRenderingContext2D, cam: Camera, p: Palette, s: Soldier, wlen: number, firing: boolean, kneel: boolean) {
   const z = cam.zoom * E_MAN;
   const down = s.state !== "ok";
-  if (s.prone || down) {
-    onGround(ctx, cam, s.x, s.y, s.face, 0, () => {
-      ctx.scale(E_MAN, E_MAN);
-      ctx.fillStyle = "rgba(0,0,0,0.25)";
-      ctx.beginPath();
-      ctx.ellipse(-0.3, 0.2, 0.95, 0.35, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = p.uniform;
-      ctx.beginPath();
-      ctx.ellipse(-0.4, 0, 0.85, 0.28, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = p.helmet;
-      ctx.beginPath();
-      ctx.arc(0.5, 0, 0.24, 0, Math.PI * 2);
-      ctx.fill();
-      if (!down && wlen) {
-        ctx.strokeStyle = "#1c1c16";
-        ctx.lineWidth = 0.1;
-        ctx.beginPath();
-        ctx.moveTo(0.4, 0.2);
-        ctx.lineTo(0.5 + wlen, 0.2);
-        ctx.stroke();
-        if (firing) {
-          ctx.fillStyle = "rgba(255,225,130,0.95)";
-          ctx.beginPath();
-          ctx.arc(0.6 + wlen, 0.2, 0.35, 0, Math.PI * 2);
-          ctx.fill();
-        }
-      }
-      if (down) {
-        ctx.fillStyle = s.state === "wounded" ? "#c4302b" : "#f2f2ee";
-        ctx.beginPath();
-        ctx.arc(-0.3, 0, 0.3, 0, Math.PI * 2);
-        ctx.fill();
-      }
-    });
+  // durch die Luft geschleudert
+  if (s.fly && NOW - s.fly.t0 < s.fly.dur) {
+    const k = Math.max(0, (NOW - s.fly.t0) / s.fly.dur);
+    const x = s.fly.x0 + (s.x - s.fly.x0) * k, y = s.fly.y0 + (s.y - s.fly.y0) * k;
+    const peak = Math.hypot(s.x - s.fly.x0, s.y - s.fly.y0) * 0.45;
+    lyingMan(ctx, cam, p, s, x, y, 4 * k * (1 - k) * peak / E_MAN, s.face, 0, false, k * 5);
     return;
   }
-  const hBody = kneel ? 0.75 : 1.15;
-  const foot = cam.toScreen(s.x, s.y, 0);
-  const hip = cam.toScreen(s.x, s.y, kneel ? 0.45 : 0.9);
-  const head = cam.toScreen(s.x, s.y, hBody + 0.55);
-  // Schatten
-  ctx.fillStyle = "rgba(0,0,0,0.25)";
-  ctx.beginPath();
-  ctx.ellipse(foot.x + 0.3 * z, foot.y, 0.4 * z, 0.18 * z, 0, 0, Math.PI * 2);
-  ctx.fill();
-  const near = z > 13; // Nahansicht: Stiefel, Koppel, Gepäck, Arme
+  if (s.prone || down) {
+    lyingMan(ctx, cam, p, s, s.x, s.y, 0, s.face, wlen, firing, 0);
+    return;
+  }
+  const dazed = !!s.daze && s.daze > NOW;
+  const sway = dazed ? Math.sin(NOW * 3.1 + s.id) * 0.35 : 0;
+  const x = s.x + sway * 0.5, y = s.y;
+  const H = (v: number) => cam.toScreen(x, y, v * (kneel ? 0.72 : 1));
+  const foot = cam.toScreen(x, y, 0);
+  const hip = H(0.92), chest = H(1.25), shoulder = H(1.42), head = H(1.62);
+  const near = z > 9;
   const de = p === PAL.DE;
-  // Blickrichtung auf dem Bildschirm: dreht der Mann sich von uns weg, liegt das Gepäck vorne
   const fx = Math.cos(s.face), fy = Math.sin(s.face);
   const away = fx * V.x + fy * V.y < 0;
-  const scr = cam.toScreen(s.x + fx, s.y + fy, 0);
+  const scr = cam.toScreen(x + fx, y + fy, 0);
   const sideX = Math.sign(scr.x - foot.x) || 1;
-  // Beine
+  const lean = (dazed ? sway * 0.25 : 0) * z;
+  // Schatten, nach Südosten gestreckt wie bei Häusern und Bäumen
+  ctx.fillStyle = "rgba(10,14,8,0.3)";
+  ctx.beginPath();
+  ctx.ellipse(foot.x + 0.45 * z, foot.y + 0.08 * z, 0.55 * z, 0.16 * z, 0.35, 0, Math.PI * 2);
+  ctx.fill();
+  // Beine mit Schrittbewegung
   ctx.lineCap = "round";
-  const step = s.moving ? Math.sin(performance.now() / 90 + s.id) * 0.12 * z : 0;
-  const legs = (col: string, from: number, w: number) => {
-    ctx.strokeStyle = col;
-    ctx.lineWidth = w * z;
-    ctx.beginPath();
-    for (const sg of [-1, 1]) {
-      const fxp = foot.x + sg * 0.1 * z - sg * step, kx = hip.x + sg * 0.08 * z;
-      ctx.moveTo(kx + (fxp - kx) * from, hip.y + (foot.y - hip.y) * from);
-      ctx.lineTo(fxp, foot.y);
+  const step = s.moving ? Math.sin(NOW * 9 + s.id) * 0.16 * z : 0;
+  const legW = 0.15 * z;
+  for (const sg of [-1, 1]) {
+    const fxp = foot.x + sg * 0.09 * z - sg * step, kx = hip.x + sg * 0.07 * z;
+    if (kneel) {
+      // ein Knie am Boden, das andere aufgestellt
+      const knee = { x: hip.x + sg * 0.2 * z * sideX, y: hip.y + (foot.y - hip.y) * (sg > 0 ? 0.55 : 0.95) };
+      ctx.strokeStyle = shade(p.uniform, 0.72);
+      ctx.lineWidth = legW;
+      ctx.beginPath();
+      ctx.moveTo(kx, hip.y);
+      ctx.lineTo(knee.x, knee.y);
+      ctx.lineTo(knee.x - sg * 0.12 * z * sideX, foot.y);
+      ctx.stroke();
+      continue;
     }
-    ctx.stroke();
-  };
-  legs(shade(p.uniform, 0.7), 0, 0.22);
-  if (near) legs(de ? "#1e1a16" : "#3a2c20", 0.62, 0.24); // Marschstiefel bzw. Schnürschuhe mit Gamaschen
-  // Gepäck hinten (sichtbar, wenn er von uns weg schaut)
-  const body = cam.toScreen(s.x, s.y, hBody);
-  const pack = () => {
-    if (!near) return;
-    ctx.fillStyle = shade(p.uniform, 0.6);
+    const knee = { x: (kx + fxp) / 2 + sg * step * 0.15, y: hip.y + (foot.y - hip.y) * 0.5 };
+    ctx.strokeStyle = shade(p.uniform, 0.72);
+    ctx.lineWidth = legW;
     ctx.beginPath();
-    ctx.ellipse(body.x - sideX * 0.18 * z, body.y - 0.05 * z, 0.2 * z, 0.26 * z, 0, 0, Math.PI * 2);
+    ctx.moveTo(kx, hip.y);
+    ctx.lineTo(knee.x, knee.y);
+    ctx.lineTo(fxp, foot.y - 0.05 * z);
+    ctx.stroke();
+    // Marschstiefel (deutsch) bzw. Schnürschuhe mit Wickelgamaschen (polnisch)
+    ctx.strokeStyle = de ? "#1d1915" : "#3b2d20";
+    ctx.lineWidth = legW * 1.08;
+    ctx.beginPath();
+    ctx.moveTo(knee.x + (fxp - knee.x) * (de ? 0.35 : 0.6), knee.y + (foot.y - knee.y) * (de ? 0.35 : 0.6));
+    ctx.lineTo(fxp + sideX * 0.06 * z, foot.y - 0.02 * z);
+    ctx.stroke();
+  }
+  // Gepäck (Tornister, Brotbeutel, Spaten), auf der Rückenseite
+  const pack = () => {
+    ctx.fillStyle = shade(p.uniform, 0.62);
+    ctx.beginPath();
+    ctx.roundRect(chest.x - sideX * 0.26 * z - 0.12 * z + lean, chest.y - 0.14 * z, 0.24 * z, 0.3 * z, 0.05 * z);
     ctx.fill();
+    if (near) {
+      ctx.strokeStyle = "#5b4a32"; // Spatenstiel
+      ctx.lineWidth = 0.05 * z;
+      ctx.beginPath();
+      ctx.moveTo(hip.x - sideX * 0.2 * z, hip.y + 0.05 * z);
+      ctx.lineTo(hip.x - sideX * 0.24 * z, hip.y - 0.25 * z);
+      ctx.stroke();
+    }
   };
   if (!away) pack();
-  // Rock: oben breiter, unten Koppel
-  ctx.fillStyle = p.uniform;
+  // Feldbluse: Schultern breiter als die Hüfte, links etwas heller (Licht von Nordwesten)
+  const torso = (col: string) => {
+    ctx.fillStyle = col;
+    ctx.beginPath();
+    ctx.moveTo(shoulder.x - 0.22 * z + lean, shoulder.y);
+    ctx.lineTo(shoulder.x + 0.22 * z + lean, shoulder.y);
+    ctx.lineTo(hip.x + 0.17 * z, hip.y + 0.06 * z);
+    ctx.lineTo(hip.x - 0.17 * z, hip.y + 0.06 * z);
+    ctx.closePath();
+    ctx.fill();
+  };
+  torso(p.uniform);
+  ctx.strokeStyle = "rgba(0,0,0,0.38)";
+  ctx.lineWidth = Math.max(0.6, 0.03 * z);
+  ctx.stroke();
+  ctx.fillStyle = "rgba(255,255,240,0.1)";
   ctx.beginPath();
-  ctx.moveTo(body.x - 0.3 * z, body.y - 0.35 * z);
-  ctx.lineTo(body.x + 0.3 * z, body.y - 0.35 * z);
-  ctx.lineTo(body.x + 0.24 * z, body.y + 0.42 * z);
-  ctx.lineTo(body.x - 0.24 * z, body.y + 0.42 * z);
-  ctx.closePath();
+  ctx.moveTo(shoulder.x - 0.22 * z + lean, shoulder.y);
+  ctx.lineTo(shoulder.x + lean, shoulder.y);
+  ctx.lineTo(hip.x, hip.y + 0.06 * z);
+  ctx.lineTo(hip.x - 0.17 * z, hip.y + 0.06 * z);
   ctx.fill();
+  // Koppel mit Patronentaschen
+  ctx.fillStyle = "#29231b";
+  ctx.fillRect(hip.x - 0.18 * z, hip.y - 0.05 * z, 0.36 * z, 0.06 * z);
   if (near) {
-    ctx.fillStyle = "#2a241c";
-    ctx.fillRect(body.x - 0.25 * z, body.y + 0.18 * z, 0.5 * z, 0.08 * z);
-    ctx.fillStyle = "#4a3e2c";
-    ctx.fillRect(body.x - 0.2 * z, body.y + 0.14 * z, 0.12 * z, 0.14 * z); // Patronentaschen
-    ctx.fillRect(body.x + 0.08 * z, body.y + 0.14 * z, 0.12 * z, 0.14 * z);
+    ctx.fillStyle = "#3e3324";
+    ctx.fillRect(hip.x - 0.16 * z, hip.y - 0.1 * z, 0.1 * z, 0.09 * z);
+    ctx.fillRect(hip.x + 0.06 * z, hip.y - 0.1 * z, 0.1 * z, 0.09 * z);
   }
   if (away) pack();
-  // Waffe in Blickrichtung, Arme dazu
-  if (wlen) {
-    const dir = cam.toScreen(s.x + fx * wlen * E_MAN, s.y + fy * wlen * E_MAN, hBody + 0.1);
-    const back = cam.toScreen(s.x - fx * 0.25 * E_MAN, s.y - fy * 0.25 * E_MAN, hBody - 0.05);
-    if (near) {
-      // Holzschaft und Lauf
-      ctx.strokeStyle = "#6b4a2b";
-      ctx.lineWidth = Math.max(1.5, 0.13 * z);
-      ctx.beginPath();
-      ctx.moveTo(back.x, back.y);
-      ctx.lineTo(back.x + (dir.x - back.x) * 0.55, back.y + (dir.y - back.y) * 0.55);
-      ctx.stroke();
-    }
-    ctx.strokeStyle = "#1c1c16";
-    ctx.lineWidth = Math.max(1, 0.08 * z);
+  // Waffe und Arme
+  const aimH = kneel ? 1.0 : 1.3;
+  if (wlen && !dazed) {
+    const dir = cam.toScreen(x + fx * wlen * E_MAN, y + fy * wlen * E_MAN, aimH);
+    const back = cam.toScreen(x - fx * 0.22 * E_MAN, y - fy * 0.22 * E_MAN, aimH - 0.06);
+    ctx.strokeStyle = "#5b3e24";
+    ctx.lineWidth = Math.max(1.2, 0.09 * z);
     ctx.beginPath();
-    ctx.moveTo(near ? back.x + (dir.x - back.x) * 0.5 : body.x, near ? back.y + (dir.y - back.y) * 0.5 : body.y);
+    ctx.moveTo(back.x, back.y);
+    ctx.lineTo(back.x + (dir.x - back.x) * 0.55, back.y + (dir.y - back.y) * 0.55);
+    ctx.stroke();
+    ctx.strokeStyle = "#181814";
+    ctx.lineWidth = Math.max(0.8, 0.05 * z);
+    ctx.beginPath();
+    ctx.moveTo(back.x + (dir.x - back.x) * 0.5, back.y + (dir.y - back.y) * 0.5);
     ctx.lineTo(dir.x, dir.y);
     ctx.stroke();
-    if (near) {
-      const grip = { x: back.x + (dir.x - back.x) * 0.45, y: back.y + (dir.y - back.y) * 0.45 };
-      ctx.strokeStyle = shade(p.uniform, 0.9);
-      ctx.lineWidth = 0.13 * z;
+    const grip = { x: back.x + (dir.x - back.x) * 0.48, y: back.y + (dir.y - back.y) * 0.48 };
+    ctx.strokeStyle = shade(p.uniform, 0.88);
+    ctx.lineWidth = 0.09 * z;
+    ctx.beginPath();
+    ctx.moveTo(shoulder.x - 0.17 * z + lean, shoulder.y + 0.05 * z);
+    ctx.lineTo(back.x, back.y + 0.03 * z);
+    ctx.moveTo(shoulder.x + 0.17 * z + lean, shoulder.y + 0.05 * z);
+    ctx.lineTo(grip.x, grip.y);
+    ctx.stroke();
+    if (firing) flash(ctx, dir.x, dir.y, 0.4 * z);
+  } else {
+    // Arme hängen, Gewehr umgehängt bzw. gesenkt
+    ctx.strokeStyle = shade(p.uniform, 0.88);
+    ctx.lineWidth = 0.09 * z;
+    ctx.beginPath();
+    for (const sg of [-1, 1]) {
+      ctx.moveTo(shoulder.x + sg * 0.19 * z + lean, shoulder.y + 0.05 * z);
+      ctx.lineTo(hip.x + sg * 0.24 * z + lean * 1.5, hip.y - 0.05 * z + (dazed ? Math.sin(NOW * 4 + sg) * 0.05 * z : 0));
+    }
+    ctx.stroke();
+    if (wlen) {
+      ctx.strokeStyle = "#1c1a16";
+      ctx.lineWidth = Math.max(0.8, 0.05 * z);
       ctx.beginPath();
-      ctx.moveTo(body.x - 0.2 * z, body.y - 0.28 * z);
-      ctx.lineTo(back.x, back.y);
-      ctx.moveTo(body.x + 0.2 * z, body.y - 0.28 * z);
-      ctx.lineTo(grip.x, grip.y);
+      ctx.moveTo(shoulder.x + sideX * 0.15 * z, shoulder.y - 0.1 * z);
+      ctx.lineTo(hip.x - sideX * 0.15 * z, hip.y + 0.15 * z);
       ctx.stroke();
     }
-    if (firing) flash(ctx, dir.x, dir.y, 0.45 * z);
   }
-  // Kopf mit Helm
-  ctx.fillStyle = "#c9a88a";
+  // Kopf und Helm
+  const hx = head.x + lean * 1.4;
+  ctx.fillStyle = "#c4a184";
   ctx.beginPath();
-  ctx.arc(head.x, head.y + 0.05 * z, 0.17 * z, 0, Math.PI * 2);
+  ctx.arc(hx, head.y + 0.02 * z, 0.1 * z, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = p.helmet;
   ctx.beginPath();
-  if (near && de) {
+  if (de) {
     // Stahlhelm M35: hohe Glocke, ausgestellter Nackenschirm
-    ctx.moveTo(head.x - 0.27 * z, head.y + 0.04 * z);
-    ctx.quadraticCurveTo(head.x - 0.25 * z, head.y - 0.26 * z, head.x, head.y - 0.27 * z);
-    ctx.quadraticCurveTo(head.x + 0.25 * z, head.y - 0.26 * z, head.x + 0.27 * z, head.y + 0.04 * z);
-    ctx.lineTo(head.x + 0.18 * z, head.y - 0.02 * z);
-    ctx.lineTo(head.x - 0.18 * z, head.y - 0.02 * z);
+    ctx.moveTo(hx - 0.16 * z, head.y + 0.03 * z);
+    ctx.quadraticCurveTo(hx - 0.15 * z, head.y - 0.15 * z, hx, head.y - 0.16 * z);
+    ctx.quadraticCurveTo(hx + 0.15 * z, head.y - 0.15 * z, hx + 0.16 * z, head.y + 0.03 * z);
+    ctx.lineTo(hx + 0.11 * z, head.y - 0.01 * z);
+    ctx.lineTo(hx - 0.11 * z, head.y - 0.01 * z);
     ctx.closePath();
-  } else if (near) {
-    // wz. 31: rund, schmaler Rand
-    ctx.ellipse(head.x, head.y - 0.06 * z, 0.23 * z, 0.19 * z, 0, Math.PI, 0);
-    ctx.rect(head.x - 0.26 * z, head.y - 0.07 * z, 0.52 * z, 0.05 * z);
-  } else ctx.ellipse(head.x, head.y - 0.05 * z, 0.24 * z, 0.16 * z, 0, Math.PI, 0);
+  } else {
+    // wz. 31: runder, mit schmalem Rand
+    ctx.ellipse(hx, head.y - 0.03 * z, 0.14 * z, 0.12 * z, 0, Math.PI, 0);
+    ctx.rect(hx - 0.155 * z, head.y - 0.04 * z, 0.31 * z, 0.035 * z);
+  }
   ctx.fill();
+  ctx.strokeStyle = "rgba(0,0,0,0.4)";
+  ctx.lineWidth = Math.max(0.5, 0.025 * z);
+  ctx.stroke();
+  ctx.fillStyle = "rgba(255,255,255,0.12)";
+  ctx.beginPath();
+  ctx.arc(hx - 0.05 * z, head.y - 0.08 * z, 0.05 * z, 0, Math.PI * 2);
+  ctx.fill();
+  if (dazed) {
+    // benommen: kleine Sterne über dem Kopf vermeiden wir, stattdessen schwankt er sichtbar und hält sich den Kopf
+    ctx.strokeStyle = shade(p.uniform, 0.88);
+    ctx.lineWidth = 0.08 * z;
+    ctx.beginPath();
+    ctx.moveTo(shoulder.x + 0.15 * z + lean, shoulder.y);
+    ctx.lineTo(hx + 0.1 * z, head.y);
+    ctx.stroke();
+  }
 }
 
 function isoHorse(ctx: CanvasRenderingContext2D, cam: Camera, p: Palette, x: number, y: number, face: number, rider: boolean, k: number) {
@@ -496,7 +618,7 @@ let frontCanvas: HTMLCanvasElement | null = null;
 let frontDrawn = 0;
 
 /** Front als weiche blaue und rote Fläche (Bodenebene) */
-function drawFront(ctx: CanvasRenderingContext2D, w: World, viewer: N2 | null) {
+function drawFront(ctx: CanvasRenderingContext2D, w: World, viewer: N2 | null, lineOnly = false) {
   const W = w.frontW;
   if (!W) return;
   const H = w.front.length / W;
@@ -515,13 +637,75 @@ function drawFront(ctx: CanvasRenderingContext2D, w: World, viewer: N2 | null) {
       const v = w.front[i] * (ownDE ? 1 : -1); // > 0 eigene Seite
       const a = Math.min(1, Math.abs(v) * 1.6);
       // an der Linie (v nahe 0) fast durchsichtig, dahinter kräftiger
-      if (v > 0) img.data.set([61, 139, 255, 70 * a], i * 4);
-      else img.data.set([255, 74, 61, 70 * a], i * 4);
+      if (v > 0) img.data.set([61, 139, 255, 22 * a], i * 4);
+      else img.data.set([255, 74, 61, 28 * a], i * 4);
     }
     fc.putImageData(img, 0, 0);
   }
   ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(frontCanvas, 0, 0, W * 50, H * 50);
+  if (!lineOnly) ctx.drawImage(frontCanvas, 0, 0, W * 50, H * 50);
+  // Frontlinie als weiche Kontur (Marching Squares über die Zellmitten)
+  const ownDE = viewer ? viewer === "DE" : true;
+  const v = (x: number, y: number) => w.front[Math.min(H - 1, y) * W + Math.min(W - 1, x)] * (ownDE ? 1 : -1);
+  const segs: number[] = [];
+  for (let y = 0; y < H - 1; y++) for (let x = 0; x < W - 1; x++) {
+    const a = v(x, y), b = v(x + 1, y), c = v(x + 1, y + 1), d = v(x, y + 1);
+    const pts: [number, number][] = [];
+    const edge = (va: number, vb: number, xa: number, ya: number, xb: number, yb: number) => {
+      if ((va > 0) === (vb > 0)) return;
+      const t = va / (va - vb);
+      pts.push([(xa + (xb - xa) * t + 0.5) * 50, (ya + (yb - ya) * t + 0.5) * 50]);
+    };
+    edge(a, b, x, y, x + 1, y);
+    edge(b, c, x + 1, y, x + 1, y + 1);
+    edge(c, d, x + 1, y + 1, x, y + 1);
+    edge(d, a, x, y + 1, x, y);
+    if (pts.length >= 2) segs.push(pts[0][0], pts[0][1], pts[1][0], pts[1][1]);
+    if (pts.length === 4) segs.push(pts[2][0], pts[2][1], pts[3][0], pts[3][1]);
+  }
+  const line = (col: string, width: number, off: number) => {
+    ctx.strokeStyle = col;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    for (let i = 0; i < segs.length; i += 4) {
+      ctx.moveTo(segs[i] + off, segs[i + 1] + off);
+      ctx.lineTo(segs[i + 2] + off, segs[i + 3] + off);
+    }
+    ctx.stroke();
+  };
+  ctx.lineCap = "round";
+  line("rgba(0,0,0,0.25)", 3.5, 0);
+  line("rgba(255,240,200,0.7)", 1.6, 0);
+}
+
+/** Stück einer Holzbrücke (Joch und Fahrbahn) */
+function drawBridgePiece(ctx: CanvasRenderingContext2D, cam: Camera, x0: number, y0: number, x1: number, y1: number, first: boolean, last: boolean) {
+  const dx = x1 - x0, dy = y1 - y0, l = Math.hypot(dx, dy) || 1;
+  const nx = -dy / l, ny = dx / l, W = 3.2;
+  const deck = [{ x: x0 + nx * W, y: y0 + ny * W }, { x: x1 + nx * W, y: y1 + ny * W }, { x: x1 - nx * W, y: y1 - ny * W }, { x: x0 - nx * W, y: y0 - ny * W }];
+  // Pfähle des Jochs
+  for (const s of [-1, 1]) line3(ctx, cam, x0 + nx * W * 0.8 * s, y0 + ny * W * 0.8 * s, -0.5, x0 + nx * W * 0.8 * s, y0 + ny * W * 0.8 * s, 0.9, "#3a2c1e", Math.max(1.5, 0.35 * cam.zoom));
+  prism(ctx, cam, deck, 0.9, 1.25, "#7a5e3e", "#5a4430");
+  if (cam.zoom > 3) {
+    // Bohlen quer zur Fahrbahn
+    ctx.strokeStyle = "rgba(40,28,18,0.45)";
+    ctx.lineWidth = Math.max(0.5, 0.05 * cam.zoom);
+    ctx.beginPath();
+    for (let d = 0.4; d < l; d += 0.6) {
+      const a = cam.toScreen(x0 + (dx * d) / l + nx * W, y0 + (dy * d) / l + ny * W, 1.25), b = cam.toScreen(x0 + (dx * d) / l - nx * W, y0 + (dy * d) / l - ny * W, 1.25);
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(b.x, b.y);
+    }
+    ctx.stroke();
+  }
+  // Geländer
+  for (const s of [-1, 1]) {
+    const px0 = x0 + nx * W * s, py0 = y0 + ny * W * s, px1 = x1 + nx * W * s, py1 = y1 + ny * W * s;
+    line3(ctx, cam, px0, py0, 1.25, px0, py0, 2.3, "#4a3826", Math.max(1, 0.12 * cam.zoom));
+    if (last) line3(ctx, cam, px1, py1, 1.25, px1, py1, 2.3, "#4a3826", Math.max(1, 0.12 * cam.zoom));
+    line3(ctx, cam, px0, py0, 2.2, px1, py1, 2.2, "#5a4430", Math.max(1, 0.1 * cam.zoom));
+  }
+  void first;
 }
 
 function drawBuilding(ctx: CanvasRenderingContext2D, cam: Camera, b: Building) {
@@ -602,6 +786,12 @@ function progressBar(ctx: CanvasRenderingContext2D, c: Point, f: number, col: st
 
 export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: World, ov: Overlay, hp: IsoHelpers) {
   setScale(cam);
+  NOW = w.time;
+  if (effectsWorld !== w) {
+    effects = new Effects();
+    effectsWorld = w;
+  }
+  effects.update(w);
   const m = w.map;
   const z = cam.zoom;
   const detail = true;
@@ -613,27 +803,66 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
   const px = 1 / z;
 
   ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.globalAlpha = 1;
+  ctx.globalCompositeOperation = "source-over";
   ctx.fillStyle = "#23271f";
   ctx.fillRect(0, 0, cam.W, cam.H);
 
   // ---------------------------------------------------------- 1. Boden
   ctx.setTransform(...ground);
   ctx.imageSmoothingEnabled = true;
-  ctx.drawImage(hp.terrain.base, 0, 0);
+  // Nah heran scharfe Bodenkacheln (6 px je m); die Grundkarte nur, wo noch Kacheln fehlen
+  let allTiles = false;
+  if (z > 4.5) {
+    if (!tiles || tilesMap !== m) {
+      tiles = new TerrainTiles(m);
+      tilesMap = m;
+    }
+    const TS0 = TerrainTiles.TILE;
+    allTiles = true;
+    for (let ty = Math.max(0, Math.floor(B.y0 / TS0)); allTiles && ty <= Math.min(Math.ceil(m.height / TS0) - 1, Math.floor(B.y1 / TS0)); ty++)
+      for (let tx = Math.max(0, Math.floor(B.x0 / TS0)); tx <= Math.min(Math.ceil(m.width / TS0) - 1, Math.floor(B.x1 / TS0)); tx++)
+        if (!tiles.get(tx, ty, false)) {
+          allTiles = false;
+          break;
+        }
+  }
+  if (!allTiles) {
+    // nur den sichtbaren Ausschnitt der Grundkarte kopieren
+    const S = hp.terrain.base.width / m.width;
+    const x0 = Math.max(0, Math.floor(B.x0)), y0 = Math.max(0, Math.floor(B.y0));
+    const x1 = Math.min(m.width, Math.ceil(B.x1)), y1 = Math.min(m.height, Math.ceil(B.y1));
+    if (x1 > x0 && y1 > y0) ctx.drawImage(hp.terrain.base, x0 * S, y0 * S, (x1 - x0) * S, (y1 - y0) * S, x0, y0, x1 - x0, y1 - y0);
+  }
+  if (z > 4.5) {
+    if (!tiles || tilesMap !== m) {
+      tiles = new TerrainTiles(m);
+      tilesMap = m;
+    }
+    const TS = TerrainTiles.TILE;
+    let built = 0;
+    const cx = cam.cx, cy = cam.cy;
+    const list: [number, number][] = [];
+    for (let ty = Math.max(0, Math.floor(B.y0 / TS)); ty <= Math.min(Math.ceil(m.height / TS) - 1, Math.floor(B.y1 / TS)); ty++)
+      for (let tx = Math.max(0, Math.floor(B.x0 / TS)); tx <= Math.min(Math.ceil(m.width / TS) - 1, Math.floor(B.x1 / TS)); tx++) list.push([tx, ty]);
+    // von der Bildmitte nach aussen
+    list.sort((a, b) => Math.hypot((a[0] + 0.5) * TS - cx, (a[1] + 0.5) * TS - cy) - Math.hypot((b[0] + 0.5) * TS - cx, (b[1] + 0.5) * TS - cy));
+    for (const [tx, ty] of list) {
+      const had = tiles.get(tx, ty, false);
+      const t = had ?? tiles.get(tx, ty, built < 1);
+      if (!t) continue;
+      if (!had) built++;
+      ctx.drawImage(t, tx * TS, ty * TS, TS, TS);
+    }
+  }
   if (simple) ctx.drawImage(hp.terrain.contours, 0, 0);
   else {
-    if (!pattern) pattern = ctx.createPattern(groundPattern(), "repeat");
-    if (pattern) {
-      pattern.setTransform(new DOMMatrix().scale(0.125, 0.125));
-      ctx.fillStyle = pattern;
-      ctx.fillRect(B.x0, B.y0, B.x1 - B.x0, B.y1 - B.y0);
-    }
-    // Nah heran: Grasbüschel, Blumen, Steine (unter Strassen und Höfen)
-    if (z > 3.5) {
-      if (!detailPat) detailPat = ctx.createPattern(groundDetail(), "repeat");
+    // Nah heran: feines Korn, Grashalme, Steinchen
+    if (z > 2.5 && z <= 4.5) {
+      if (!detailPat) detailPat = ctx.createPattern(grainTexture(), "repeat");
       if (detailPat) {
         detailPat.setTransform(new DOMMatrix().scale(1 / 8, 1 / 8));
-        ctx.globalAlpha = Math.min(1, (z - 3.5) / 2.5);
+        ctx.globalAlpha = Math.min(1, (z - 2.5) / 2.5);
         ctx.fillStyle = detailPat;
         ctx.fillRect(B.x0, B.y0, B.x1 - B.x0, B.y1 - B.y0);
         ctx.globalAlpha = 1;
@@ -643,10 +872,7 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
     ctx.beginPath();
     ctx.rect(B.x0, B.y0, B.x1 - B.x0, B.y1 - B.y0);
     ctx.clip();
-    drawRiver(ctx, m);
     drawYards(ctx, m, B);
-    drawRoads(ctx, m);
-    drawCrossings(ctx, m, Math.floor(B.x0 / m.cell), Math.floor(B.y0 / m.cell), Math.ceil(B.x1 / m.cell), Math.ceil(B.y1 / m.cell));
     // niedergewalzte Zäune: umgefallene Latten
     if (m.flattened) {
       ctx.strokeStyle = "rgba(90,70,45,0.9)";
@@ -675,7 +901,7 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
   // Front als Fläche: eigene Seite blau, Gegner rot (wie Defilade)
   // nah heran nur ein Hauch von Farbe, damit das Gelände lesbar bleibt
   ctx.globalAlpha = Math.max(0.35, Math.min(1, 1.25 - z * 0.13));
-  drawFront(ctx, w, viewer);
+  drawFront(ctx, w, viewer, z > 5);
   ctx.globalAlpha = 1;
   if (w.phase === "setup" && w.player) {
     const hq = m.hq[w.player];
@@ -724,11 +950,24 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
     if (u.armored) {
       onGroundRaw(ctx, u.x, u.y, u.heading, () => ctx.fillRect(-(u.def.look.len ?? 4) * E_VEH * 0.6, -(u.def.look.wid ?? 2) * E_VEH * 0.65, (u.def.look.len ?? 4) * E_VEH * 1.2, (u.def.look.wid ?? 2) * E_VEH * 1.3));
     } else {
-      for (const sl of u.men) {
-        if (sl.state === "dead" || sl.state === "gone") continue;
+      if (z < 3.5) {
+        for (const sl of u.men) {
+          if (sl.state === "dead" || sl.state === "gone") continue;
+          ctx.beginPath();
+          ctx.ellipse(sl.x, sl.y, simple ? 3.2 : 0.9 * E_MAN, simple ? 3.2 : 0.9 * E_MAN, 0, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      } else {
+        // nah heran nur ein feiner Ring in Teamfarbe unter jedem Mann
+        ctx.strokeStyle = teamColor(u.side, viewer) + "b0";
+        ctx.lineWidth = 0.14;
         ctx.beginPath();
-        ctx.ellipse(sl.x, sl.y, simple ? 3.2 : 1.1 * E_MAN, simple ? 3.2 : 1.1 * E_MAN, 0, 0, Math.PI * 2);
-        ctx.fill();
+        for (const sl of u.men) {
+          if (sl.state === "dead" || sl.state === "gone") continue;
+          ctx.moveTo(sl.x + 0.55 * E_MAN, sl.y);
+          ctx.ellipse(sl.x, sl.y, 0.55 * E_MAN, 0.55 * E_MAN, 0, 0, Math.PI * 2);
+        }
+        ctx.stroke();
       }
     }
     if (ov.selected.has(u.id)) {
@@ -752,7 +991,22 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
     ctx.fill();
   }
   for (const wk of w.works) if ((wk.done || wk.progress > 0) && inB(wk.x, wk.y, 4)) drawWork(ctx, wk);
-  if (!simple) for (const f of w.fx) if (f.kind === "body" && inB(f.x0, f.y0, 3)) drawBody(ctx, f.side, f.x0, f.y0, f.heading ?? 0);
+  effects.drawGround(ctx, w);
+  // Blut unter Gefallenen und Verwundeten
+  if (z > 2.5) {
+    for (const f of w.fx) if (f.kind === "body" && inB(f.x0, f.y0, 3)) bloodPool(ctx, f.x0, f.y0, Math.round(f.x0 * 31 + f.y0), 0.4 + (w.time - f.t0) / 30);
+    for (const u of w.units) for (const sl of u.men) {
+      if (sl.state !== "wounded" && sl.state !== "stable") continue;
+      if (!inB(sl.x, sl.y, 3) || !hp.isShown(u)) continue;
+      bloodPool(ctx, sl.x - 0.2, sl.y + 0.1, sl.id, 0.3 + (115 - sl.bleed) / 80);
+    }
+  }
+  if (!simple) for (const f of w.fx) {
+    if (f.kind !== "body" || !inB(f.x0, f.y0, 3)) continue;
+    const dead = { id: Math.round(f.x0 * 17 + f.y0 * 3), state: "dead" } as Soldier;
+    lyingMan(ctx, cam, PAL[f.side], dead, f.x0, f.y0, 0, f.heading ?? 0, hash(dead.id, 1) > 0.5 ? 1.1 : 0, false, 0);
+  }
+  ctx.setTransform(...ground);
   // geplante Grabenstücke, Grabenlinie in Arbeit
   ctx.strokeStyle = "rgba(255,255,255,0.5)";
   ctx.lineWidth = 1.5 * px;
@@ -905,6 +1159,17 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
       if (!inB(bd.x, bd.y, 20)) continue;
       items.push({ d: cam.depth(bd.x, bd.y), f: () => drawBuilding(ctx, cam, bd) });
     }
+    // Holzbrücken: Fahrbahn mit Bohlen, Geländer, Joche im Wasser
+    for (const sp of crossingSpans(m)) {
+      if (sp.kind !== "bridge" || !inB((sp.x0 + sp.x1) / 2, (sp.y0 + sp.y1) / 2, 50)) continue;
+      const pieces = Math.max(1, Math.round(Math.hypot(sp.x1 - sp.x0, sp.y1 - sp.y0) / 6));
+      for (let k = 0; k < pieces; k++) {
+        const a0 = k / pieces, a1 = (k + 1) / pieces;
+        const x0 = sp.x0 + (sp.x1 - sp.x0) * a0, y0 = sp.y0 + (sp.y1 - sp.y0) * a0;
+        const x1 = sp.x0 + (sp.x1 - sp.x0) * a1, y1 = sp.y0 + (sp.y1 - sp.y0) * a1;
+        items.push({ d: cam.depth((x0 + x1) / 2, (y0 + y1) / 2) - 3, f: () => drawBridgePiece(ctx, cam, x0, y0, x1, y1, k === 0, k === pieces - 1) });
+      }
+    }
     // Wracks
     for (const f of w.fx) {
       if (f.kind !== "wreck" || !f.defId || !inB(f.x0, f.y0, 10)) continue;
@@ -972,19 +1237,6 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
       ctx.moveTo(p0.x, p0.y);
       ctx.lineTo(p1.x, p1.y);
       ctx.stroke();
-    } else if (f.kind === "boom") {
-      const r = f.r * (0.6 + 0.6 * (1 - a));
-      const c = cam.toScreen(f.x0, f.y0, 0);
-      ctx.fillStyle = `rgba(255,170,60,${a * 0.7})`;
-      ctx.beginPath();
-      ctx.ellipse(c.x, c.y, Math.max(3, r * z * 0.8), Math.max(2, r * z * 0.4), 0, 0, Math.PI * 2);
-      ctx.fill();
-      // Erdfontäne nach oben
-      const up = cam.toScreen(f.x0, f.y0, r * (1.2 - a * 0.5));
-      ctx.fillStyle = `rgba(90,75,55,${a * 0.65})`;
-      ctx.beginPath();
-      ctx.ellipse(up.x, up.y, Math.max(2, r * z * 0.45), Math.max(2, r * z * 0.6), 0, 0, Math.PI * 2);
-      ctx.fill();
     } else if (f.kind === "muzzle" && !detail) {
       const c = cam.toScreen(f.x0, f.y0);
       ctx.fillStyle = `rgba(255,230,150,${a})`;
@@ -993,6 +1245,9 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
       ctx.fill();
     }
   }
+
+  effects.draw(ctx, cam, w);
+  effects.drawSmokes(ctx, cam, w);
 
   // ---------------------------------------------------------- 4. Beschriftungen (keine taktischen Zeichen)
   const flagH = Math.min(42, Math.max(18, 8 * ISO_H * z));

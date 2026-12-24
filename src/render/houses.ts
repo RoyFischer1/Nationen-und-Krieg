@@ -11,7 +11,7 @@
 
 import type { House, Tree } from "../sim/map";
 import type { Camera } from "./camera";
-import { V, hash, line3, onGround, prism, rect, shade, type P3 } from "./prim";
+import { V, grainFill, hash, line3, onGround, prism, rect, shade, type P3 } from "./prim";
 
 /** Schattenwurf am Boden je Meter Höhe (Sonne im Nordwesten, Schatten nach Südosten) */
 const SUN = { x: 0.55, y: 0.42 };
@@ -146,6 +146,7 @@ function drawWalls(ctx: CanvasRenderingContext2D, cam: Camera, h: House, c: Colo
     ctx.fillStyle = shade(c.wall, f.light);
     polyPath(ctx, quad(f, 0, plinth, f.len, c.H));
     ctx.fill();
+    grainFill(ctx, 0.6);
     // Giebeldreieck auf der Giebelseite
     if (!f.long) {
       const top = f.at(f.len / 2, c.H + c.rh);
@@ -374,6 +375,7 @@ function drawRoof(ctx: CanvasRenderingContext2D, cam: Camera, h: House, c: Color
       ctx.fillStyle = col;
       polyPath(ctx, [pl.at(s0, 0), pl.at(s1, 0), pl.at(s1, 1), pl.at(s0, 1)]);
       ctx.fill();
+      grainFill(ctx, 0.8);
       ctx.strokeStyle = "rgba(0,0,0,0.3)";
       ctx.lineWidth = Math.max(0.5, z * 0.08);
       ctx.stroke();
