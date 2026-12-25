@@ -34,6 +34,12 @@ Keine Namen, Grafiken oder Werte aus Defilade oder Steel Division.
 - **Zurufe und Ton** (seit 0.7): Soldaten rufen bei Verwundung, Niederhalten, Rückzug, Feind- und Panzersichtung
   («Sanitäter!», «Kryj się!»), sichtbar als Sprechblase nur nah heran. Gefechtslärm ohne Tondateien (WebAudio), nach Entfernung
   gedämpft und mit Schallverzögerung. M schaltet den Ton.
+- **0.18 Risse von allen Seiten, Pz IV nach Foto**: Die Risse zeigen jetzt Seite, Draufsicht, Front und Heck.
+  Abgleich mit einem Foto einer frühen Pz IV Ausf. B/C (Parade 1938): Turm grösser (Grundriss 2,0 × 1,8 m) und
+  weiter vorn, Rohrwiege vor der Blendplatte (neues Feld gun.sleeve), zweiteilige Seitenluken am Turm, vorstehende
+  Sehklappen an der Aufbaufront, Sehklappen an den Aufbauseiten, Scheinwerfer auf den Kotflügeln, Abschleppösen.
+  Kotflügel laufen vorn schräg nach unten aus (fender.drop), bei allen Kettenfahrzeugen. Pz II, 38(t) und 7TP mit
+  vorstehender Fahrersehklappe und Scheinwerfern, 7TP und Pz II mit Rohrwiege.
 - **0.17 Fahrzeuge lesbarer**: Stärkeres Licht (Dach hell, Sonnenseite mittel, Schattenseite deutlich dunkler),
   Seitenwände mit Verlauf nach unten und Schmutz in Bodennähe, helle Oberkanten an Dachflächen und Turmdach, feine
   Körnung, Lüftungsgitter als Rahmen mit feinen Lamellen statt grober Streifen, Schalldämpfer dunkel. Jedes Fahrzeug

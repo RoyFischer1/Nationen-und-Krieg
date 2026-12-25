@@ -171,7 +171,11 @@ interface TurretGeo {
   /** Grundriss um die Drehachse, x nach vorn, y nach rechts */
   plan: V2[];
   mantlet: "box" | "round" | "slit" | "plate";
-  gun: { len: number; bore: number; z: number; coax?: number; twin?: number; recoil?: boolean };
+  /** sleeve: Rohrwiege vor der Blende (Länge, Radius) */
+  gun: { len: number; bore: number; z: number; coax?: number; twin?: number; recoil?: boolean; sleeve?: [number, number] };
+  /** zweiteilige Seitenluken (Pz IV) bzw. Sehklappen an den Turmseiten */
+  sideHatches?: boolean;
+  visors?: boolean;
   cupola?: { x: number; y: number; r: number; h: number };
   /** offener Turm (Sd.Kfz. 222) mit Granatgitter der angegebenen Firsthöhe */
   open?: boolean;
@@ -193,7 +197,8 @@ interface TankSpec {
   lower: Block;
   /** Aufbau, Motordeck usw. */
   upper: Block[];
-  fender: { h: number; x0: number; x1: number };
+  /** drop: vorderes Kotflügelstück schräg nach unten (Länge, Abfall) */
+  fender: { h: number; x0: number; x1: number; drop?: [number, number] };
   /** Fahrerfront: lx, Unter- und Oberkante (für Sehklappen, Bug-MG) */
   front: { x: number; h0: number; h1: number };
   turretZ: number;
@@ -570,7 +575,8 @@ function drawTracked(ctx: CanvasRenderingContext2D, cam: Camera, u: VehState, F:
   for (const s of [-sd, sd]) {
     const fo = Math.max(halfW + 0.02, Wd / 2);
     const y0 = s > 0 ? S.lower.hw : -fo, y1 = s > 0 ? fo : -S.lower.hw;
-    extrude(ctx, [[S.fender.x0, fh - 0.03], [S.fender.x1, fh - 0.03], [S.fender.x1 + 0.12, fh + 0.08], [S.fender.x1, fh + 0.01], [S.fender.x0, fh + 0.01]], y0, y1, shade(base, 0.92));
+    const [ddx, ddh] = S.fender.drop ?? [0.12, -0.1];
+    extrude(ctx, [[S.fender.x0, fh - 0.03], [S.fender.x1, fh - 0.03], [S.fender.x1 + ddx, fh - ddh - 0.03], [S.fender.x1 + ddx, fh - ddh + 0.01], [S.fender.x1, fh + 0.01], [S.fender.x0, fh + 0.01]], y0, y1, shade(base, 0.92));
   }
   // Aufbau und Motordeck, hinten zuerst wenn das Heck zum Betrachter zeigt
   const blocks = [...S.upper].sort((a, b) => {
@@ -616,8 +622,8 @@ function drawTracked(ctx: CanvasRenderingContext2D, cam: Camera, u: VehState, F:
     // Werkzeug auf dem Kotflügel
     const s0 = P(S.fender.x0 + 0.5, sd * (halfW - 0.12), fh + 0.05), s1 = P(S.fender.x0 + 1.6, sd * (halfW - 0.12), fh + 0.05);
     line3s(ctx, s0, s1, "#6b4a2b", Math.max(1, 0.06 * z));
-    // Scheinwerfer vorn auf den Kotflügeln
-    for (const s2 of [-1, 1]) {
+    // Scheinwerfer vorn auf den Kotflügeln (falls nicht als Teil angegeben)
+    if (!S.parts?.some((p) => p.t === "box" && p.c === "lamp")) for (const s2 of [-1, 1]) {
       const hl = F.W(S.fender.x1 - 0.2, s2 * (halfW - R.w * 0.5));
       prism(ctx, cam, circle(hl.x, hl.y, 0.09 * E, 8), (fh + 0.02) * E, (fh + 0.2) * E, "#2a2a26", "#4a4a44");
     }
@@ -705,6 +711,18 @@ function drawTurret(ctx: CanvasRenderingContext2D, cam: Camera, u: VehState, F: 
       prism(ctx, cam, rect(mc.x, mc.y, aim, 0.22 * E, fw * 1.2 * E), bh - T0.h * 0.32 * E, bh + T0.h * 0.32 * E, shade(base, 0.95), base);
     }
     line3(ctx, cam, m0.x, m0.y, bh, tip.x, tip.y, bh, dark, barrelW);
+    if (gun.sleeve) {
+      // Rohrwiege: dicker Zylinder vor der Blende
+      const [sl, sr] = gun.sleeve;
+      const s0 = TW(front + 0.08, 0), s1 = TW(front + 0.08 + sl, 0);
+      line3(ctx, cam, s0.x, s0.y, bh, s1.x, s1.y, bh, shade(base, 0.9), Math.max(2, sr * 2 * z));
+      if (near) line3(ctx, cam, s0.x, s0.y, bh + sr * 0.5 * E, s1.x, s1.y, bh + sr * 0.5 * E, "rgba(255,252,235,0.22)", Math.max(0.8, sr * 0.5 * z));
+      const sc = cam.toScreen(s1.x, s1.y, bh);
+      ctx.fillStyle = shade(base, 0.7);
+      ctx.beginPath();
+      ctx.ellipse(sc.x, sc.y, Math.max(1, sr * z * 0.55), Math.max(1, sr * z), 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
     if (gun.recoil) {
       const r1 = TW(front + gl * 0.42, 0);
       line3(ctx, cam, m0.x, m0.y, bh - 0.11 * E, r1.x, r1.y, bh - 0.11 * E, dark, barrelW * 1.4);
@@ -815,7 +833,16 @@ function drawTurret(ctx: CanvasRenderingContext2D, cam: Camera, u: VehState, F: 
     const ss = -bs * V.x + ba * V.y > 0 ? 1 : -1;
     const sw = sideW * (1 + T0.top) / 2;
     const v0 = TW(cx0 + 0.1, ss * sw), v1 = TW(cx0 + 0.35, ss * sw);
-    line3(ctx, cam, v0.x, v0.y, tb + T0.h * 0.6 * E, v1.x, v1.y, tb + T0.h * 0.6 * E, "#121110", Math.max(1, 0.05 * z));
+    if (T0.sideHatches) {
+      // zweiteilige Seitenluke mit Sehklappe, dazu Sehklappe vorn an der Seite
+      const hx0 = cx0 - 0.25, hx1 = cx0 + 0.25, hz0 = tb + T0.h * 0.12 * E, hz1 = tb + T0.h * 0.88 * E;
+      const a = TW(hx0, ss * sw * 1.01), b = TW(hx1, ss * sw * 1.01), m = TW((hx0 + hx1) / 2, ss * sw * 1.01);
+      const q = [cam.toScreen(a.x, a.y, hz0), cam.toScreen(b.x, b.y, hz0), cam.toScreen(b.x, b.y, hz1), cam.toScreen(a.x, a.y, hz1)];
+      fillPoly(ctx, q, "rgba(0,0,0,0.08)", "rgba(0,0,0,0.5)", Math.max(0.7, 0.025 * z));
+      line3(ctx, cam, m.x, m.y, hz0, m.x, m.y, hz1, "rgba(0,0,0,0.5)", Math.max(0.7, 0.025 * z));
+      const f0 = TW(cx0 + 0.45, ss * sw * 1.01), f1 = TW(cx0 + 0.62, ss * sw * 1.01);
+      line3(ctx, cam, f0.x, f0.y, tb + T0.h * 0.62 * E, f1.x, f1.y, tb + T0.h * 0.62 * E, "#121110", Math.max(1, 0.05 * z));
+    } else line3(ctx, cam, v0.x, v0.y, tb + T0.h * 0.6 * E, v1.x, v1.y, tb + T0.h * 0.6 * E, "#121110", Math.max(1, 0.05 * z));
     if (S.rivets) {
       ctx.fillStyle = "rgba(20,20,18,0.55)";
       for (let k = -3; k <= 3; k++) {

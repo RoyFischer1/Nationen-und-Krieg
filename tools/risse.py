@@ -120,6 +120,8 @@ def draw_turret(t, o, X, Ys, Yt):
     gun = t["gun"]
     gz = t["z"] + gun["z"]
     o.append(f'<line x1="{X(tx1)}" y1="{Ys(gz)}" x2="{X(tx1 + gun["len"])}" y2="{Ys(gz)}" stroke="#333" stroke-width="{max(2, gun["bore"] * S)}"/>')
+    if gun.get("sleeve"):
+        o.append(f'<rect x="{X(tx1 + 0.08)}" y="{Ys(gz + gun["sleeve"][1])}" width="{gun["sleeve"][0] * S}" height="{2 * gun["sleeve"][1] * S}" fill="#9d9a92" stroke="#222"/>')
     if "cupola" in t:
         c = t["cupola"]
         cx = t["x"] + c["x"]
@@ -155,7 +157,8 @@ def draw_wheeled(key, g):
     w_px = (L + 2.3) * S + 2 * mx
     side_h = (hmax_all + 0.6) * S
     top_h = (W + 0.6) * S
-    h_px = side_h + top_h + 3 * my + 70
+    end_h = (H + 1.2) * S
+    h_px = side_h + top_h + end_h + 4 * my + 90
     X = lambda x: mx + (x + L / 2 + 0.2) * S
     Ys = lambda h: my + side_h - h * S
     y0top = my * 2 + side_h + 20
@@ -204,11 +207,102 @@ def draw_wheeled(key, g):
     for k2, v in q.items():
         if k2.startswith("_"):
             info.append("Hinweis: " + str(v))
+    Hm_end = max(H, hmax if "hmax" in dir() else H) + 0.5
+    ey = y0top + top_h + my + 10
+    o += end_view(g, False, mx, ey, W, H + 0.5)
+    o += end_view(g, True, mx + (W + 1.4) * S, ey, W, H + 0.5)
     for i, line in enumerate(info):
         o.append(f'<text x="{mx}" y="{h_px - 52 + i * 15}" font-size="12" fill="#333">{line}</text>')
     o.append("</svg>")
     (OUT / f"{key}.svg").write_text("\n".join(o))
     return {"key": key, "loop": 0, "contact": 0, "h": hm, "w": w_px, "hpx": h_px}
+
+
+
+def end_view(g, rear, ox, oy, W, Hm):
+    """Ansicht von vorn (rear=False) oder hinten. Vorn erscheint die rechte Fahrzeugseite links im Bild."""
+    Yv = (lambda y: ox + (W / 2 + 0.3 + y) * S) if rear else (lambda y: ox + (W / 2 + 0.3 - y) * S)
+    Hv = lambda h: oy + (Hm + 0.3 - h) * S
+    el = []  # (x-Lage für die Reihenfolge, svg)
+
+    def rect(y0, y1, h0, h1, fill, sw=1.0, extra=""):
+        a, b = sorted((Yv(y0), Yv(y1)))
+        return f'<rect x="{a:.1f}" y="{Hv(h1):.1f}" width="{b - a:.1f}" height="{(h1 - h0) * S:.1f}" fill="{fill}" stroke="#222" stroke-width="{sw}" {extra}/>'
+
+    def trap(y0b, y1b, y0t, y1t, h0, h1, fill):
+        pts = [(Yv(y0b), Hv(h0)), (Yv(y1b), Hv(h0)), (Yv(y1t), Hv(h1)), (Yv(y0t), Hv(h1))]
+        return '<polygon points="' + " ".join(f"{x:.1f},{y:.1f}" for x, y in pts) + f'" fill="{fill}" stroke="#222" stroke-width="1"/>'
+
+    sgn = -1 if rear else 1
+    if g.get("type") == "wheeled":
+        wh = g["wheels"]
+        for i, x in enumerate(wh["axles"]):
+            for sd in (-1, 1):
+                for k in ([0, 1] if wh["dual"][i] else [0]):
+                    yc = sd * (wh["gauge"] / 2 - k * wh["w"] * 1.05)
+                    el.append((x * sgn - 5, rect(yc - wh["w"] / 2, yc + wh["w"] / 2, 0, 2 * wh["r"], "#4a4844")))
+        blocks = g["blocks"]
+    else:
+        r = g["run"]
+        top = max(r["sprocket"][1] + r["sprocket"][2], r["idler"][1] + r["idler"][2], r["rollerH"] + r["rollerR"]) + TH
+        for sd in (-1, 1):
+            yc = sd * r["tc"] / 2
+            el.append((-5, rect(yc - r["w"] / 2, yc + r["w"] / 2, 0, top, "#6d6a64")))
+        blocks = [g["lower"]] + g["upper"]
+        f = g["fender"]
+        fo = max(r["tc"] / 2 + r["w"] / 2 + 0.02, W / 2)
+        for sd in (-1, 1):
+            el.append((-1, rect(sd * g["lower"]["hw"], sd * fo, f["h"] - 0.03, f["h"] + 0.01, "#9d9a92", 0.8)))
+    for b in blocks:
+        hs = [p[1] for p in b["prof"]]
+        xs = [p[0] for p in b["prof"]]
+        xk = (max(xs) if not rear else -min(xs)) - 3
+        hw0, hw1 = b["hw"], b.get("top", b["hw"])
+        el.append((xk, trap(-hw0, hw0, -hw1, hw1, min(hs), max(hs), COLS.get(b.get("c", "body"), "#b5b2a8"))))
+    for p in g.get("parts", []):
+        c = COLS.get(p.get("c", "body"), "#b5b2a8")
+        if p["t"] == "box":
+            xk = (p["x"][1] if not rear else -p["x"][0])
+            el.append((xk, rect(p["y"][0], p["y"][1], p["h"][0], p["h"][1], c, 0.7)))
+        elif p["t"] == "cyly":
+            xk = (p["x"] if not rear else -p["x"])
+            el.append((xk, rect(p["y"][0], p["y"][1], p["h"] - p["r"], p["h"] + p["r"], c, 0.7)))
+        elif p["t"] == "prof":
+            hs = [q[1] for q in p["prof"]]
+            xs = [q[0] for q in p["prof"]]
+            xk = (max(xs) if not rear else -min(xs))
+            el.append((xk, rect(p["y"][0], p["y"][1], min(hs), max(hs), c, 0.7)))
+    for hd in g.get("hoods", []):
+        x, y, rad, hh = hd
+        topb = max(q[1] for q in g["upper"][0]["prof"])
+        el.append((x * sgn, rect(y - rad, y + rad, topb, topb + hh, "#bdbab0")))
+    t = g.get("turret")
+    if t:
+        ys = [q[1] for q in t["plan"]]
+        k = t["top"]
+        cy = t["y"]
+        y0, y1 = cy + min(ys), cy + max(ys)
+        m = (y0 + y1) / 2
+        tx = t["x"] + max(q[0] for q in t["plan"])
+        el.append((tx * sgn + 2, trap(y0, y1, m + (y0 - m) * k, m + (y1 - m) * k, t["z"], t["z"] + t["h"], "#1c1b18" if t.get("open") else "#bdbab0")))
+        if "cupola" in t:
+            c = t["cupola"]
+            el.append((tx * sgn + 2.1, rect(cy + c["y"] - c["r"], cy + c["y"] + c["r"], t["z"] + t["h"], t["z"] + t["h"] + c["h"], "#bdbab0")))
+        if t.get("screen"):
+            ztop = t["z"] + t["h"]
+            pts = [(Yv(m + (y0 - m) * k), Hv(ztop)), (Yv(m), Hv(ztop + t["screen"])), (Yv(m + (y1 - m) * k), Hv(ztop))]
+            el.append((tx * sgn + 2.2, '<polyline points="' + " ".join(f"{a:.1f},{b:.1f}" for a, b in pts) + '" fill="none" stroke="#333" stroke-dasharray="2 2"/>'))
+        if not rear:
+            gun = t["gun"]
+            gz = t["z"] + gun["z"]
+            if gun.get("sleeve"):
+                el.append((9, f'<circle cx="{Yv(cy):.1f}" cy="{Hv(gz):.1f}" r="{gun["sleeve"][1] * S:.1f}" fill="#9d9a92" stroke="#222"/>'))
+            el.append((10, f'<circle cx="{Yv(cy):.1f}" cy="{Hv(gz):.1f}" r="{max(2, gun["bore"] / 2 * S):.1f}" fill="#222"/>'))
+    el.sort(key=lambda e: e[0])
+    out = [e[1] for e in el]
+    out.append(f'<line x1="{Yv(-W / 2 - 0.25):.1f}" y1="{Hv(0):.1f}" x2="{Yv(W / 2 + 0.25):.1f}" y2="{Hv(0):.1f}" stroke="#777" stroke-dasharray="4 3"/>')
+    out.append(f'<text x="{ox}" y="{oy - 6}" font-size="13" fill="#333">{"Heck" if rear else "Front"}</text>')
+    return out
 
 
 def draw(key, g):
@@ -225,7 +319,8 @@ def draw(key, g):
     # Seitenansicht oben, Draufsicht darunter (gleiche x-Achse)
     side_h = (H + 0.6) * S
     top_h = (W + 0.6) * S
-    h_px = side_h + top_h + 3 * my + 70
+    end_h = (H + 1.2) * S
+    h_px = side_h + top_h + end_h + 4 * my + 90
     X = lambda x: mx + (x + L / 2 + 0.2) * S
     Ys = lambda h: my + side_h - h * S  # Seite: h nach oben
     y0top = my * 2 + side_h + 20
@@ -242,7 +337,8 @@ def draw(key, g):
     o.append(svg_poly(loop, X, Ys, "#8a867e", "#333", 1))
     o.append(svg_poly(g["lower"]["prof"], X, Ys, hull_col))
     f = g["fender"]
-    o.append(f'<rect x="{X(f["x0"])}" y="{Ys(f["h"] + 0.02)}" width="{(f["x1"] - f["x0"]) * S}" height="{0.04 * S}" fill="#9d9a92" stroke="#333" stroke-width="0.8"/>')
+    dd = f.get("drop", [0.12, -0.1])
+    o.append(svg_poly([(f["x0"], f["h"] - 0.03), (f["x1"], f["h"] - 0.03), (f["x1"] + dd[0], f["h"] - dd[1] - 0.03), (f["x1"] + dd[0], f["h"] - dd[1] + 0.01), (f["x1"], f["h"] + 0.01), (f["x0"], f["h"] + 0.01)], X, Ys, "#9d9a92", "#333", 0.8))
     for b in g["upper"]:
         o.append(svg_poly(b["prof"], X, Ys, sup_col))
     for x in r["wheels"]:
@@ -270,6 +366,8 @@ def draw(key, g):
         gun = t["gun"]
         gz = t["z"] + gun["z"]
         o.append(f'<line x1="{X(tx1)}" y1="{Ys(gz)}" x2="{X(tx1 + gun["len"])}" y2="{Ys(gz)}" stroke="#333" stroke-width="{max(2, gun["bore"] * S)}"/>')
+        if gun.get("sleeve"):
+            o.append(f'<rect x="{X(tx1 + 0.08)}" y="{Ys(gz + gun["sleeve"][1])}" width="{gun["sleeve"][0] * S}" height="{2 * gun["sleeve"][1] * S}" fill="#9d9a92" stroke="#222"/>')
         if "cupola" in t:
             c = t["cupola"]
             cx = t["x"] + c["x"]
@@ -333,6 +431,10 @@ def draw(key, g):
     info.append(f"Bodenauflage im Modell: {gc:.2f} m" + (f" (Quelle {q['bodenauflage']:.2f} m)" if "bodenauflage" in q else ""))
     hmax = max([p[1] for b in g["upper"] for p in b["prof"]] + ([t["z"] + t["h"] + t.get("cupola", {}).get("h", 0)] if t else []) + [max(p[1] for p in g["upper"][0]["prof"]) + max([hd[3] for hd in g.get("hoods", [])] or [0])])
     info.append(f"Höhe im Modell: {hmax:.2f} m (Quelle {H:.2f} m)")
+    Hm_end = max(H, hmax if "hmax" in dir() else H) + 0.5
+    ey = y0top + top_h + my + 10
+    o += end_view(g, False, mx, ey, W, H + 0.5)
+    o += end_view(g, True, mx + (W + 1.4) * S, ey, W, H + 0.5)
     for i, line in enumerate(info):
         o.append(f'<text x="{mx}" y="{h_px - 52 + i * 15}" font-size="12" fill="#333">{line}</text>')
     o.append("</svg>")
