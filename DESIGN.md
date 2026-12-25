@@ -34,7 +34,17 @@ Keine Namen, Grafiken oder Werte aus Defilade oder Steel Division.
 - **Zurufe und Ton** (seit 0.7): Soldaten rufen bei Verwundung, Niederhalten, Rückzug, Feind- und Panzersichtung
   («Sanitäter!», «Kryj się!»), sichtbar als Sprechblase nur nah heran. Gefechtslärm ohne Tondateien (WebAudio), nach Entfernung
   gedämpft und mit Schallverzögerung. M schaltet den Ton.
-- **0.15 Panzer aus massstäblichen Rissen**: Alle Masse der sechs Kettenfahrzeuge stehen in `src/data/tankgeo.json`
+- **0.16 Alle Fahrzeuge aus den Rissen**: Auch Sd.Kfz. 222, wz. 34, Opel Blitz und Polski Fiat 621 stehen in
+  `src/data/vehiclegeo.json` (Typ `wheeled`: Achsen, Reifenradius und -breite, Spur, Zwillingsreifen, Aufbaublöcke) und
+  werden daraus gezeichnet, im Riss wie im Spiel. Belegt: 222 4,80 × 1,95 × 1,75 m, Radstand 2,80 m, 2 cm auf Mittelpivot
+  mit MG links; wz. 34 3,62 × 1,91 × 2,20 m; Opel Blitz 6,02 × 2,26 × 2,17 m, Radstand 3,60 m aus der Typbezeichnung
+  3,6-36. Polski Fiat 621 ganz geschätzt. Neu im Zeichner: Seitenwände dürfen schräg laufen (`top` = halbe Breite oben,
+  für die facettierte Wanne des 222 und die verjüngten Motorhauben), Sichtbarkeit jeder Fläche über ihre Bilddrehung
+  statt über die Fahrzeugseite. Anbauteile (`parts`: Kästen, eigene Profile, Querzylinder, Luken, Gitter) für alle
+  Fahrzeuge: Schalldämpfer, Staukästen, Antennentopf, Nebelkerzenabwurf (Pz IV), Fahrer- und Funkerluken, Kotflügel,
+  Scheinwerfer, Kühler, Stossstange, Scheiben, Tank. Teile der abgewandten Seite werden vor dem Aufbau gezeichnet.
+  Offener Turm mit Granatgitter (222), Turm mit flacher Kuppel (wz. 34). Laufräder drehen sich beim Fahren mit.
+- **0.15 Panzer aus massstäblichen Rissen**: Alle Masse der sechs Kettenfahrzeuge stehen in `src/data/vehiclegeo.json`
   (mit Feld `quellen` für belegte Werte). Aus derselben Datei zeichnet `python3 tools/risse.py <ordner>` Seitenriss und
   Draufsicht mit Masslinien (Übersicht in `docs/risse-1939.png`), und das Spiel baut daraus die Modelle. Belegt aus
   US-Erkennungsheften (Lone Sentry), Wikipedia, historyofwar.org, armedconflicts.com: Länge, Breite, Höhe,

@@ -1,6 +1,6 @@
 # Nationen und Krieg
 
-Echtzeit-Strategiespiel 1914–1945 im Browser nach dem Vorbild von Defilade (Modus Front). Prototyp 0.15: Zweiter Weltkrieg,
+Echtzeit-Strategiespiel 1914–1945 im Browser nach dem Vorbild von Defilade (Modus Front). Prototyp 0.16: Zweiter Weltkrieg,
 Polen September 1939, Deutsches Reich gegen Polen, auf generierten Karten von 0,9 bis 1,5 km, in der Nahansicht wie Defilade.
 
 ## Spielen

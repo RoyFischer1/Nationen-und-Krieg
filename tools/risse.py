@@ -1,4 +1,4 @@
-"""Massstäbliche Risse (oben und Seite) aus src/data/tankgeo.json.
+"""Massstäbliche Risse (oben und Seite) aus src/data/vehiclegeo.json.
 
 Aufruf: python3 tools/risse.py <ausgabeordner>
 Schreibt pro Fahrzeug eine SVG-Datei und eine Übersicht risse.html.
@@ -9,7 +9,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-GEO = json.loads((ROOT / "src/data/tankgeo.json").read_text())
+GEO = json.loads((ROOT / "src/data/vehiclegeo.json").read_text())
 OUT = Path(sys.argv[1] if len(sys.argv) > 1 else "/tmp/risse")
 
 S = 110  # Pixel pro Meter
@@ -81,7 +81,139 @@ def turret_plan_world(t):
     return [(t["x"] + x, t["y"] + y) for x, y in t["plan"]]
 
 
+
+COLS = {"body": "#b5b2a8", "dark": "#77746c", "metal": "#8d8a82", "rust": "#9a7f6a", "rubber": "#4a4844", "wood": "#a8916e", "canvas": "#c4bf9c", "glass": "#7f8c96", "lamp": "#9b9b94"}
+
+
+def part_side(p, X, Ys):
+    c = COLS.get(p.get("c", "body"), "#b5b2a8")
+    if p["t"] == "box":
+        return f'<rect x="{X(p["x"][0])}" y="{Ys(p["h"][1])}" width="{(p["x"][1] - p["x"][0]) * S}" height="{(p["h"][1] - p["h"][0]) * S}" fill="{c}" stroke="#222" stroke-width="0.8"/>'
+    if p["t"] == "prof":
+        return svg_poly(p["prof"], X, Ys, c, "#222", 0.8)
+    if p["t"] == "cyly":
+        return f'<circle cx="{X(p["x"])}" cy="{Ys(p["h"])}" r="{p["r"] * S}" fill="{c}" stroke="#222" stroke-width="0.8"/>'
+    return ""
+
+
+def part_top(p, X, Yt):
+    c = COLS.get(p.get("c", "body"), "#b5b2a8")
+    if p["t"] in ("box", "hatch", "grill"):
+        dash = ' stroke-dasharray="3 2"' if p["t"] != "box" else ""
+        fill = c if p["t"] == "box" else "none"
+        return f'<rect x="{X(p["x"][0])}" y="{Yt(p["y"][0])}" width="{(p["x"][1] - p["x"][0]) * S}" height="{(p["y"][1] - p["y"][0]) * S}" fill="{fill}" stroke="#222" stroke-width="0.8"{dash}/>'
+    if p["t"] == "prof":
+        xs = [q[0] for q in p["prof"]]
+        return f'<rect x="{X(min(xs))}" y="{Yt(p["y"][0])}" width="{(max(xs) - min(xs)) * S}" height="{(p["y"][1] - p["y"][0]) * S}" fill="{c}" stroke="#222" stroke-width="0.8"/>'
+    if p["t"] == "cyly":
+        return f'<rect x="{X(p["x"] - p["r"])}" y="{Yt(p["y"][0])}" width="{2 * p["r"] * S}" height="{(p["y"][1] - p["y"][0]) * S}" fill="{c}" stroke="#222" stroke-width="0.8"/>'
+    return ""
+
+
+def draw_turret(t, o, X, Ys, Yt):
+    xs = [t["x"] + p[0] for p in t["plan"]]
+    tx0, tx1 = min(xs), max(xs)
+    cxm = (tx0 + tx1) / 2
+    k = t["top"]
+    prof = [(tx0, t["z"]), (tx1, t["z"]), (cxm + (tx1 - cxm) * k, t["z"] + t["h"]), (cxm + (tx0 - cxm) * k, t["z"] + t["h"])]
+    o.append(svg_poly(prof, X, Ys, "#bdbab0"))
+    gun = t["gun"]
+    gz = t["z"] + gun["z"]
+    o.append(f'<line x1="{X(tx1)}" y1="{Ys(gz)}" x2="{X(tx1 + gun["len"])}" y2="{Ys(gz)}" stroke="#333" stroke-width="{max(2, gun["bore"] * S)}"/>')
+    if "cupola" in t:
+        c = t["cupola"]
+        cx = t["x"] + c["x"]
+        o.append(f'<rect x="{X(cx - c["r"])}" y="{Ys(t["z"] + t["h"] + c["h"])}" width="{2 * c["r"] * S}" height="{c["h"] * S}" fill="#bdbab0" stroke="#222"/>')
+    if t.get("screen"):
+        top = t["z"] + t["h"]
+        o.append(svg_poly([(tx0 * 0.85 + cxm * 0.15, top), (tx1 * 0.85 + cxm * 0.15, top), (tx1 * 0.7, top + t["screen"]), (tx0 * 0.7, top + t["screen"])], X, Ys, "none", "#333", 1, 'stroke-dasharray="2 2"'))
+    if t.get("dome"):
+        o.append(f'<rect x="{X(cxm - (tx1 - cxm) * k * 0.6)}" y="{Ys(t["z"] + t["h"] + t["dome"])}" width="{(tx1 - cxm) * k * 1.2 * S}" height="{t["dome"] * S}" fill="#bdbab0" stroke="#222"/>')
+    tw = turret_plan_world(t)
+    o.append(svg_poly(tw, X, Yt, "#1c1b18" if t.get("open") else "#bdbab0", "#111", 1.4))
+    cx, cy = t["x"], t["y"]
+    o.append(svg_poly([(cx + (x - cx) * k, cy + (y - cy) * k) for x, y in tw], X, Yt, "none", "#999" if t.get("open") else "#555", 0.8, 'stroke-dasharray="3 2"'))
+    front = max(p[0] for p in t["plan"])
+    o.append(f'<line x1="{X(cx + front)}" y1="{Yt(cy)}" x2="{X(cx + front + gun["len"])}" y2="{Yt(cy)}" stroke="#222" stroke-width="{max(2, gun["bore"] * S)}"/>')
+    if "cupola" in t:
+        c = t["cupola"]
+        o.append(f'<circle cx="{X(cx + c["x"])}" cy="{Yt(cy + c["y"])}" r="{c["r"] * S}" fill="#a9a69c" stroke="#111"/>')
+    o.append(f'<circle cx="{X(cx)}" cy="{Yt(cy)}" r="3" fill="#a33"/>')
+    return t["z"] + t["h"] + max(t.get("cupola", {}).get("h", 0), t.get("screen", 0) or 0, t.get("dome", 0) or 0)
+
+
+def draw_wheeled(key, g):
+    q = g["quellen"]
+    est = g.get("est", {})
+    L, W, H = q.get("L", est.get("L")), q.get("W", est.get("W")), q.get("H", est.get("H"))
+    wh = g["wheels"]
+    mx, my = 70, 50
+    hmax_all = max([p[1] for b in g["blocks"] for p in b["prof"]] + [H])
+    t = g.get("turret")
+    if t:
+        hmax_all = max(hmax_all, t["z"] + t["h"] + (t.get("screen") or 0) + (t.get("dome") or 0))
+    w_px = (L + 2.3) * S + 2 * mx
+    side_h = (hmax_all + 0.6) * S
+    top_h = (W + 0.6) * S
+    h_px = side_h + top_h + 3 * my + 70
+    X = lambda x: mx + (x + L / 2 + 0.2) * S
+    Ys = lambda h: my + side_h - h * S
+    y0top = my * 2 + side_h + 20
+    Yt = lambda y: y0top + (W / 2 + 0.3 + y) * S
+    o = [f'<svg xmlns="http://www.w3.org/2000/svg" width="{w_px:.0f}" height="{h_px:.0f}" font-family="Inter,Arial,sans-serif">',
+         '<defs><marker id="a" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,2 L10,5 L0,8 z" fill="#a33"/></marker></defs>',
+         '<rect width="100%" height="100%" fill="#f6f3ea"/>',
+         f'<text x="{mx}" y="28" font-size="20" font-weight="700" fill="#222">{g["name"]}</text>',
+         f'<text x="{mx + 330}" y="28" font-size="12" fill="#555">Massstab {S} px = 1 m · Seitenansicht von rechts · Draufsicht (Bug rechts)</text>']
+    o.append(f'<line x1="{X(-L / 2 - 0.3)}" y1="{Ys(0)}" x2="{X(L / 2 + 1.4)}" y2="{Ys(0)}" stroke="#777" stroke-width="1" stroke-dasharray="4 3"/>')
+    for b in g["blocks"]:
+        o.append(svg_poly(b["prof"], X, Ys, COLS.get(b.get("c", "body"))))
+    for x in wh["axles"]:
+        o.append(f'<circle cx="{X(x)}" cy="{Ys(wh["r"])}" r="{wh["r"] * S}" fill="#4a4844" stroke="#222"/>')
+        o.append(f'<circle cx="{X(x)}" cy="{Ys(wh["r"])}" r="{wh["r"] * S * 0.6}" fill="#a29f97" stroke="#222" stroke-width="0.6"/>')
+    for p in g.get("parts", []):
+        if p["t"] != "box" or p["y"][1] > 0:
+            o.append(part_side(p, X, Ys))
+    top_t = draw_turret(t, o, X, Ys, Yt) if t else 0
+    # Draufsicht
+    for i, x in enumerate(wh["axles"]):
+        for s in (-1, 1):
+            for k in ([0, 1] if wh["dual"][i] else [0]):
+                yc = s * (wh["gauge"] / 2 - k * wh["w"] * 1.05)
+                o.append(f'<rect x="{X(x - wh["r"])}" y="{Yt(yc - wh["w"] / 2)}" width="{2 * wh["r"] * S}" height="{wh["w"] * S}" fill="#4a4844" stroke="#222"/>')
+    for b in g["blocks"]:
+        bx = [p[0] for p in b["prof"]]
+        hw = max(b["hw"], b.get("top", 0))
+        o.append(f'<rect x="{X(min(bx))}" y="{Yt(-hw)}" width="{(max(bx) - min(bx)) * S}" height="{2 * hw * S}" fill="{COLS.get(b.get("c", "body"))}" fill-opacity="0.85" stroke="#222"/>')
+        if "top" in b:
+            tw_ = b["top"] if b["top"] < b["hw"] else b["hw"]
+            o.append(f'<rect x="{X(min(bx))}" y="{Yt(-tw_)}" width="{(max(bx) - min(bx)) * S}" height="{2 * tw_ * S}" fill="none" stroke="#555" stroke-dasharray="3 2"/>')
+    for p in g.get("parts", []):
+        o.append(part_top(p, X, Yt))
+    if t:
+        tw = turret_plan_world(t)
+        o.append(svg_poly(tw, X, Yt, "#1c1b18" if t.get("open") else "#bdbab0", "#111", 1.4))
+    o.append(dim(X(-L / 2), Ys(-0.25), X(L / 2), Ys(-0.25), f"Länge {L:.2f} m", off=40))
+    o.append(dim(X(L / 2 + 1.3), Ys(0), X(L / 2 + 1.3), Ys(H), f"Höhe {H:.2f} m", vertical=True))
+    o.append(dim(X(L / 2 + 0.35), Yt(-W / 2), X(L / 2 + 0.35), Yt(W / 2), f"Breite {W:.2f} m", vertical=True))
+    if len(wh["axles"]) == 2:
+        rs = wh["axles"][0] - wh["axles"][1]
+        o.append(dim(X(wh["axles"][1]), Ys(-0.08), X(wh["axles"][0]), Ys(-0.08), f"Radstand {rs:.2f} m" + (" (Quelle)" if "radstand" in q else " (geschätzt)"), off=26))
+    hm = max([p[1] for b in g["blocks"] for p in b["prof"]] + [top_t])
+    info = [f"Höhe im Modell: {hm:.2f} m (" + (f"Quelle {q['H']:.2f} m" if "H" in q else "geschätzt") + ")"]
+    for k2, v in q.items():
+        if k2.startswith("_"):
+            info.append("Hinweis: " + str(v))
+    for i, line in enumerate(info):
+        o.append(f'<text x="{mx}" y="{h_px - 52 + i * 15}" font-size="12" fill="#333">{line}</text>')
+    o.append("</svg>")
+    (OUT / f"{key}.svg").write_text("\n".join(o))
+    return {"key": key, "loop": 0, "contact": 0, "h": hm, "w": w_px, "hpx": h_px}
+
+
 def draw(key, g):
+    if g.get("type") == "wheeled":
+        return draw_wheeled(key, g)
     q = g["quellen"]
     L, W, H = q["L"], q["W"], q["H"]
     r = g["run"]
@@ -125,6 +257,8 @@ def draw(key, g):
     if "girder" in r:
         x0, x1, h = r["girder"]
         o.append(f'<rect x="{X(x0)}" y="{Ys(h + 0.06)}" width="{(x1 - x0) * S}" height="{0.12 * S}" fill="#8d8a82" stroke="#222"/>')
+    for p in g.get("parts", []):
+        o.append(part_side(p, X, Ys))
     t = g.get("turret")
     if t:
         xs = [t["x"] + p[0] for p in t["plan"]]
@@ -170,6 +304,8 @@ def draw(key, g):
         bx = [p[0] for p in b["prof"]]
         o.append(f'<rect x="{X(min(bx))}" y="{Yt(-b["hw"])}" width="{(max(bx) - min(bx)) * S}" height="{2 * b["hw"] * S}" fill="{sup_col}" stroke="#222"/>')
         o.append(f'<text x="{X((min(bx) + max(bx)) / 2)}" y="{Yt(b["hw"]) - 4}" font-size="10" fill="#444" text-anchor="middle">{b["name"]}</text>')
+    for p in g.get("parts", []):
+        o.append(part_top(p, X, Yt))
     if t:
         tw = turret_plan_world(t)
         o.append(svg_poly(tw, X, Yt, "#bdbab0", "#111", 1.4))
