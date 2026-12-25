@@ -34,6 +34,17 @@ Keine Namen, Grafiken oder Werte aus Defilade oder Steel Division.
 - **Zurufe und Ton** (seit 0.7): Soldaten rufen bei Verwundung, Niederhalten, Rückzug, Feind- und Panzersichtung
   («Sanitäter!», «Kryj się!»), sichtbar als Sprechblase nur nah heran. Gefechtslärm ohne Tondateien (WebAudio), nach Entfernung
   gedämpft und mit Schallverzögerung. M schaltet den Ton.
+- **0.15 Panzer aus massstäblichen Rissen**: Alle Masse der sechs Kettenfahrzeuge stehen in `src/data/tankgeo.json`
+  (mit Feld `quellen` für belegte Werte). Aus derselben Datei zeichnet `python3 tools/risse.py <ordner>` Seitenriss und
+  Draufsicht mit Masslinien (Übersicht in `docs/risse-1939.png`), und das Spiel baut daraus die Modelle. Belegt aus
+  US-Erkennungsheften (Lone Sentry), Wikipedia, historyofwar.org, armedconflicts.com: Länge, Breite, Höhe,
+  Bodenfreiheit, Spurweite, Bodenauflage (= Abstand erste–letzte Laufrollenachse), Kettenbreite, Gliederzahl und
+  Teilung, Raddurchmesser (Pz IV 470 mm, 38(t) 762 mm, Treibrad 38(t) 565 mm, Pz II Treib-/Leitrad 787/635 mm).
+  Prüfung im Riss: Kettenumlauf gegen Glieder × Teilung; das Leitrad wurde so gelegt, dass es passt (Pz I +0,8 %,
+  Pz II +2,2 %, weil das Leitrad sonst in die letzte Laufrolle ragen würde, Pz IV ±0 mit 120 mm Teilung als Annahme).
+  Geschätzt: Lage von Treib- und Leitradhöhe, Aufbau- und Turmgrundrisse, Rohrlängen, beim 7TP Bodenauflage und
+  Radgrösse, beim TKS Kettenbreite und Spur. Türme sind jetzt Stümpfe aus dem Grundriss (geneigte Wände, Dach kleiner),
+  mit Blende je Modell; die Kette sitzt nach der Spurweite statt am Fahrzeugrand, die Laufrollen stehen auf der Kette.
 - **0.14 Laufwerk und Wannenform neu**: Jedes Kettenfahrzeug hat ein eigenes Seitenprofil (Unterwanne mit Bugform,
   Aufbau, Motordeck, je mit eigener Breite), das in die Breite gezogen wird; jede Fläche bekommt Licht nach ihrer
   Neigung (Sonne Nordwest). Die Kette ist ein echter Umlauf: konvexe Hülle um Treibrad, Leitrad, Laufrollen und
