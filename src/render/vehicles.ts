@@ -19,6 +19,29 @@ export interface VehState {
   y: number;
   heading: number;
   moving?: boolean;
+  /** Fahrphysik aus der Simulation */
+  pitch?: number;
+  roll?: number;
+  odo?: number;
+  v?: number;
+}
+
+/** Nicken und Wanken als Bildschirm-Affinität um den Fahrzeugmittelpunkt (wirkt auf Wanne und Turm) */
+function swayTransform(cam: Camera, u: VehState, E: number): [number, number, number, number, number, number] | null {
+  const pitch = u.pitch ?? 0, roll = u.roll ?? 0;
+  if (Math.abs(pitch) < 2e-4 && Math.abs(roll) < 2e-4) return null;
+  const ca = Math.cos(u.heading), sa = Math.sin(u.heading);
+  const S0 = cam.toScreen(u.x, u.y, 0);
+  const f = cam.toScreen(u.x + ca * E, u.y + sa * E, 0), r = cam.toScreen(u.x - sa * E, u.y + ca * E, 0), hh = cam.toScreen(u.x, u.y, E);
+  const fx = f.x - S0.x, fy = f.y - S0.y, rx = r.x - S0.x, ry = r.y - S0.y, hx = hh.x - S0.x, hy = hh.y - S0.y;
+  const det = fx * ry - rx * fy;
+  if (Math.abs(det) < 1e-9) return null;
+  // Zeilen der Inversen von [f r]
+  const i00 = ry / det, i01 = -rx / det, i10 = -fy / det, i11 = fx / det;
+  const lx = pitch * i00 + roll * i10, ly = pitch * i01 + roll * i11;
+  const a = 1 + hx * lx, c = hx * ly, b = hy * lx, d = 1 + hy * ly;
+  const k = lx * S0.x + ly * S0.y;
+  return [a, b, c, d, -hx * k, -hy * k];
 }
 
 /** Hilfsfunktionen für ein Fahrzeug: lokale Koordinaten -> Welt / Bildschirm */
@@ -97,7 +120,15 @@ export function drawVehicle(ctx: CanvasRenderingContext2D, cam: Camera, u: VehSt
     } else drawTracked(c, cam, u, F, SPECS[u.def.id] ?? SPECS.generic, L, Wd, E, aim, firing, burnt, id, t, near, z);
   };
   // Nah heran: Fahrzeug auf eine eigene Fläche zeichnen und mit dunklem Saum einsetzen (klare Kontur wie bei Defilade)
-  if (z < 3) return body(ctx);
+  const swt = swayTransform(cam, u, E);
+  if (z < 3) {
+    if (!swt) return body(ctx);
+    ctx.save();
+    ctx.transform(...swt);
+    body(ctx);
+    ctx.restore();
+    return;
+  }
   const m = ctx.getTransform();
   const c0 = cam.toScreen(u.x, u.y, 0);
   const R = (Math.max(L, Wd) / 2 + 1.6) * z;
@@ -113,6 +144,7 @@ export function drawVehicle(ctx: CanvasRenderingContext2D, cam: Camera, u: VehSt
   o.setTransform(1, 0, 0, 1, 0, 0);
   o.clearRect(0, 0, dw, dh);
   o.setTransform(m.a, 0, 0, m.d, -bx0 * m.a + 2, -by0 * m.d + 2);
+  if (swt) o.transform(...swt);
   body(o);
   ctx.save();
   ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -128,6 +160,7 @@ let OCTX: CanvasRenderingContext2D | null = null;
 
 /** Bauvorgabe eines Kettenfahrzeugs (Masse in m, wie das Original) */
 import GEO from "../data/vehiclegeo.json";
+import { drive } from "../data/drive";
 const CAMO = false;
 type V2 = [number, number];
 /** Laufwerk: alles in der Seitenebene (lx nach vorn, h nach oben), Masse in Metern */
@@ -476,7 +509,8 @@ function drawTracked(ctx: CanvasRenderingContext2D, cam: Camera, u: VehState, F:
   const key = u.def.id;
   const pitch = R.w > 0.35 ? 0.16 : 0.13;
   void id;
-  const shift = u.moving ? -t * 2.2 : 0;
+  const shift = -((u.odo ?? 0) / E);
+  void t;
   const loop = trackLoop(key, R, pitch, shift);
   const ew = Math.max(0.5, 0.025 * z);
 
@@ -586,7 +620,7 @@ function drawTracked(ctx: CanvasRenderingContext2D, cam: Camera, u: VehState, F:
     // Treibrad: gezahnt, dreht sich beim Fahren
     {
       const [x, h, r] = R.sprocket;
-      const rot = u.moving ? t * 5 : 0;
+      const rot = (u.odo ?? 0) / E / r;
       const teeth = 12, pts = [];
       for (let k = 0; k < teeth * 2; k++) {
         const a = (k / (teeth * 2)) * Math.PI * 2 + rot, rr = k % 2 ? r * 0.86 : r * 1.06;
@@ -1002,7 +1036,7 @@ function drawWheeled(ctx: CanvasRenderingContext2D, cam: Camera, u: VehState, F:
   };
   const inner = Wh.gauge / 2 - Wh.w / 2;
   const nn = near ? 18 : 10;
-  const rot = u.moving ? t * 6 : 0;
+  const rot = (u.odo ?? (u.moving ? t * 6 : 0)) / E / Wh.r;
   // Rad: Reifen mit Lauffläche, Felge, Nabe; s = Seite, y = Mitte des Reifens
   const tyre = (x: number, y: number, s: number, visibleOuter: boolean) => {
     const yo = y + s * Wh.w / 2, yi = y - s * Wh.w / 2;
@@ -1073,9 +1107,43 @@ function drawWheeled(ctx: CanvasRenderingContext2D, cam: Camera, u: VehState, F:
 }
 
 /** Geschütz nach vehiclegeo.json; Rückgabe false, wenn es keine Daten gibt */
-export function drawGunModel(ctx: CanvasRenderingContext2D, cam: Camera, u: { def: UnitDef; side: Nation; x: number; y: number; moving?: boolean }, aim: number, firing: boolean, E: number): boolean {
+export interface GunState {
+  def: UnitDef;
+  side: Nation;
+  x: number;
+  y: number;
+  heading: number;
+  moving?: boolean;
+  limbered?: boolean;
+  limberLeft?: number;
+  limbering?: boolean;
+  aimEl?: number;
+  lastFired?: number;
+  odo?: number;
+}
+
+/** Anteil Marschlage 0..1 (1 = aufgeprotzt: Holme geschlossen, Rohr nach hinten) */
+export function gunFold(u: GunState): number {
+  const lim = drive(u.def.id)?.limber ?? 0;
+  if (u.limbered) return 1;
+  if ((u.limberLeft ?? 0) > 0 && lim > 0) {
+    const r = Math.min(1, (u.limberLeft ?? 0) / lim);
+    return u.limbering ? 1 - r : r;
+  }
+  return 0;
+}
+
+export function drawGunModel(ctx: CanvasRenderingContext2D, cam: Camera, u: GunState, aim0: number, firing: boolean, E: number, time = 0): boolean {
   const G = GSPECS[u.def.id];
   if (!G) return false;
+  const dr = drive(u.def.id);
+  const fold = gunFold(u);
+  // aufgeprotzt zeigen die Holme in Fahrtrichtung; beim Auf- und Abprotzen schwenkt die Bedienung das Geschütz herum
+  const tow = u.heading + Math.PI;
+  let dA = tow - aim0;
+  while (dA > Math.PI) dA -= 2 * Math.PI;
+  while (dA < -Math.PI) dA += 2 * Math.PI;
+  const aim = aim0 + dA * Math.min(1, fold * 1.6);
   const F = frame({ ...u, heading: aim } as VehState, E);
   const T = tools(cam, F, E);
   const z = cam.zoom * E;
@@ -1085,8 +1153,14 @@ export function drawGunModel(ctx: CanvasRenderingContext2D, cam: Camera, u: { de
   const wood = "#6b5135";
   const sd = F.side;
   const W = G.wheels, B = G.barrel, TR = G.trail, SH = G.shield;
-  const towed = !!u.moving;
+  const towed = fold > 0.4;
   const facing = F.ca * V.x + F.sa * V.y > 0; // Mündung zum Betrachter
+  const spread = 1 - Math.min(1, fold * 1.4);
+  const wrot = (u.odo ?? 0) / E / W.r;
+  // Rohrrücklauf: schlagartig zurück, dann langsam vor
+  const since = time - (u.lastFired ?? -99);
+  const rl = dr?.recoil ?? 0.3;
+  const rec = since < 0 || since > 2.5 ? 0 : since < 0.06 ? rl * (since / 0.06) : rl * Math.exp(-(since - 0.06) * 2.4);
   // Schatten
   onGround(ctx, cam, u.x + 0.5 * E, u.y + 0.4 * E, aim, 0, () => {
     ctx.fillStyle = "rgba(15,20,12,0.22)";
@@ -1106,7 +1180,7 @@ export function drawGunModel(ctx: CanvasRenderingContext2D, cam: Camera, u: { de
       ctx.lineWidth = Math.max(1, 0.035 * z);
       ctx.beginPath();
       for (let k = 0; k < W.spokes; k++) {
-        const a = (k / W.spokes) * Math.PI * 2;
+        const a = (k / W.spokes) * Math.PI * 2 + wrot;
         const p0 = T.P(Math.cos(a) * W.r * 0.15, yo + s * 0.01, W.r + Math.sin(a) * W.r * 0.15), p1 = T.P(Math.cos(a) * W.r * 0.82, yo + s * 0.01, W.r + Math.sin(a) * W.r * 0.82);
         ctx.moveTo(p0.x, p0.y);
         ctx.lineTo(p1.x, p1.y);
@@ -1124,11 +1198,11 @@ export function drawGunModel(ctx: CanvasRenderingContext2D, cam: Camera, u: { de
   };
   const trails = () => {
     const h0 = G.axle.h * 0.9;
-    const endH = towed ? 0.35 : TR.t * 0.6;
+    const endH = TR.t * 0.6 + (0.35 - TR.t * 0.6) * Math.min(1, fold * 1.4);
     const L = TR.len;
     if (TR.kind === "split") {
       for (const s of [-1, 1]) {
-        const ey = towed ? s * 0.13 : s * (TR.spread ?? 0.8);
+        const ey = s * (0.13 + ((TR.spread ?? 0.8) - 0.13) * spread);
         T.beam(ctx, [TR.x0, s * 0.12, h0], [TR.x0 - L, ey, endH], TR.w / 2, TR.t / 2, base);
         if (TR.spade && !towed) T.hexa(ctx, [[TR.x0 - L - 0.05, ey - 0.15, 0], [TR.x0 - L + 0.08, ey - 0.15, 0], [TR.x0 - L + 0.08, ey + 0.15, 0], [TR.x0 - L - 0.05, ey + 0.15, 0], [TR.x0 - L - 0.05, ey - 0.15, 0.3], [TR.x0 - L + 0.08, ey - 0.15, 0.3], [TR.x0 - L + 0.08, ey + 0.15, 0.3], [TR.x0 - L - 0.05, ey + 0.15, 0.3]], metal);
         if (TR.pads && near) T.beam(ctx, [TR.x0 - L * 0.5, ey * 0.5 + s * 0.06, (h0 + endH) / 2 + 0.06], [TR.x0 - L * 0.75, ey * 0.75 + s * 0.06, (h0 + endH) * 0.35 + 0.06], 0.08, 0.04, "#5a4a32");
@@ -1138,18 +1212,20 @@ export function drawGunModel(ctx: CanvasRenderingContext2D, cam: Camera, u: { de
       if (TR.spade) T.hexa(ctx, [[TR.x0 - L - 0.08, -0.25, 0], [TR.x0 - L + 0.05, -0.25, 0], [TR.x0 - L + 0.05, 0.25, 0], [TR.x0 - L - 0.08, 0.25, 0], [TR.x0 - L - 0.08, -0.25, 0.35], [TR.x0 - L + 0.05, -0.25, 0.35], [TR.x0 - L + 0.05, 0.25, 0.35], [TR.x0 - L - 0.08, 0.25, 0.35]], metal);
     }
   };
-  const el = ((towed ? 0 : B.elev) * Math.PI) / 180;
-  const bp = (x: number): [number, number, number] => [x, 0, B.h + (x - 0) * Math.tan(el)];
+  const el = Math.max((B.elev * Math.PI) / 180, u.aimEl ?? 0) * spread;
+  const ce = Math.cos(el), se = Math.sin(el);
+  /** Punkt auf der Seelenachse; r = Rücklauf (nur Rohr und Verschluss) */
+  const bp = (x: number, r = 0): [number, number, number] => [(x - r) * ce, 0, B.h + (x - r) * se];
   const gunRear = () => {
     const [c0, c1, cr] = B.cradle;
     const a = bp(c0), b = bp(c1);
     T.beam(ctx, [a[0], 0, a[2] - B.od * 0.6], [b[0], 0, b[2] - B.od * 0.6], cr, cr * 0.8, shade(base, 0.9));
     // Verschluss
-    const r0 = bp(B.x0 - 0.05), r1 = bp(B.x0 + 0.22);
+    const r0 = bp(B.x0 - 0.05, rec), r1 = bp(B.x0 + 0.22, rec);
     T.beam(ctx, r0, r1, B.od * 0.9, B.od * 0.9, shade(base, 0.8));
   };
   const barrel = (from: number) => {
-    const a = bp(Math.max(B.x0, from)), m = bp(B.x0 + B.len);
+    const a = bp(Math.max(B.x0, from), from > B.x0 ? 0 : rec), m = bp(B.x0 + B.len, rec);
     const pa = T.P(...a), pm = T.P(...m);
     line3s(ctx, pa, pm, shade(base, 0.75), Math.max(1.5, B.od * z));
     if (near) line3s(ctx, T.P(a[0], 0, a[2] + B.od * 0.3), T.P(m[0], 0, m[2] + B.od * 0.3), "rgba(255,252,235,0.2)", Math.max(0.7, B.od * 0.25 * z));
@@ -1194,11 +1270,55 @@ export function drawGunModel(ctx: CanvasRenderingContext2D, cam: Camera, u: { de
     trails();
   }
   wheel(sd);
+  // Protze (Munitionswagen) zwischen Geschütz und Pferden
+  if (dr?.team && dr.team !== "truck" && fold > 0.5) {
+    const lx = TR.x0 - TR.len - 1.25;
+    const lr = 0.62;
+    for (const s of [-sd, sd]) {
+      if (s === sd) T.hexa(ctx, [[lx - 0.5, -0.6, 0.55], [lx + 0.5, -0.6, 0.55], [lx + 0.5, 0.6, 0.55], [lx - 0.5, 0.6, 0.55], [lx - 0.5, -0.55, 1.15], [lx + 0.5, -0.55, 1.15], [lx + 0.5, 0.55, 1.15], [lx - 0.5, 0.55, 1.15]], shade(base, 0.92));
+      T.disc(ctx, lx, s * 0.78, lr, lr, "#3a3835", 12);
+      T.disc(ctx, lx, s * 0.79, lr, lr * 0.82, wood, 12);
+      ctx.strokeStyle = shade(wood, 0.6);
+      ctx.lineWidth = Math.max(0.8, 0.03 * z);
+      ctx.beginPath();
+      for (let k = 0; k < 10; k++) {
+        const a = (k / 10) * Math.PI * 2 + (u.odo ?? 0) / E / lr;
+        const p0 = T.P(lx, s * 0.8, lr), p1 = T.P(lx + Math.cos(a) * lr * 0.8, s * 0.8, lr + Math.sin(a) * lr * 0.8);
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p1.x, p1.y);
+      }
+      ctx.stroke();
+    }
+    // Deichsel nach vorn zu den Pferden
+    line3s(ctx, T.P(lx - 0.5, 0, 0.75), T.P(lx - 3.2, 0, 0.9), wood, Math.max(1, 0.07 * z));
+  }
   return true;
 }
 
+/** Zugmittel eines aufgeprotzten Geschützes: Lage der Pferdepaare bzw. des Wagens (Welt), Blickrichtung */
+export function gunTeam(u: GunState, Eg: number, Em: number): { kind: "horse" | "truck"; x: number; y: number; face: number }[] {
+  const dr = drive(u.def.id);
+  const G = GSPECS[u.def.id];
+  if (!dr?.team || !G || gunFold(u) <= 0.5) return [];
+  const ca = Math.cos(u.heading), sa = Math.sin(u.heading);
+  const hook = (G.trail.len - G.trail.x0) * Eg; // Holmende vor der Achse in Fahrtrichtung
+  const out: { kind: "horse" | "truck"; x: number; y: number; face: number }[] = [];
+  if (dr.team === "truck") {
+    const d = hook + 3.2 * Eg;
+    out.push({ kind: "truck", x: u.x + ca * d, y: u.y + sa * d, face: u.heading });
+    return out;
+  }
+  const pairs = dr.team === "horse6" ? 3 : 1;
+  const d0 = hook + 1.25 * Eg + 0.6 * Eg + 1.4 * Em;
+  for (let k = 0; k < pairs; k++) {
+    const d = d0 + k * 2.6 * Em;
+    for (const s of [-1, 1]) out.push({ kind: "horse", x: u.x + ca * d - sa * s * 0.42 * Em, y: u.y + sa * d + ca * s * 0.42 * Em, face: u.heading });
+  }
+  return out;
+}
+
 /** Granatwerfer nach vehiclegeo.json */
-export function drawMortarModel(ctx: CanvasRenderingContext2D, cam: Camera, u: { def: UnitDef; side: Nation; x: number; y: number }, aim: number, firing: boolean, E: number): boolean {
+export function drawMortarModel(ctx: CanvasRenderingContext2D, cam: Camera, u: { def: UnitDef; side: Nation; x: number; y: number; aimEl?: number }, aim: number, firing: boolean, E: number): boolean {
   const M = MSPECS[u.def.id];
   if (!M) return false;
   const F = frame({ ...u, heading: aim } as VehState, E);
@@ -1207,7 +1327,7 @@ export function drawMortarModel(ctx: CanvasRenderingContext2D, cam: Camera, u: {
   const base = PAL[u.side].gun;
   const { w, l, t } = M.base;
   T.hexa(ctx, [[-l / 2, -w / 2, 0], [l / 2, -w / 2, 0], [l / 2, w / 2, 0], [-l / 2, w / 2, 0], [-l / 2, -w / 2, t], [l / 2, -w / 2, t], [l / 2, w / 2, t], [-l / 2, w / 2, t]], shade(base, 0.85));
-  const a = (M.tube.angle * Math.PI) / 180;
+  const a = (u.aimEl ?? 0) > 0.6 ? u.aimEl! : (M.tube.angle * Math.PI) / 180;
   const top: [number, number, number] = [Math.cos(a) * M.tube.len, 0, t + Math.sin(a) * M.tube.len];
   const at: [number, number, number] = [top[0] * M.bipod.at, 0, t + (top[2] - t) * M.bipod.at];
   const legs = () => {

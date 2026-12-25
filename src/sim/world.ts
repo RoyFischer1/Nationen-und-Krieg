@@ -15,6 +15,7 @@ import { findPath } from "./pathfinding";
 import { CoverGrid } from "./cover";
 import { able, blast, diveAway, fireMen, initMen, isCrew, placeMen, shootSoft, updateMen, type Soldier, type Work } from "./soldiers";
 import { Rng } from "./rng";
+import { drive, type Drive } from "../data/drive";
 
 export const RULES = {
   /** Versorgung zu Beginn. Die Wehrmacht hat mehr Material, Polen mehr Männer */
@@ -149,6 +150,30 @@ export class Unit {
   /** Nachschublastwagen: Ziel-Ort */
   lorry: string | null = null;
   refillAt = 0;
+  // ---- Fahrphysik und Richten (0.20)
+  /** Geschwindigkeit entlang der Fahrtrichtung m/s */
+  v = 0;
+  /** Turm- bzw. Rohrrichtung (Welt), Rohrerhöhung in rad */
+  aim = 0;
+  aimEl = 0;
+  /** letztes Steilfeuerziel, auf das gerichtet wird */
+  aimPt: Point | null = null;
+  /** Nicken und Wanken des Aufbaus (rad) mit Federgeschwindigkeit */
+  pitch = 0;
+  pitchV = 0;
+  roll = 0;
+  rollV = 0;
+  /** zurückgelegter Weg (für Kette und Räder) */
+  odo = 0;
+  /** Feuerhalt eines Panzers */
+  haltUntil = 0;
+  nextHalt = 0;
+  /** Geschütz: aufgeprotzt (am Zugmittel), Restzeit des Auf- bzw. Abprotzens, Holme werden umgesetzt */
+  limbered = false;
+  limberLeft = 0;
+  /** true beim Aufprotzen, false beim Abprotzen */
+  limbering = false;
+  shifting = false;
 
   constructor(id: number, def: UnitDef, side: Nation, x: number, y: number) {
     this.id = id;
@@ -157,6 +182,7 @@ export class Unit {
     this.x = x;
     this.y = y;
     this.heading = side === "DE" ? 0 : Math.PI;
+    this.aim = this.heading;
     this.threat = this.heading;
     this.strength = def.strength;
     this.weapons = def.weapons.map((w) => ({ w, cooldown: 0, ammo: w.ammo ?? Infinity, target: -1 }));
@@ -702,6 +728,7 @@ export class World {
       this.updateMorale(u, dt);
       this.updateOrder(u);
       this.move(u, dt);
+      this.updateAim(u, dt);
       if (u.armored) this.fire(u, dt);
       else {
         this.updateThreat(u);
@@ -1195,42 +1222,41 @@ export class World {
     }
   }
 
+  /** Fahrwerte; ohne Eintrag nach Bewegungsklasse */
+  driveOf(u: Unit): Drive {
+    const d = drive(u.def.id);
+    if (d) return d;
+    const mob = u.def.mobility;
+    return { acc: mob === "track" ? 0.6 : 0.8, brake: 2, pivot: mob === "track" ? 0.45 : 0, radius: mob === "wheel" ? 8 : 0, turret: 0.3, sway: 1 };
+  }
+
+  private isVehicle(u: Unit) {
+    return u.armored || u.lorry !== null || (u.def.mobility === "wheel" && u.def.look.kind !== "moto");
+  }
+
   private move(u: Unit, dt: number) {
+    if (this.isVehicle(u)) return this.moveVehicle(u, dt);
+    if (isCrew(u) && (u.def.mobility === "towed")) return this.moveGun(u, dt);
     if (!u.path.length) {
       u.moving = false;
+      u.v = 0;
       u.setupLeft = Math.max(0, u.setupLeft - dt);
-      // stehende Fahrzeuge und Geschütze drehen die Front zum Ziel
-      if (u.armored || isCrew(u)) {
-        const tid = u.weapons.find((w) => w.target >= 0)?.target;
-        const t = tid !== undefined ? this.get(tid) : undefined;
-        if (t) this.turn(u, Math.atan2(t.y - u.y, t.x - u.x), dt);
-      }
       return;
     }
     u.moving = true;
     u.setupLeft = u.def.setup;
-    if (u.def.mobility === "track" && (u.crushAt = (u.crushAt ?? 0) - dt) <= 0) {
-      u.crushAt = 0.3;
-      this.crushFences(u);
-    }
     const p = u.path[0];
     const dx = p.x - u.x, dy = p.y - u.y;
     const d = Math.hypot(dx, dy);
     const terr = terrainAt(this.map, u.x, u.y);
     let v = u.def.speed * Math.max(0.15, SPEED_FACTOR[u.def.mobility][terr]);
     if (u.state === "pinned") v *= 0.5;
-    if (u.state === "routed") v *= 1.2;
+    if (u.state === "routed") v *= 1.25;
     // Infanterie unter Feuer geht sprungweise vor und kommt langsamer voran
-    else if (!u.armored && u.def.mobility === "foot" && this.time - u.lastShotAt < 5) v *= 0.75;
+    else if (u.def.mobility === "foot" && this.time - u.lastShotAt < 5) v *= 0.75;
+    u.v = v;
     const stepLen = v * dt;
-    const want = Math.atan2(dy, dx);
-    if (u.armored) {
-      const diff = Math.abs(angleDiff(want, u.heading));
-      this.turn(u, want, dt);
-      if (diff > Math.PI / 2) return; // erst wenden
-    } else {
-      u.heading = want;
-    }
+    u.heading = Math.atan2(dy, dx);
     if (d <= stepLen) {
       u.x = p.x;
       u.y = p.y;
@@ -1242,11 +1268,278 @@ export class World {
     }
   }
 
-  private turn(u: Unit, want: number, dt: number) {
-    const diff = angleDiff(want, u.heading);
-    const rate = 1.4 * dt;
-    u.heading += Math.max(-rate, Math.min(rate, diff));
+  /** Fahrzeuge: beschleunigen, bremsen, vor Kurven langsamer werden, mit Wendekreis bzw. auf der Stelle drehen */
+  private moveVehicle(u: Unit, dt: number) {
+    const dr = this.driveOf(u);
+    const tracked = u.def.mobility === "track";
+    const terr = terrainAt(this.map, u.x, u.y);
+    const tf = Math.max(0.15, SPEED_FACTOR[u.def.mobility][terr]);
+    let vt = 0;
+    let turnWant: number | null = null;
+    if (u.path.length) {
+      const p = u.path[0];
+      const dx = p.x - u.x, dy = p.y - u.y;
+      const dist = Math.hypot(dx, dy);
+      const want = Math.atan2(dy, dx);
+      turnWant = want;
+      const diff = Math.abs(angleDiff(want, u.heading));
+      let vmax = u.def.speed * tf;
+      if (u.state === "pinned") vmax *= 0.6;
+      // Bremsweg bis zum Ziel
+      let rest = dist;
+      for (let i = 1; i < Math.min(u.path.length, 4); i++) rest += Math.hypot(u.path[i].x - u.path[i - 1].x, u.path[i].y - u.path[i - 1].y);
+      vt = Math.min(vmax, Math.sqrt(2 * dr.brake * 0.8 * Math.max(0, rest - 1.5)));
+      // vor der nächsten Kurve abbremsen
+      if (u.path.length > 1) {
+        const q = u.path[1];
+        const turnNext = Math.abs(angleDiff(Math.atan2(q.y - p.y, q.x - p.x), want));
+        const vc = vmax * Math.max(0.25, 1 - turnNext / 1.7);
+        vt = Math.min(vt, Math.sqrt(vc * vc + 2 * dr.brake * 0.8 * Math.max(0, dist - 5)));
+      }
+      // schief zur Fahrtrichtung: Kette hält an und dreht, Räder fahren langsam den Bogen
+      if (tracked) vt = Math.min(vt, vmax * Math.max(0, 1 - Math.max(0, diff - 0.35) / 0.7));
+      else vt = Math.min(vt, Math.max(1.2, vmax * (1 - diff / 1.6)));
+      if (this.time < u.haltUntil) vt = 0;
+      // Wegpunkt erreicht? (auch knapp vorbei oder innerhalb des Wendekreises)
+      const ahead = dx * Math.cos(u.heading) + dy * Math.sin(u.heading);
+      const reach = Math.max(2.5, u.v * dt * 2);
+      const last = u.path.length === 1;
+      if (dist < reach || (ahead < 0 && dist < (last ? 4 : 10)) || (!tracked && dist < dr.radius * 0.9 && diff > 1.1)) {
+        u.path.shift();
+        if (!u.path.length && u.order.type === "move") u.order = { type: "none" };
+      }
+    } else {
+      u.setupLeft = Math.max(0, u.setupLeft - dt);
+      // stehende Fahrzeuge drehen die Front zum Ziel (nur auf der Stelle drehende Ketten)
+      if (tracked && u.v < 0.3) {
+        const tid = u.weapons.find((w) => w.target >= 0)?.target;
+        const t = tid !== undefined ? this.get(tid) : undefined;
+        if (t) turnWant = Math.atan2(t.y - u.y, t.x - u.x);
+      }
+    }
+    // Geschwindigkeit: Trägheit, im weichen Gelände zieht der Motor schwächer
+    const accel = dr.acc * (0.45 + 0.55 * tf);
+    const v0 = u.v;
+    if (vt > u.v) u.v = Math.min(vt, u.v + accel * dt);
+    else u.v = Math.max(vt, u.v - dr.brake * dt);
+    const a = (u.v - v0) / Math.max(dt, 1e-3);
+    // Lenken
+    let rate = 0;
+    if (turnWant !== null) {
+      const diff = angleDiff(turnWant, u.heading);
+      if (tracked) rate = dr.pivot * (u.v < 1 ? 1 : 0.7) * (u.def.speed > 0 ? Math.max(0.5, 1 - u.v / (u.def.speed * 2.5)) : 1);
+      else rate = u.v / Math.max(2, dr.radius);
+      if (tracked && u.path.length === 0 && u.v >= 0.3) rate = 0;
+      const turn = Math.max(-rate * dt, Math.min(rate * dt, diff));
+      u.heading += turn;
+      rate = turn / Math.max(dt, 1e-3);
+    }
+    // Vorwärts entlang der eigenen Fahrtrichtung
+    const step = u.v * dt;
+    if (step > 0) {
+      const nx = u.x + Math.cos(u.heading) * step, ny = u.y + Math.sin(u.heading) * step;
+      if (SPEED_FACTOR[u.def.mobility][terrainAt(this.map, nx, ny)] > 0) {
+        u.x = nx;
+        u.y = ny;
+      } else {
+        // Hindernis (Fluss): anhalten; Ketten drehen weiter, Räder rangieren langsam zum Wegpunkt
+        u.v = 0;
+        const p = u.path[0];
+        if (p && !tracked) {
+          const dd = Math.hypot(p.x - u.x, p.y - u.y) || 1;
+          u.x += ((p.x - u.x) / dd) * 0.8 * dt;
+          u.y += ((p.y - u.y) / dd) * 0.8 * dt;
+          u.heading += angleDiff(Math.atan2(p.y - u.y, p.x - u.x), u.heading) * Math.min(1, dt * 0.6);
+        }
+      }
+      u.odo += step;
+    }
+    u.moving = u.path.length > 0 || u.v > 0.3;
+    if (u.moving) u.setupLeft = u.def.setup;
+    if (u.def.mobility === "track" && u.v > 0.5 && (u.crushAt = (u.crushAt ?? 0) - dt) <= 0) {
+      u.crushAt = 0.3;
+      this.crushFences(u);
+    }
+    // Aufbau nickt beim Anfahren (Bug hoch) und beim Bremsen (Bug runter), wankt in Kurven und auf Feldern
+    const rough = terr === 0 ? 1 : terr === 1 ? 1.6 : 0.3;
+    const bump = u.v > 0.5 ? Math.sin(u.odo * 1.3 + u.id) * Math.sin(u.odo * 0.37) * 0.012 * rough : 0;
+    this.spring(u, a * 0.03 * dr.sway + bump * dr.sway, u.v * rate * 0.035 * dr.sway, dt);
   }
+
+  private spring(u: Unit, pT: number, rT: number, dt: number) {
+    const w0 = 5.5, z = 0.32;
+    const n = Math.max(1, Math.ceil(dt / 0.02)), h = dt / n;
+    for (let i = 0; i < n; i++) {
+      u.pitchV += ((pT - u.pitch) * w0 * w0 - 2 * z * w0 * u.pitchV) * h;
+      u.pitch += u.pitchV * h;
+      u.rollV += ((rT - u.roll) * w0 * w0 - 2 * z * w0 * u.rollV) * h;
+      u.roll += u.rollV * h;
+    }
+    u.pitch = Math.max(-0.08, Math.min(0.08, u.pitch));
+    u.roll = Math.max(-0.06, Math.min(0.06, u.roll));
+  }
+
+  /** Geschütze: kurze Strecken schiebt die Bedienung, weite Strecken nach dem Aufprotzen am Gespann bzw. Wagen */
+  private moveGun(u: Unit, dt: number) {
+    const dr = this.driveOf(u);
+    if (!u.path.length) {
+      if (u.limbered) {
+        // Abprotzen: Gespann ab, Holme spreizen
+        u.limbered = false;
+        u.limberLeft = dr.limber ?? 0;
+        u.setupLeft = u.def.setup;
+        u.limbering = false;
+      }
+      if (u.limberLeft > 0) {
+        u.limberLeft = Math.max(0, u.limberLeft - dt);
+        u.moving = false;
+        u.v = 0;
+        return;
+      }
+      u.moving = false;
+      u.v = 0;
+      u.setupLeft = Math.max(0, u.setupLeft - dt);
+      return;
+    }
+    let rest = 0;
+    let px = u.x, py = u.y;
+    for (const q of u.path) {
+      rest += Math.hypot(q.x - px, q.y - py);
+      px = q.x;
+      py = q.y;
+    }
+    // Aufprotzen für weitere Wege
+    if (!u.limbered && dr.team && rest > 70) {
+      if (u.limberLeft <= 0 && !u.moving) {
+        u.limberLeft = dr.limber ?? 10;
+        u.limbering = true;
+      }
+      u.limberLeft -= dt;
+      u.moving = false;
+      u.setupLeft = u.def.setup;
+      if (u.limberLeft > 0) return;
+      u.limberLeft = 0;
+      u.limbered = true;
+    }
+    u.moving = true;
+    u.setupLeft = u.def.setup;
+    const p = u.path[0];
+    const dx = p.x - u.x, dy = p.y - u.y;
+    const d = Math.hypot(dx, dy);
+    const terr = terrainAt(this.map, u.x, u.y);
+    const tf = Math.max(0.15, SPEED_FACTOR.towed[terr]);
+    const want = Math.atan2(dy, dx);
+    let vt: number;
+    if (u.limbered) {
+      vt = (dr.towSpeed ?? u.def.speed) * tf;
+      vt = Math.min(vt, Math.sqrt(2 * 1.2 * Math.max(0, rest - 1)));
+      // Gespann fährt Bögen
+      const diff = angleDiff(want, u.heading);
+      const rate = Math.max(0.15, u.v / 6);
+      u.heading += Math.max(-rate * dt, Math.min(rate * dt, diff));
+      vt = Math.min(vt, Math.max(0.8, vt * (1 - Math.abs(diff) / 1.6)));
+    } else {
+      // die Bedienung schiebt: Holme vorn, langsam, dreht mühsam
+      vt = (dr.push ?? 1) * Math.max(0.3, SPEED_FACTOR.foot[terr]);
+      if (u.state === "pinned") vt *= 0.3;
+      const diff = angleDiff(want, u.heading);
+      const rate = (dr.shift ?? 0.3) * 2;
+      u.heading += Math.max(-rate * dt, Math.min(rate * dt, diff));
+      if (Math.abs(diff) > 0.6) vt *= 0.3;
+    }
+    if (vt > u.v) u.v = Math.min(vt, u.v + 0.5 * dt);
+    else u.v = Math.max(vt, u.v - 1.5 * dt);
+    const step = u.v * dt;
+    if (d <= Math.max(step, 1.5)) {
+      u.path.shift();
+      if (!u.path.length && u.order.type === "move") u.order = { type: "none" };
+    }
+    const nx = u.x + Math.cos(u.heading) * step, ny = u.y + Math.sin(u.heading) * step;
+    if (SPEED_FACTOR.towed[terrainAt(this.map, nx, ny)] > 0) {
+      u.x = nx;
+      u.y = ny;
+    } else {
+      u.x += (dx / (d || 1)) * step * 0.5;
+      u.y += (dy / (d || 1)) * step * 0.5;
+    }
+    u.odo += step;
+  }
+
+  /** gewünschte Rohrrichtung: aktuelles Ziel, Feuerbefehl, Angriffsziel oder letztes Steilfeuerziel */
+  private aimWant(u: Unit): Point | null {
+    const tid = u.weapons.find((ws) => ws.target >= 0 && !ws.w.indirect)?.target;
+    const t = tid !== undefined ? this.get(tid) : undefined;
+    if (t) return t;
+    if (u.order.type === "fire") return { x: u.order.x, y: u.order.y };
+    if (u.order.type === "attack") {
+      const a = this.get(u.order.target);
+      if (a) return a;
+    }
+    return u.aimPt;
+  }
+
+  /** Turm schwenken bzw. Geschütz richten; ausserhalb des Seitenrichtbereichs werden die Holme umgesetzt */
+  private updateAim(u: Unit, dt: number) {
+    const dr = this.driveOf(u);
+    const gun = isCrew(u) && dr.arc !== undefined;
+    if (!u.armored && !gun) return;
+    const p = this.aimWant(u);
+    const turnTo = (want: number, rate: number) => {
+      const d = angleDiff(want, u.aim);
+      u.aim += Math.max(-rate * dt, Math.min(rate * dt, d));
+    };
+    // Rohrerhöhung: flach im Direktschuss, im Steilfeuer nach der Entfernung
+    const ind = u.weapons.find((ws) => ws.w.indirect);
+    let elWant = 0;
+    if (p && ind) {
+      const d = Math.hypot(p.x - u.x, p.y - u.y);
+      if (u.def.look.kind === "mortar") elWant = Math.PI / 2 - 0.5 * Math.asin(Math.min(1, (9.81 * d) / (211 * 211)));
+      else elWant = 0.5 * Math.asin(Math.min(1, (9.81 * d * 1.6) / ((dr.v0 ?? 450) ** 2)));
+    }
+    if (u.armored) {
+      if (dr.turret > 0) turnTo(p ? Math.atan2(p.y - u.y, p.x - u.x) : u.heading, dr.turret);
+      else u.aim = u.heading;
+      return;
+    }
+    // Geschütz
+    if (u.moving || u.limbered || u.limberLeft > 0) {
+      u.aim = u.heading;
+      u.shifting = false;
+      u.aimEl += (0 - u.aimEl) * Math.min(1, dt * 0.5);
+      return;
+    }
+    u.aimEl += Math.max(-0.05 * dt, Math.min(0.05 * dt, elWant - u.aimEl));
+    if (!p) {
+      u.shifting = false;
+      turnTo(u.heading, dr.turret);
+      return;
+    }
+    const want = Math.atan2(p.y - u.y, p.x - u.x);
+    const rel = angleDiff(want, u.heading);
+    const arc = dr.arc!;
+    if (Math.abs(rel) > arc * 0.95) {
+      // Holme umsetzen: die ganze Lafette dreht, langsam, und es wird nicht geschossen
+      u.shifting = true;
+      const r = dr.shift ?? 0.2;
+      u.heading += Math.max(-r * dt, Math.min(r * dt, rel));
+      u.setupLeft = Math.max(u.setupLeft, Math.min(4, u.def.setup * 0.4));
+    } else u.shifting = false;
+    const relAim = Math.max(-arc, Math.min(arc, angleDiff(want, u.heading)));
+    turnTo(u.heading + relAim, dr.turret);
+  }
+
+  /** Waffe gerichtet? Kleine Toleranz für Turm und Lafette; feste Rumpfwaffen haben einen kleinen Seitenbereich */
+  aimedAt(u: Unit, x: number, y: number) {
+    const dr = this.driveOf(u);
+    const gun = isCrew(u) && dr.arc !== undefined;
+    if (!u.armored && !gun) return true;
+    if (gun && (u.shifting || u.limbered || u.limberLeft > 0)) return false;
+    const want = Math.atan2(y - u.y, x - u.x);
+    const tol = u.armored && dr.turret === 0 ? 0.3 : 0.05;
+    return Math.abs(angleDiff(want, u.aim)) < tol;
+  }
+
+
 
   private fire(u: Unit, dt: number) {
     if (u.state === "routed") return;
@@ -1258,6 +1551,8 @@ export class World {
         if (u.moving) continue;
         const p = this.indirectTarget(u, ws.w);
         if (!p) continue;
+        u.aimPt = p;
+        if (!this.aimedAt(u, p.x, p.y)) continue;
         this.shootIndirectFrom(u, ws, p);
       } else {
         if (ws.target < 0) continue;
@@ -1265,6 +1560,16 @@ export class World {
         if (u.holdFire && !forced) continue;
         const t = this.get(ws.target);
         if (!t || t.dead) continue;
+        if (!this.aimedAt(u, t.x, t.y)) continue;
+        // Kanone: aus dem kurzen Halt schiessen (KI und Angriffsbefehl); MG feuern auch in der Fahrt
+        const main = ws.w.ap >= 20 || ws.w.he >= 0.4;
+        if (main && u.moving && (u.side !== this.player || u.order.type === "attack")) {
+          if (this.time >= u.nextHalt) {
+            u.haltUntil = this.time + 3.5;
+            u.nextHalt = this.time + 11;
+          }
+          if (this.time < u.haltUntil && u.v > 0.4) continue;
+        }
         this.shootDirectFrom(u, ws, t);
       }
       ws.cooldown = (60 / ws.w.rof) * this.rng.range(0.8, 1.2);
@@ -1304,6 +1609,7 @@ export class World {
     acc *= 1 - u.supp / 160;
     if (t.def.stealth < 0.5) acc *= 0.85; // kleine Ziele
     u.lastFired = this.time;
+    if (u.def.mobility === "towed" && share >= 1) this.smokes.push({ x: u.x + Math.cos(u.aim) * 4, y: u.y + Math.sin(u.aim) * 4, r: 3.5, t0: this.time, dur: 4, dens: 0.08, kind: "dust" });
     t.lastShotAt = this.time;
     ws.ammo -= 1;
     const big = w.he >= 1 || w.ap >= 30;
@@ -1350,6 +1656,8 @@ export class World {
     ws.ammo -= 1;
     u.lastFired = this.time;
     this.fx.push({ kind: "muzzle", x0: u.x, y0: u.y, x1: ix, y1: iy, t0: this.time, dur: 0.3, r: 4, hit: false, side: u.side });
+    // Mündungsknall wirbelt Staub auf und verrät die Stellung (Feldgeschütze, nicht Granatwerfer)
+    if (u.def.mobility === "towed") this.smokes.push({ x: u.x + Math.cos(u.aim) * 6, y: u.y + Math.sin(u.aim) * 6, r: 5, t0: this.time, dur: 5, dens: 0.12, kind: "dust" });
     const tImpact = this.time + Math.min(3, d / 600);
     this.fx.push({ kind: "boom", x0: ix, y0: iy, x1: ix, y1: iy, t0: tImpact, dur: 0.7, r: aoe, hit: true, side: u.side });
     this.addCrater(ix, iy, 0.8 + aoe * 0.08, tImpact);

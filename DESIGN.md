@@ -52,6 +52,21 @@ Keine Namen, Grafiken oder Werte aus Defilade oder Steel Division.
   (neue Sitzhaltung in isoMan). Handwaffen werden aus Abschnitten gezeichnet (Holz, Stahl, Kühlmantel, Bakelit),
   mit Zweibein, Gurttrommel, Kastenmagazin, Gurt, Lafette; Längen aus den Daten (Kar98k 1,11 m, MG 34 1,22 m,
   Ur 1,76 m). Fahrzeuge: Bordwerkzeug (Spaten, Axt, Wagenheberklotz, Feuerlöscher) und gewölbte Laufrollenscheiben.
+- **0.20 Fahrphysik, Richten, Protzen**: Neue Tabelle src/data/drive.ts (Beschleunigung aus dem Leistungsgewicht,
+  Bremsverzögerung, Drehen auf der Stelle, Wendekreis, Turmschwenken, Seitenrichtbereich, Zugmittel, Rohrrücklauf,
+  Mündungsgeschwindigkeit). Fahrzeuge haben eine Geschwindigkeit mit Trägheit (Pz IV etwa 0,4 m/s² im Gelände, rund
+  8 s bis Marschtempo), bremsen vor Kurven und vor dem Ziel, fahren entlang der eigenen Fahrtrichtung: Ketten halten an
+  und drehen bei grossem Winkel auf der Stelle, Räder fahren den Bogen mit Wendekreis. Der Aufbau nickt beim Anfahren
+  und Bremsen, wankt in Kurven und schaukelt im Gelände (gedämpfte Feder, im Bild als Affinität um den Mittelpunkt).
+  Kette und Räder laufen mit dem gefahrenen Weg. Geschwindigkeiten neu: speed ist das Gefechtstempo auf der Strasse
+  (rund zwei Drittel der Höchstgeschwindigkeit), Ketten im offenen Gelände 0,6, im Wald 0,25. Infanterie 2,4 m/s
+  statt 4,5. Turm schwenkt mit der Richtgeschwindigkeit, gefeuert wird erst, wenn die Waffe gerichtet ist; Panzer
+  der KI und mit Angriffsbefehl schiessen die Kanone aus dem kurzen Halt. Geschütze: Seitenrichtbereich (PaK 36 ±30°,
+  leFH 18 ±28°, 75 mm wz. 1897 ±3°), ausserhalb werden die Holme langsam umgesetzt, solange wird nicht geschossen.
+  Weite Wege (über 70 m) nach dem Aufprotzen am Gespann (leFH 18 und polnische Feldartillerie sechsspännig, Bofors
+  zweispännig, PaK 36 am Wagen), kurze Wege schiebt die Bedienung. Im Bild: Protze, Pferdepaare mit Vorreiter bzw.
+  Zugwagen, Holme schliessen sich, Rohr zeigt nach hinten; Rohrrücklauf beim Schuss, Rohrerhöhung nach der Entfernung
+  im Steilfeuer, Staub vor der Mündung. Soldaten laufen an und bremsen, drehen sich weich und ermüden beim Rennen.
 - **0.17 Fahrzeuge lesbarer**: Stärkeres Licht (Dach hell, Sonnenseite mittel, Schattenseite deutlich dunkler),
   Seitenwände mit Verlauf nach unten und Schmutz in Bodennähe, helle Oberkanten an Dachflächen und Turmdach, feine
   Körnung, Lüftungsgitter als Rahmen mit feinen Lamellen statt grober Streifen, Schalldämpfer dunkel. Jedes Fahrzeug

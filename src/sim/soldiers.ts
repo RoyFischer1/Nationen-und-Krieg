@@ -79,6 +79,9 @@ export interface Soldier {
   lookDir?: number;
   /** kniet (in Ruhe, an Deckung, beim Sichern) */
   kneel?: boolean;
+  /** aktuelle Laufgeschwindigkeit m/s (Trägheit) und Kraft 0..1 (Rennen ermüdet) */
+  sp?: number;
+  stam?: number;
 }
 
 /** Eigenarten für einen neuen Mann */
@@ -392,6 +395,8 @@ export function updateMen(world: World, u: Unit, dt: number) {
     const d = Math.hypot(dx, dy);
     if (d < 0.4) {
       s.moving = false;
+      s.sp = 0;
+      s.stam = Math.min(1, (s.stam ?? 1) + 0.05 * dt);
       const ck = s.cover >= 0 ? world.cover.points[s.cover].kind : null;
       const hard = ck === "house" || ck === "wall" || ck === "corner" || ck === "rubble";
       if (isCrew(u)) s.prone = pinned;
@@ -424,7 +429,17 @@ export function updateMen(world: World, u: Unit, dt: number) {
     if (d > 25 && !s.crawl) v *= 1.5; // aufschliessen
     else if (underFire && u.moving && d > 6 && !s.crawl) v *= 1.3; // im Sprung rennen
     s.prone = (pinned && !u.moving) || s.crawl;
-    const step = Math.min(d, v * dt);
+    // müde Männer laufen langsamer; rennen kostet Kraft, gehen erholt langsam
+    const stam = s.stam ?? 1;
+    v *= 0.62 + 0.38 * stam;
+    const run = v > u.def.speed * 1.15 && u.def.mobility === "foot";
+    s.stam = Math.max(0, Math.min(1, stam + (run ? -0.07 : 0.015) * dt));
+    // anlaufen und abbremsen statt sofort voller Geschwindigkeit; kurz vor dem Ziel langsamer
+    const vt = Math.min(v, Math.sqrt(2 * 3 * Math.max(0, d - 0.3)) + 0.3);
+    const accM = u.def.mobility === "horse" ? 1.6 : u.def.mobility === "wheel" ? 1.8 : 3.2;
+    const sp0 = s.sp ?? 0;
+    s.sp = vt > sp0 ? Math.min(vt, sp0 + accM * dt) : Math.max(vt, sp0 - 5 * dt);
+    const step = Math.min(d, s.sp * dt);
     const nx = s.x + (dx / d) * step, ny = s.y + (dy / d) * step;
     if (SPEED_FACTOR.foot[terrainAt(m, nx, ny)] > 0) {
       s.x = nx;
@@ -435,7 +450,13 @@ export function updateMen(world: World, u: Unit, dt: number) {
       s.x += (ax / al) * step;
       s.y += (ay / al) * step;
     }
-    s.face = Math.atan2(dy, dx);
+    // Blickrichtung dreht weich (ein Mann dreht sich nicht in einem Bild um 180°)
+    const fw = Math.atan2(dy, dx);
+    let fd = fw - s.face;
+    while (fd > Math.PI) fd -= 2 * Math.PI;
+    while (fd < -Math.PI) fd += 2 * Math.PI;
+    const fr = (u.def.mobility === "horse" ? 1.8 : 5) * dt;
+    s.face += Math.max(-fr, Math.min(fr, fd));
   }
 
   const fitNow = u.men.filter(able);
@@ -679,6 +700,8 @@ export function fireMen(world: World, u: Unit, dt: number) {
       if (u.moving) continue;
       const p = world.indirectTargetFor(u, w);
       if (!p) continue;
+      u.aimPt = p;
+      if (!world.aimedAt(u, p.x, p.y)) continue;
       world.shootIndirectFrom(u, ws, p);
     } else {
       if (ws.target < 0) continue;
@@ -688,6 +711,7 @@ export function fireMen(world: World, u: Unit, dt: number) {
       if (!t || t.dead) continue;
       // Reiter schiessen nicht vom Pferd
       if (u.def.mobility === "horse" && u.moving) continue;
+      if (!world.aimedAt(u, t.x, t.y)) continue;
       world.shootDirectFrom(u, ws, t, s.x, s.y, w.squad ? 1 / u.carriers[s.weapon] : 1, s.moving);
     }
     s.lastFired = world.time;

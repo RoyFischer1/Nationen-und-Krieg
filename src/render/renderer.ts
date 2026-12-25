@@ -365,6 +365,11 @@ export class Renderer {
         const a = w.get(u.order.target);
         if (a) want = Math.atan2(a.y - u.y, a.x - u.x);
       }
+      // Panzer und Geschütze: Turm bzw. Rohr richtet die Simulation (Schwenkgeschwindigkeit, Seitenrichtbereich)
+      if (u.armored || u.def.mobility === "towed" || u.def.look.kind === "mortar") {
+        this.aims.set(u.id, u.aim);
+        continue;
+      }
       const cur = this.aims.get(u.id) ?? u.heading;
       let d = want - cur;
       while (d > Math.PI) d -= 2 * Math.PI;

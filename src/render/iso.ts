@@ -22,7 +22,7 @@ import { PAL, drawBarrier, type Palette } from "./sprites";
 import { drawBasesGround, drawFlag, teamColor, zoneLabel } from "./bases";
 import { BUILDINGS, type Building } from "../sim/world";
 import { V, flash, hash, line3, onGround, prism, rect, shade } from "./prim";
-import { drawBikeModel, drawGunModel, drawHorseModel, drawMortarModel, drawVehicle } from "./vehicles";
+import { drawBikeModel, drawGunModel, drawHorseModel, drawMortarModel, drawVehicle, gunTeam } from "./vehicles";
 import { drawBarrierPiece, drawProp, drawTreeSprite, propsIn } from "./flora";
 import { TerrainTiles, crossingSpans, grainTexture } from "./terrain";
 import { Effects, bloodPool } from "./effects";
@@ -1345,8 +1345,22 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
       }
       const k = u.def.look.kind;
       const pal = PAL[u.side];
-      if (k === "atgun" || k === "fieldgun" || k === "howitzer") items.push({ d: cam.depth(u.x, u.y), f: () => { if (!drawGunModel(ctx, cam, u, aim, firing, E_VEH)) isoGun(ctx, cam, u, aim, firing); } });
-      if (k === "mortar") items.push({ d: cam.depth(u.x, u.y), f: () => { if (!drawMortarModel(ctx, cam, u, aim, w.time - u.lastFired < 0.12, E_MAN)) isoMortar(ctx, cam, u, aim); } });
+      if (k === "atgun" || k === "fieldgun" || k === "howitzer") {
+        items.push({ d: cam.depth(u.x, u.y), f: () => { if (!drawGunModel(ctx, cam, u, aim, firing, E_VEH, w.time)) isoGun(ctx, cam, u, aim, firing); } });
+        // Zugmittel: Pferdepaare mit Vorreiter auf dem linken Pferd bzw. Zugwagen
+        gunTeam(u, E_VEH, E_MAN).forEach((t, j) => {
+          if (t.kind === "truck") {
+            const ld = unitById(u.side === "DE" ? "de_lkw" : "pl_lkw");
+            if (ld) items.push({ d: cam.depth(t.x, t.y), f: () => drawVehicle(ctx, cam, { def: ld, side: u.side, x: t.x, y: t.y, heading: t.face, moving: u.moving, odo: u.odo, pitch: u.pitch, roll: 0 }, t.face, false, false, u.id + 7, E_VEH, w.time) });
+            return;
+          }
+          items.push({ d: cam.depth(t.x, t.y), f: () => {
+            drawHorseModel(ctx, cam, t.x, t.y, t.face, HORSE[(j + u.id) % 3], j + u.id, u.moving, E_MAN);
+            if (j % 2 === 0) isoMan(ctx, cam, pal, { id: u.id * 100 + j, x: t.x, y: t.y, face: t.face, state: "ok", moving: false, prone: false } as Soldier, 0, false, false, false, 0.53 * E_MAN);
+          } });
+        });
+      }
+      if (k === "mortar") items.push({ d: cam.depth(u.x, u.y), f: () => { if (!drawMortarModel(ctx, cam, { ...u, aimEl: u.aimEl }, aim, w.time - u.lastFired < 0.12, E_MAN)) isoMortar(ctx, cam, u, aim); } });
       if (k === "horse" && !u.moving) {
         const ca = Math.cos(aim), sa = Math.sin(aim);
         for (let i = 0; i < 3; i++) {
