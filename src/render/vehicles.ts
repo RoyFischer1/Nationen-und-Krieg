@@ -10,6 +10,7 @@ import type { Nation, UnitDef } from "../data/types";
 import type { Camera } from "./camera";
 import { V, flash, hash, line3, onGround, prism, rect, shade, type P3 } from "./prim";
 import { PAL } from "./sprites";
+import { grainFill } from "./prim";
 
 export interface VehState {
   def: UnitDef;
@@ -88,16 +89,42 @@ export function drawVehicle(ctx: CanvasRenderingContext2D, cam: Camera, u: VehSt
     });
   };
 
-  if (lk.kind === "truck" || lk.kind === "car") {
-    const ws = WSPECS[u.def.id] ?? (lk.kind === "truck" ? WSPECS.de_lkw : WSPECS.de_sdkfz222);
-    return drawWheeled(ctx, cam, u, F, ws, E, aim, firing, burnt, near, z, hull, dark, t);
-  }
   void camo;
-
-  // ------------------------------------------------ Kettenfahrzeuge nach Vorbild
-  const spec = SPECS[u.def.id] ?? SPECS.generic;
-  drawTracked(ctx, cam, u, F, spec, L, Wd, E, aim, firing, burnt, id, t, near, z);
+  const body = (c: CanvasRenderingContext2D) => {
+    if (lk.kind === "truck" || lk.kind === "car") {
+      const ws = WSPECS[u.def.id] ?? (lk.kind === "truck" ? WSPECS.de_lkw : WSPECS.de_sdkfz222);
+      drawWheeled(c, cam, u, F, ws, E, aim, firing, burnt, near, z, hull, dark, t);
+    } else drawTracked(c, cam, u, F, SPECS[u.def.id] ?? SPECS.generic, L, Wd, E, aim, firing, burnt, id, t, near, z);
+  };
+  // Nah heran: Fahrzeug auf eine eigene Fläche zeichnen und mit dunklem Saum einsetzen (klare Kontur wie bei Defilade)
+  if (z < 3) return body(ctx);
+  const m = ctx.getTransform();
+  const c0 = cam.toScreen(u.x, u.y, 0);
+  const R = (Math.max(L, Wd) / 2 + 1.6) * z;
+  const bx0 = c0.x - R, by0 = c0.y - R - 3.5 * z, bw = 2 * R, bh = 2 * R + 3.5 * z;
+  const dw = Math.ceil(bw * m.a) + 4, dh = Math.ceil(bh * m.d) + 4;
+  if (!OFF || OFF.width < dw || OFF.height < dh) {
+    OFF = document.createElement("canvas");
+    OFF.width = Math.max(dw, OFF?.width ?? 0);
+    OFF.height = Math.max(dh, OFF?.height ?? 0);
+    OCTX = OFF.getContext("2d")!;
+  }
+  const o = OCTX!;
+  o.setTransform(1, 0, 0, 1, 0, 0);
+  o.clearRect(0, 0, dw, dh);
+  o.setTransform(m.a, 0, 0, m.d, -bx0 * m.a + 2, -by0 * m.d + 2);
+  body(o);
+  ctx.save();
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.shadowColor = "rgba(8,8,6,0.9)";
+  ctx.shadowBlur = Math.max(1.5, Math.min(6, 0.05 * z * m.a));
+  const ox = bx0 * m.a + m.e - 2, oy = by0 * m.d + m.f - 2;
+  ctx.drawImage(OFF, 0, 0, dw, dh, ox, oy, dw, dh);
+  ctx.shadowColor = "transparent";
+  ctx.restore();
 }
+let OFF: HTMLCanvasElement | null = null;
+let OCTX: CanvasRenderingContext2D | null = null;
 
 /** Bauvorgabe eines Kettenfahrzeugs (Masse in m, wie das Original) */
 import GEO from "../data/vehiclegeo.json";
@@ -258,6 +285,18 @@ function trackLoop(key: string, R: Running, pitch: number, shift: number) {
 
 const LIGHT = (() => { const l = Math.hypot(0.6, 0.5, 0.8); return [-0.6 / l, -0.5 / l, 0.8 / l]; })();
 
+function rgbOf(c: string): [number, number, number] {
+  if (c.charCodeAt(0) === 114) { const m = c.slice(c.indexOf("(") + 1, -1).split(","); return [+m[0], +m[1], +m[2]]; }
+  const n = parseInt(c.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+/** Farbe a zu b mischen (t = 0..1) */
+function mixCol(a: string, b: string, t: number) {
+  const x = rgbOf(a), y = rgbOf(b);
+  return `rgb(${Math.round(x[0] + (y[0] - x[0]) * t)},${Math.round(x[1] + (y[1] - x[1]) * t)},${Math.round(x[2] + (y[2] - x[2]) * t)})`;
+}
+const MUD = "#4d4232";
+
 function area2(pts: { x: number; y: number }[]) {
   let a = 0;
   for (let i = 0; i < pts.length; i++) { const p = pts[i], q = pts[(i + 1) % pts.length]; a += p.x * q.y - q.x * p.y; }
@@ -275,11 +314,35 @@ function fillPoly(ctx: CanvasRenderingContext2D, pts: { x: number; y: number }[]
 /** Werkzeuge in der Fahrzeugebene */
 function tools(cam: Camera, F: ReturnType<typeof frame>, E: number) {
   const P = (lx: number, ly: number, h: number) => { const w = F.W(lx, ly); return cam.toScreen(w.x, w.y, h * E); };
+  const zz = cam.zoom * E;
+  const close = zz > 7;
+  /** alle gezeichneten Bildpunkte, für den Umriss */
+  const seen: { x: number; y: number }[] = [];
+  /** Fläche füllen: Seitenwände mit Verlauf nach unten (Schatten am Boden, Schmutz), Dach mit Körnung */
+  const face = (ctx: CanvasRenderingContext2D, q: { x: number; y: number }[], col: string, nh: number, hLow: number, edge: boolean, ew: number) => {
+    for (const p of q) seen.push(p);
+    if (close && nh < 0.55) {
+      let y0 = Infinity, y1 = -Infinity;
+      for (const p of q) { y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); }
+      const g = ctx.createLinearGradient(0, y0, 0, y1 + 0.01);
+      g.addColorStop(0, col);
+      // je näher am Boden, desto mehr Schmutz und Schatten
+      const dirt = Math.max(0, Math.min(0.55, 0.55 - hLow * 0.45));
+      g.addColorStop(1, mixCol(shade(col, 0.78), MUD, dirt));
+      ctx.fillStyle = g;
+    } else ctx.fillStyle = col;
+    ctx.beginPath();
+    q.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.closePath();
+    ctx.fill();
+    if (close && V.grain) grainFill(ctx, 0.14);
+    if (edge) { ctx.strokeStyle = "rgba(0,0,0,0.32)"; ctx.lineWidth = ew; ctx.stroke(); }
+  };
   /** sichtbare Seite eines Körpers (+1 rechts) aus dem Bild bestimmt */
   const shadeN = (base: string, nlx: number, nly: number, nh: number) => {
     const wx = nlx * F.ca - nly * F.sa, wy = nlx * F.sa + nly * F.ca;
     const d = wx * LIGHT[0] + wy * LIGHT[1] + nh * LIGHT[2];
-    return shade(base, 0.8 + 0.38 * Math.max(0, d) - 0.12 * Math.max(0, -d));
+    return shade(base, 0.6 + 0.62 * Math.max(0, d) - 0.1 * Math.max(0, -d));
   };
   /**
    * Seitenprofil zwischen y0 und y1 extrudieren, nur sichtbare Flächen, mit Licht.
@@ -303,29 +366,44 @@ function tools(cam: Camera, F: ReturnType<typeof frame>, E: number) {
     const qOf = (i: number) => { const j = (i + 1) % n; return [pp[i], pm[i], pm[j], pp[j]]; };
     const vis = Math.sign(area2(qOf(best)));
     const ew = Math.max(0.5, 0.025 * cam.zoom * E);
+    const tops: { x: number; y: number }[][] = [];
     for (let i = 0; i < n; i++) {
       const j = (i + 1) % n;
       const q = qOf(i);
       if (Math.sign(area2(q)) !== vis) continue;
       const dx = prof[j][0] - prof[i][0], dh = prof[j][1] - prof[i][1], l = Math.hypot(dx, dh) || 1;
-      fillPoly(ctx, q, shadeN(base, dh / l, 0, -dx / l), edge ? "rgba(0,0,0,0.28)" : undefined, ew);
+      const nh = -dx / l;
+      face(ctx, q, shadeN(base, dh / l, 0, nh), nh, Math.min(prof[i][1], prof[j][1]), edge, ew);
+      if (nh > 0.6) tops.push(q);
     }
     // Seitenwände (bei Schräge Normale mit Höhenanteil)
     const lean = taper ? ((taper[1] - y1) / Math.max(0.01, hMax - hMin)) : 0;
     let sideP = pp;
-    if (Math.sign(area2(pp)) === vis) fillPoly(ctx, pp, shadeN(base, 0, 1, -lean), edge ? "rgba(0,0,0,0.3)" : undefined, ew);
+    if (Math.sign(area2(pp)) === vis) face(ctx, pp, shadeN(base, 0, 1, -lean), 0, hMin, edge, ew);
     const pmr = [...pm].reverse();
-    if (Math.sign(area2(pmr)) === vis) { fillPoly(ctx, pmr, shadeN(base, 0, -1, lean), edge ? "rgba(0,0,0,0.3)" : undefined, ew); sideP = pm; }
+    if (Math.sign(area2(pmr)) === vis) { face(ctx, pmr, shadeN(base, 0, -1, lean), 0, hMin, edge, ew); sideP = pm; }
+    // helle Kanten an den Dachflächen: Licht fängt sich an der Kante
+    if (close && edge) {
+      ctx.strokeStyle = "rgba(255,252,235,0.28)";
+      ctx.lineWidth = Math.max(0.8, 0.03 * cam.zoom * E);
+      for (const q of tops) {
+        ctx.beginPath();
+        q.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+        ctx.closePath();
+        ctx.stroke();
+      }
+    }
     return sideP;
   };
   /** Scheibe in der Seitenebene */
   const disc = (ctx: CanvasRenderingContext2D, lx: number, ly: number, h: number, r: number, col: string, n = 16) => {
     const pts = [];
     for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2; pts.push(P(lx + Math.cos(a) * r, ly, h + Math.sin(a) * r)); }
+    for (const p of pts) seen.push(p);
     fillPoly(ctx, pts, col);
     return pts;
   };
-  return { P, extrude, disc, shadeN };
+  return { P, extrude, disc, shadeN, seen };
 }
 
 function drawTracked(ctx: CanvasRenderingContext2D, cam: Camera, u: VehState, F: ReturnType<typeof frame>, S: TankSpec, L: number, Wd: number, E: number, aim: number, firing: boolean, burnt: boolean, id: number, t: number, near: boolean, z: number) {
@@ -367,6 +445,7 @@ function drawTracked(ctx: CanvasRenderingContext2D, cam: Camera, u: VehState, F:
     if (nearSide && z > 2.5) wheelsAt(s);
     // Kettenkante (Glieder im Profil) auf der sichtbaren Seite
     const ring = loop.outer.map(([x, h]) => P(x, yv, h)).concat(loop.inner.map(([x, h]) => P(x, yv, h)).reverse());
+    for (let i = 0; i < loop.outer.length; i += 2) T.seen.push(ring[i]);
     ctx.fillStyle = nearSide ? "#36312b" : "#24201c";
     ctx.beginPath();
     ring.forEach((q, i) => (i ? ctx.lineTo(q.x, q.y) : ctx.moveTo(q.x, q.y)));
@@ -550,7 +629,7 @@ function drawTracked(ctx: CanvasRenderingContext2D, cam: Camera, u: VehState, F:
   }
   // ---- Tankette: zwei Kuppeln, Waffe rechts vorn
   if (S.hoods) {
-    for (const [hx, hy, hr, hh] of S.hoods) {
+      for (const [hx, hy, hr, hh] of S.hoods) {
       const c = F.W(hx, hy);
       prism(ctx, cam, circle(c.x, c.y, hr * E, 12), supTop * E, (supTop + hh) * E, shade(base, 1.05), base);
       if (near) prism(ctx, cam, rect(c.x, c.y, u.heading, 0.12 * E, 0.1 * E), (supTop + hh) * E, (supTop + hh + 0.06) * E, "#2a2a26", "#3a3a34");
@@ -659,7 +738,16 @@ function drawTurret(ctx: CanvasRenderingContext2D, cam: Camera, u: VehState, F: 
     if (nx * mx + ny * my < 0) { nx = -nx; ny = -ny; }
     const l = Math.hypot(nx, ny) || 1;
     const d = (nx / l) * LIGHT[0] + (ny / l) * LIGHT[1] + (1 - T0.top) * 0.8 * LIGHT[2];
-    fillPoly(ctx, q, shade(base, 0.8 + 0.38 * Math.max(0, d) - 0.12 * Math.max(0, -d)), "rgba(0,0,0,0.3)", ew);
+    fillPoly(ctx, q, shade(base, 0.6 + 0.62 * Math.max(0, d) - 0.1 * Math.max(0, -d)), "rgba(0,0,0,0.3)", ew);
+    if (near && V.grain) grainFill(ctx, 0.14);
+  }
+  if (!T0.open && near) {
+    ctx.strokeStyle = "rgba(255,252,235,0.3)";
+    ctx.lineWidth = Math.max(0.8, 0.03 * z);
+    ctx.beginPath();
+    topS.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+    ctx.closePath();
+    ctx.stroke();
   }
   if (T0.open) {
     // offener Turm: Innenraum dunkel, oben Rand
@@ -750,7 +838,7 @@ function drawTurret(ctx: CanvasRenderingContext2D, cam: Camera, u: VehState, F: 
   }
 }
 
-const PARTCOL: Record<string, string> = { metal: "#3d3a35", rust: "#5b4332", rubber: "#1c1a17", wood: "#6f5a3c", glass: "#26303a", lamp: "#4a4a44" };
+const PARTCOL: Record<string, string> = { metal: "#3d3a35", rust: "#3f3832", rubber: "#1c1a17", wood: "#6f5a3c", glass: "#26303a", lamp: "#4a4a44" };
 
 /** Anbauteile, nach Tiefe sortiert */
 function drawParts(ctx: CanvasRenderingContext2D, cam: Camera, F: ReturnType<typeof frame>, T: ReturnType<typeof tools>, parts: Part[], base: string, z: number, near: boolean, burnt: boolean, side: string, which: "far" | "near") {
@@ -787,10 +875,20 @@ function drawParts(ctx: CanvasRenderingContext2D, cam: Camera, F: ReturnType<typ
       line3s(ctx, a, b, "rgba(0,0,0,0.45)", Math.max(1, 0.04 * z));
     } else if (p.t === "grill") {
       if (!near || !p.n) continue;
-      for (let k = 0; k < p.n; k++) {
-        const x0 = p.x[0] + ((p.x[1] - p.x[0]) * (k + 0.2)) / p.n, x1 = x0 + ((p.x[1] - p.x[0]) * 0.45) / p.n;
-        fillPoly(ctx, [T.P(x0, p.y[0], p.h + 0.005), T.P(x1, p.y[0], p.h + 0.005), T.P(x1, p.y[1], p.h + 0.005), T.P(x0, p.y[1], p.h + 0.005)], "rgba(0,0,0,0.3)");
+      // Gitterfeld: Rahmen und feine Lamellen
+      const hh = p.h + 0.005;
+      fillPoly(ctx, [T.P(p.x[0], p.y[0], hh), T.P(p.x[1], p.y[0], hh), T.P(p.x[1], p.y[1], hh), T.P(p.x[0], p.y[1], hh)], "rgba(0,0,0,0.12)", "rgba(0,0,0,0.38)", Math.max(0.6, 0.025 * z));
+      ctx.strokeStyle = "rgba(0,0,0,0.22)";
+      ctx.lineWidth = Math.max(0.5, 0.015 * z);
+      ctx.beginPath();
+      const m = p.n * 2;
+      for (let k = 1; k < m; k++) {
+        const x = p.x[0] + ((p.x[1] - p.x[0]) * k) / m;
+        const a = T.P(x, p.y[0] + 0.05, hh), b = T.P(x, p.y[1] - 0.05, hh);
+        ctx.moveTo(a.x, a.y);
+        ctx.lineTo(b.x, b.y);
       }
+      ctx.stroke();
     }
   }
 }

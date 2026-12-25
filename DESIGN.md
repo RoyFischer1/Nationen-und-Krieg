@@ -34,6 +34,11 @@ Keine Namen, Grafiken oder Werte aus Defilade oder Steel Division.
 - **Zurufe und Ton** (seit 0.7): Soldaten rufen bei Verwundung, Niederhalten, Rückzug, Feind- und Panzersichtung
   («Sanitäter!», «Kryj się!»), sichtbar als Sprechblase nur nah heran. Gefechtslärm ohne Tondateien (WebAudio), nach Entfernung
   gedämpft und mit Schallverzögerung. M schaltet den Ton.
+- **0.17 Fahrzeuge lesbarer**: Stärkeres Licht (Dach hell, Sonnenseite mittel, Schattenseite deutlich dunkler),
+  Seitenwände mit Verlauf nach unten und Schmutz in Bodennähe, helle Oberkanten an Dachflächen und Turmdach, feine
+  Körnung, Lüftungsgitter als Rahmen mit feinen Lamellen statt grober Streifen, Schalldämpfer dunkel. Jedes Fahrzeug
+  wird ab mittlerer Zoomstufe auf eine eigene Fläche gezeichnet und mit schmalem dunklem Saum eingesetzt (klare Kontur
+  gegen den Boden).
 - **0.16 Alle Fahrzeuge aus den Rissen**: Auch Sd.Kfz. 222, wz. 34, Opel Blitz und Polski Fiat 621 stehen in
   `src/data/vehiclegeo.json` (Typ `wheeled`: Achsen, Reifenradius und -breite, Spur, Zwillingsreifen, Aufbaublöcke) und
   werden daraus gezeichnet, im Riss wie im Spiel. Belegt: 222 4,80 × 1,95 × 1,75 m, Radstand 2,80 m, 2 cm auf Mittelpivot
