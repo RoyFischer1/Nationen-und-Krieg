@@ -183,9 +183,22 @@ interface TurretGeo {
   /** flache Kuppel auf dem Dach (wz. 34) */
   dome?: number;
 }
+interface GunSpec {
+  wheels: { r: number; w: number; y: number; spokes: number; tyre: string };
+  trail: { kind: "split" | "box" | "pole"; x0: number; len: number; spread?: number; w: number; t: number; spade?: boolean; pads?: boolean };
+  shield: { x: number; lean: number; prof: V2[] };
+  barrel: { h: number; x0: number; len: number; bore: number; od: number; cradle: [number, number, number]; elev: number };
+  axle: { h: number; w: number };
+}
+interface MortarSpec {
+  base: { w: number; l: number; t: number };
+  tube: { len: number; od: number; angle: number };
+  bipod: { at: number; spread: number; x: number };
+}
 interface WheeledSpec {
-  wheels: { axles: number[]; r: number; w: number; gauge: number; dual: boolean[] };
-  blocks: (Block & { c?: string; top?: number; name?: string })[];
+  /** list: frei gesetzte Räder [x, y] (Krad mit Seitenwagen) */
+  wheels: { axles: number[]; r: number; w: number; gauge: number; dual: boolean[]; list?: V2[] };
+  blocks: (Block & { c?: string; top?: number; name?: string; y?: [number, number]; taper?: [number, number] })[];
   turret?: TurretGeo;
   parts?: Part[];
   /** Antennenfuss x, y, h */
@@ -218,10 +231,14 @@ interface TankSpec {
 /** Masse aus src/data/vehiclegeo.json, derselben Datei, aus der tools/risse.py die Risse zeichnet */
 const SPECS: Record<string, TankSpec> = {};
 const WSPECS: Record<string, WheeledSpec> = {};
+const GSPECS: Record<string, GunSpec> = {};
+const MSPECS: Record<string, MortarSpec> = {};
 for (const [k, g0] of Object.entries(GEO as Record<string, unknown>)) {
   if (k.startsWith("_")) continue;
   const g = g0 as Record<string, any>;
   if (g.type === "wheeled") { WSPECS[k] = g as WheeledSpec; continue; }
+  if (g.type === "gun") { GSPECS[k] = g as GunSpec; continue; }
+  if (g.type === "mortar") { MSPECS[k] = g as MortarSpec; continue; }
   SPECS[k] = {
     run: g.run, lower: g.lower, upper: g.upper, fender: g.fender, front: g.front,
     turretZ: g.turret?.z ?? Math.max(...(g.upper[0].prof as V2[]).map((p) => p[1])),
@@ -400,6 +417,40 @@ function tools(cam: Camera, F: ReturnType<typeof frame>, E: number) {
     }
     return sideP;
   };
+  /** Quader mit beliebiger Lage: 8 Ecken in Fahrzeugkoordinaten, unten 4 dann oben 4 */
+  const hexa = (ctx: CanvasRenderingContext2D, c: [number, number, number][], base: string, edge = true) => {
+    // Grundfläche im Gegenuhrzeigersinn von oben sicherstellen
+    const ar = (c[1][0] - c[0][0]) * (c[2][1] - c[0][1]) - (c[1][1] - c[0][1]) * (c[2][0] - c[0][0]);
+    const k = ar >= 0 ? c : [c[3], c[2], c[1], c[0], c[7], c[6], c[5], c[4]];
+    const S3 = k.map(([x, y, h]) => P(x, y, h));
+    for (const p of S3) seen.push(p);
+    const faces = [[4, 5, 6, 7], [0, 1, 5, 4], [1, 2, 6, 5], [2, 3, 7, 6], [3, 0, 4, 7], [3, 2, 1, 0]];
+    const ref = Math.sign(area2(faces[0].map((i) => S3[i])));
+    const ew = Math.max(0.5, 0.025 * cam.zoom * E);
+    for (const f of faces) {
+      const q = f.map((i) => S3[i]);
+      const a = area2(q);
+      if (Math.sign(a) !== ref || Math.abs(a) < 0.01) continue;
+      // Normale in Fahrzeugkoordinaten
+      const A = k[f[0]], B = k[f[1]], C = k[f[2]];
+      const u1 = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], u2 = [C[0] - A[0], C[1] - A[1], C[2] - A[2]];
+      let nx = u1[1] * u2[2] - u1[2] * u2[1], ny = u1[2] * u2[0] - u1[0] * u2[2], nz = u1[0] * u2[1] - u1[1] * u2[0];
+      const l = Math.hypot(nx, ny, nz) || 1;
+      nx /= l; ny /= l; nz /= l;
+      fillPoly(ctx, q, shadeN(base, nx, ny, nz), edge ? "rgba(0,0,0,0.3)" : undefined, ew);
+    }
+  };
+  /** Balken von a nach b mit halber Breite hw und halber Dicke ht */
+  const beam = (ctx: CanvasRenderingContext2D, a: [number, number, number], b: [number, number, number], hw: number, ht: number, base: string) => {
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const l = Math.hypot(dx, dy) || 1;
+    const lx = (-dy / l) * hw, ly = (dx / l) * hw;
+    const c: [number, number, number][] = [
+      [a[0] - lx, a[1] - ly, a[2] - ht], [b[0] - lx, b[1] - ly, b[2] - ht], [b[0] + lx, b[1] + ly, b[2] - ht], [a[0] + lx, a[1] + ly, a[2] - ht],
+      [a[0] - lx, a[1] - ly, a[2] + ht], [b[0] - lx, b[1] - ly, b[2] + ht], [b[0] + lx, b[1] + ly, b[2] + ht], [a[0] + lx, a[1] + ly, a[2] + ht],
+    ];
+    hexa(ctx, c, base);
+  };
   /** Scheibe in der Seitenebene */
   const disc = (ctx: CanvasRenderingContext2D, lx: number, ly: number, h: number, r: number, col: string, n = 16) => {
     const pts = [];
@@ -408,7 +459,7 @@ function tools(cam: Camera, F: ReturnType<typeof frame>, E: number) {
     fillPoly(ctx, pts, col);
     return pts;
   };
-  return { P, extrude, disc, shadeN, seen };
+  return { P, extrude, disc, shadeN, seen, hexa, beam };
 }
 
 function drawTracked(ctx: CanvasRenderingContext2D, cam: Camera, u: VehState, F: ReturnType<typeof frame>, S: TankSpec, L: number, Wd: number, E: number, aim: number, firing: boolean, burnt: boolean, id: number, t: number, near: boolean, z: number) {
@@ -513,6 +564,9 @@ function drawTracked(ctx: CanvasRenderingContext2D, cam: Camera, u: VehState, F:
       disc(ctx, x, yo, wh, R.wheelR, rubber, nn);
       disc(ctx, x, yo + s * 0.02, wh, R.wheelR * 0.8, T.shadeN(hub, 0, s, 0), nn);
       if (near) {
+        // gewölbte Radscheibe: Glanz zum Licht, Schatten unten
+        disc(ctx, x - 0.02, yo + s * 0.025, wh + 0.025, R.wheelR * 0.62, "rgba(255,250,230,0.1)", nn);
+        disc(ctx, x + 0.015, yo + s * 0.026, wh - 0.02, R.wheelR * 0.55, "rgba(0,0,0,0.08)", nn);
         disc(ctx, x, yo + s * 0.04, wh, R.wheelR * 0.28, shade(hub, 0.75), 10);
         if (R.wheelR > 0.25) {
           ctx.fillStyle = "rgba(0,0,0,0.45)";
@@ -620,8 +674,19 @@ function drawTracked(ctx: CanvasRenderingContext2D, cam: Camera, u: VehState, F:
       }
     }
     // Werkzeug auf dem Kotflügel
-    const s0 = P(S.fender.x0 + 0.5, sd * (halfW - 0.12), fh + 0.05), s1 = P(S.fender.x0 + 1.6, sd * (halfW - 0.12), fh + 0.05);
-    line3s(ctx, s0, s1, "#6b4a2b", Math.max(1, 0.06 * z));
+    // Bordwerkzeug wie auf den Fotos: Spaten mit Blatt, Axt, Wagenheberklotz, Feuerlöscher
+    {
+      const ty = sd * (halfW - 0.12), th = fh + 0.04;
+      const xa = S.fender.x0 + 0.45;
+      line3s(ctx, P(xa, ty, th), P(xa + 0.85, ty, th), "#6b4a2b", Math.max(1, 0.05 * z));
+      line3s(ctx, P(xa + 0.85, ty, th), P(xa + 1.12, ty, th), "#2b2b27", Math.max(1.2, 0.14 * z));
+      if (near) {
+        line3s(ctx, P(xa + 1.25, ty - sd * 0.05, th), P(xa + 1.95, ty - sd * 0.05, th), "#6b4a2b", Math.max(1, 0.045 * z));
+        line3s(ctx, P(xa + 1.92, ty - sd * 0.12, th), P(xa + 1.92, ty + sd * 0.04, th), "#2b2b27", Math.max(1, 0.06 * z));
+        T.hexa(ctx, [[xa + 2.1, ty - 0.08, fh], [xa + 2.35, ty - 0.08, fh], [xa + 2.35, ty + 0.08, fh], [xa + 2.1, ty + 0.08, fh], [xa + 2.1, ty - 0.08, fh + 0.12], [xa + 2.35, ty - 0.08, fh + 0.12], [xa + 2.35, ty + 0.08, fh + 0.12], [xa + 2.1, ty + 0.08, fh + 0.12]], "#5f4a33");
+        if (u.side === "DE") line3s(ctx, P(S.fender.x1 - 0.7, ty, th + 0.06), P(S.fender.x1 - 0.35, ty, th + 0.06), "#7a2a22", Math.max(1.5, 0.12 * z));
+      }
+    }
     // Scheinwerfer vorn auf den Kotflügeln (falls nicht als Teil angegeben)
     if (!S.parts?.some((p) => p.t === "box" && p.c === "lamp")) for (const s2 of [-1, 1]) {
       const hl = F.W(S.fender.x1 - 0.2, s2 * (halfW - R.w * 0.5));
@@ -969,6 +1034,19 @@ function drawWheeled(ctx: CanvasRenderingContext2D, cam: Camera, u: VehState, F:
       tyre(x, y, s, s === sd);
     });
   };
+  if (Wh.list) {
+    // frei gesetzte Räder und Blöcke (Krad mit Seitenwagen): von der fernen zur nahen Seite
+    const els: { y: number; f: () => void }[] = [];
+    for (const [x, y] of Wh.list) els.push({ y, f: () => tyre(x, y, y >= 0 ? 1 : -1, true) });
+    for (const b of G.blocks) {
+      const [y0, y1] = b.y ?? [-b.hw, b.hw];
+      els.push({ y: (y0 + y1) / 2, f: () => T.extrude(ctx, b.prof, y0, y1, col(b.c), true, b.taper) });
+    }
+    els.sort((a, b) => a.y * sd - b.y * sd);
+    for (const e of els) e.f();
+    if (G.parts) { drawParts(ctx, cam, F, T, G.parts, base, z, near, burnt, u.side, "far"); drawParts(ctx, cam, F, T, G.parts, base, z, near, burnt, u.side, "near"); }
+    return;
+  }
   // ferne Räder, Innenteile, nahe Räder, Aufbau
   wheelsOn(-sd);
   const sortBlocks = (bs: WheeledSpec["blocks"]) => [...bs].sort((a, b) => {
@@ -992,4 +1070,225 @@ function drawWheeled(ctx: CanvasRenderingContext2D, cam: Camera, u: VehState, F:
     const an = F.W(G.antenna[0], G.antenna[1]);
     line3(ctx, cam, an.x, an.y, G.antenna[2] * E, an.x - F.ca * 0.4 * E, an.y - F.sa * 0.4 * E, (G.antenna[2] + 1.8) * E, "rgba(30,30,28,0.8)", Math.max(0.6, 0.025 * z));
   }
+}
+
+/** Geschütz nach vehiclegeo.json; Rückgabe false, wenn es keine Daten gibt */
+export function drawGunModel(ctx: CanvasRenderingContext2D, cam: Camera, u: { def: UnitDef; side: Nation; x: number; y: number; moving?: boolean }, aim: number, firing: boolean, E: number): boolean {
+  const G = GSPECS[u.def.id];
+  if (!G) return false;
+  const F = frame({ ...u, heading: aim } as VehState, E);
+  const T = tools(cam, F, E);
+  const z = cam.zoom * E;
+  const near = z > 7;
+  const base = PAL[u.side].gun;
+  const metal = shade(base, 0.7);
+  const wood = "#6b5135";
+  const sd = F.side;
+  const W = G.wheels, B = G.barrel, TR = G.trail, SH = G.shield;
+  const towed = !!u.moving;
+  const facing = F.ca * V.x + F.sa * V.y > 0; // Mündung zum Betrachter
+  // Schatten
+  onGround(ctx, cam, u.x + 0.5 * E, u.y + 0.4 * E, aim, 0, () => {
+    ctx.fillStyle = "rgba(15,20,12,0.22)";
+    ctx.beginPath();
+    ctx.ellipse(-TR.len * 0.4 * E, 0, (TR.len * 0.55 + 0.35) * E, (W.y + 0.15) * E, 0, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  const wheel = (s: number) => {
+    const y = s * W.y, yo = y + s * W.w / 2, yi = y - s * W.w / 2;
+    const tyreCol = W.tyre === "steel" ? "#3a3835" : "#1c1a17";
+    T.disc(ctx, 0, yi, W.r, W.r, "#141210", near ? 18 : 10);
+    T.disc(ctx, 0, yo, W.r, W.r, tyreCol, near ? 18 : 10);
+    if (W.spokes) {
+      T.disc(ctx, 0, yo + s * 0.005, W.r, W.r * 0.9, wood, near ? 18 : 10);
+      T.disc(ctx, 0, yo + s * 0.006, W.r, W.r * 0.8, "rgba(20,16,10,0.85)", near ? 18 : 10);
+      ctx.strokeStyle = shade(wood, 1.1);
+      ctx.lineWidth = Math.max(1, 0.035 * z);
+      ctx.beginPath();
+      for (let k = 0; k < W.spokes; k++) {
+        const a = (k / W.spokes) * Math.PI * 2;
+        const p0 = T.P(Math.cos(a) * W.r * 0.15, yo + s * 0.01, W.r + Math.sin(a) * W.r * 0.15), p1 = T.P(Math.cos(a) * W.r * 0.82, yo + s * 0.01, W.r + Math.sin(a) * W.r * 0.82);
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p1.x, p1.y);
+      }
+      ctx.stroke();
+      T.disc(ctx, 0, yo + s * 0.03, W.r, W.r * 0.16, metal, 10);
+    } else {
+      T.disc(ctx, 0, yo + s * 0.01, W.r, W.r * 0.68, T.shadeN(base, 0, s, 0), near ? 16 : 10);
+      if (near) for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * Math.PI * 2;
+        T.disc(ctx, Math.cos(a) * W.r * 0.4, yo + s * 0.015, W.r + Math.sin(a) * W.r * 0.4, W.r * 0.08, shade(base, 0.6), 6);
+      }
+      T.disc(ctx, 0, yo + s * 0.03, W.r, W.r * 0.2, metal, 10);
+    }
+  };
+  const trails = () => {
+    const h0 = G.axle.h * 0.9;
+    const endH = towed ? 0.35 : TR.t * 0.6;
+    const L = TR.len;
+    if (TR.kind === "split") {
+      for (const s of [-1, 1]) {
+        const ey = towed ? s * 0.13 : s * (TR.spread ?? 0.8);
+        T.beam(ctx, [TR.x0, s * 0.12, h0], [TR.x0 - L, ey, endH], TR.w / 2, TR.t / 2, base);
+        if (TR.spade && !towed) T.hexa(ctx, [[TR.x0 - L - 0.05, ey - 0.15, 0], [TR.x0 - L + 0.08, ey - 0.15, 0], [TR.x0 - L + 0.08, ey + 0.15, 0], [TR.x0 - L - 0.05, ey + 0.15, 0], [TR.x0 - L - 0.05, ey - 0.15, 0.3], [TR.x0 - L + 0.08, ey - 0.15, 0.3], [TR.x0 - L + 0.08, ey + 0.15, 0.3], [TR.x0 - L - 0.05, ey + 0.15, 0.3]], metal);
+        if (TR.pads && near) T.beam(ctx, [TR.x0 - L * 0.5, ey * 0.5 + s * 0.06, (h0 + endH) / 2 + 0.06], [TR.x0 - L * 0.75, ey * 0.75 + s * 0.06, (h0 + endH) * 0.35 + 0.06], 0.08, 0.04, "#5a4a32");
+      }
+    } else {
+      T.beam(ctx, [TR.x0, 0, h0], [TR.x0 - L, 0, endH], TR.w / 2, TR.t / 2, base);
+      if (TR.spade) T.hexa(ctx, [[TR.x0 - L - 0.08, -0.25, 0], [TR.x0 - L + 0.05, -0.25, 0], [TR.x0 - L + 0.05, 0.25, 0], [TR.x0 - L - 0.08, 0.25, 0], [TR.x0 - L - 0.08, -0.25, 0.35], [TR.x0 - L + 0.05, -0.25, 0.35], [TR.x0 - L + 0.05, 0.25, 0.35], [TR.x0 - L - 0.08, 0.25, 0.35]], metal);
+    }
+  };
+  const el = ((towed ? 0 : B.elev) * Math.PI) / 180;
+  const bp = (x: number): [number, number, number] => [x, 0, B.h + (x - 0) * Math.tan(el)];
+  const gunRear = () => {
+    const [c0, c1, cr] = B.cradle;
+    const a = bp(c0), b = bp(c1);
+    T.beam(ctx, [a[0], 0, a[2] - B.od * 0.6], [b[0], 0, b[2] - B.od * 0.6], cr, cr * 0.8, shade(base, 0.9));
+    // Verschluss
+    const r0 = bp(B.x0 - 0.05), r1 = bp(B.x0 + 0.22);
+    T.beam(ctx, r0, r1, B.od * 0.9, B.od * 0.9, shade(base, 0.8));
+  };
+  const barrel = (from: number) => {
+    const a = bp(Math.max(B.x0, from)), m = bp(B.x0 + B.len);
+    const pa = T.P(...a), pm = T.P(...m);
+    line3s(ctx, pa, pm, shade(base, 0.75), Math.max(1.5, B.od * z));
+    if (near) line3s(ctx, T.P(a[0], 0, a[2] + B.od * 0.3), T.P(m[0], 0, m[2] + B.od * 0.3), "rgba(255,252,235,0.2)", Math.max(0.7, B.od * 0.25 * z));
+    const mz = T.P(m[0] + 0.02, 0, m[2]);
+    ctx.fillStyle = "#161512";
+    ctx.beginPath();
+    ctx.arc(mz.x, mz.y, Math.max(1, B.bore * 0.5 * z), 0, Math.PI * 2);
+    ctx.fill();
+    return m;
+  };
+  const shield = () => {
+    const h0 = Math.min(...SH.prof.map((p) => p[1]));
+    const pts = SH.prof.map(([y, h]) => T.P(SH.x - SH.lean * (h - h0), y, h));
+    const col = shade(base, facing ? 1.0 : 0.78);
+    fillPoly(ctx, pts, col, "rgba(0,0,0,0.45)", Math.max(0.6, 0.03 * z));
+    if (near) {
+      // Schildrand und Nieten
+      ctx.fillStyle = "rgba(0,0,0,0.35)";
+      for (const [y, h] of SH.prof) {
+        const c = T.P(SH.x - SH.lean * (h - h0) + (facing ? 0.01 : -0.01), y * 0.92, h0 + (h - h0) * 0.92);
+        ctx.fillRect(c.x - 0.6, c.y - 0.6, Math.max(1, 0.03 * z), Math.max(1, 0.03 * z));
+      }
+    }
+  };
+  const axle = () => T.beam(ctx, [0, -W.y, G.axle.h], [0, W.y, G.axle.h], G.axle.w, G.axle.w, metal);
+  wheel(-sd);
+  if (facing) {
+    trails();
+    axle();
+    gunRear();
+    barrel(B.x0);
+    shield();
+    const m = barrel(SH.x);
+    if (firing) { const t = T.P(m[0] + 0.4, 0, m[2]); flash(ctx, t.x, t.y, (B.bore > 0.07 ? 1.5 : 1.0) * z); }
+  } else {
+    const m = barrel(SH.x);
+    if (firing) { const t = T.P(m[0] + 0.4, 0, m[2]); flash(ctx, t.x, t.y, (B.bore > 0.07 ? 1.5 : 1.0) * z); }
+    shield();
+    axle();
+    gunRear();
+    barrel(B.x0);
+    trails();
+  }
+  wheel(sd);
+  return true;
+}
+
+/** Granatwerfer nach vehiclegeo.json */
+export function drawMortarModel(ctx: CanvasRenderingContext2D, cam: Camera, u: { def: UnitDef; side: Nation; x: number; y: number }, aim: number, firing: boolean, E: number): boolean {
+  const M = MSPECS[u.def.id];
+  if (!M) return false;
+  const F = frame({ ...u, heading: aim } as VehState, E);
+  const T = tools(cam, F, E);
+  const z = cam.zoom * E;
+  const base = PAL[u.side].gun;
+  const { w, l, t } = M.base;
+  T.hexa(ctx, [[-l / 2, -w / 2, 0], [l / 2, -w / 2, 0], [l / 2, w / 2, 0], [-l / 2, w / 2, 0], [-l / 2, -w / 2, t], [l / 2, -w / 2, t], [l / 2, w / 2, t], [-l / 2, w / 2, t]], shade(base, 0.85));
+  const a = (M.tube.angle * Math.PI) / 180;
+  const top: [number, number, number] = [Math.cos(a) * M.tube.len, 0, t + Math.sin(a) * M.tube.len];
+  const at: [number, number, number] = [top[0] * M.bipod.at, 0, t + (top[2] - t) * M.bipod.at];
+  const legs = () => {
+    for (const s of [-1, 1]) line3s(ctx, T.P(...at), T.P(M.bipod.x, s * M.bipod.spread, 0), shade(base, 0.7), Math.max(1, 0.035 * z));
+    // Richtaufsatz und Querstange
+    line3s(ctx, T.P(M.bipod.x * 0.85, -M.bipod.spread * 0.7, 0.25), T.P(M.bipod.x * 0.85, M.bipod.spread * 0.7, 0.25), shade(base, 0.7), Math.max(0.8, 0.025 * z));
+    T.beam(ctx, [at[0] - 0.05, 0, at[2] - 0.06], [at[0] + 0.05, 0, at[2] - 0.06], 0.1, 0.05, shade(base, 0.8));
+  };
+  const tube = () => {
+    line3s(ctx, T.P(0, 0, t), T.P(...top), shade(base, 0.8), Math.max(1.5, M.tube.od * z));
+    const m = T.P(...top);
+    ctx.fillStyle = "#151411";
+    ctx.beginPath();
+    ctx.arc(m.x, m.y, Math.max(1, M.tube.od * 0.4 * z), 0, Math.PI * 2);
+    ctx.fill();
+    if (firing) flash(ctx, m.x, m.y - 0.2 * z, 0.9 * z);
+  };
+  if (F.ca * V.x + F.sa * V.y > 0) { tube(); legs(); } else { legs(); tube(); }
+  return true;
+}
+
+/** Krad mit Seitenwagen nach vehiclegeo.json */
+export function drawBikeModel(ctx: CanvasRenderingContext2D, cam: Camera, u: { def: UnitDef; side: Nation; x: number; y: number; heading: number; moving?: boolean }, E: number, t: number) {
+  const G = WSPECS[u.def.id] ?? WSPECS.de_krad;
+  if (!G) return;
+  const F = frame(u as VehState, E);
+  const z = cam.zoom * E;
+  drawWheeled(ctx, cam, u as VehState, F, G, E, u.heading, false, false, z > 7, z, PAL[u.side].gun, PAL[u.side].dark, t);
+}
+
+/** Pferd: Rumpf, Hals und Kopf als Seitenrisse, in Schichten quer gestapelt und zur Mitte gerundet; Beine mit Gelenk */
+const HORSE = (GEO as unknown as { _pferd: { body: V2[]; neck: V2[]; bodyHW: number; neckHW: number; legs: number[]; legY: number } })._pferd;
+const HORSE_BODY = HORSE.body, HORSE_NECK = HORSE.neck;
+export function drawHorseModel(ctx: CanvasRenderingContext2D, cam: Camera, x: number, y: number, face: number, col: string, k: number, moving: boolean, E: number) {
+  const F = frame({ x, y, heading: face } as VehState, E);
+  const T = tools(cam, F, E);
+  const z = cam.zoom * E;
+  const now = performance.now() / 1000;
+  const ph = now * (moving ? 7 : 0) + k;
+  const legs = (s: number) => {
+    for (const [lx, o] of [[HORSE.legs[0], 0], [HORSE.legs[1], Math.PI]] as [number, number][]) {
+      const sw = moving ? Math.sin(ph + o + (s > 0 ? Math.PI / 2 : 0)) * 0.22 : 0;
+      const knee: [number, number, number] = [lx + sw * 0.5 + (lx < 0 ? -0.08 : 0), s * 0.16, 0.5];
+      T.beam(ctx, [lx, s * 0.16, 1.0], knee, 0.07, 0.07, shade(col, s === F.side ? 0.92 : 0.7));
+      T.beam(ctx, knee, [lx + sw, s * 0.16, 0.08], 0.04, 0.045, shade(col, s === F.side ? 0.85 : 0.62));
+      const hoof = T.P(lx + sw, s * 0.16, 0.04);
+      ctx.fillStyle = "#1d1814";
+      ctx.fillRect(hoof.x - 0.06 * z, hoof.y - 0.05 * z, 0.12 * z, 0.07 * z);
+    }
+  };
+  onGround(ctx, cam, x + 0.5 * E, y + 0.4 * E, face, 0, () => {
+    ctx.fillStyle = "rgba(15,20,12,0.3)";
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 1.25 * E, 0.4 * E, 0, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  const loft = (prof: V2[], hw: number, c: string) => {
+    const cx = prof.reduce((a, p) => a + p[0], 0) / prof.length, ch = prof.reduce((a, p) => a + p[1], 0) / prof.length;
+    const n = 6;
+    const sd = F.side;
+    // von der fernen zur nahen Seite; die Mittelschicht zuletzt hell, damit der Körper rund wirkt
+    for (let i = 0; i <= n; i++) {
+      const t = -1 + (2 * i) / n;
+      const yy = -sd * t * hw;
+      const f = 0.6 + 0.4 * Math.sqrt(Math.max(0, 1 - t * t));
+      const pts = prof.map(([px, ph2]) => T.P(cx + (px - cx) * (0.9 + 0.1 * f), yy, ch + (ph2 - ch) * f));
+      for (const q of pts) T.seen.push(q);
+      fillPoly(ctx, pts, shade(c, 0.62 + 0.42 * Math.max(0, -t * 0.4 + 0.6 * f)));
+    }
+  };
+  legs(-F.side);
+  const headFirst = F.ca * V.x + F.sa * V.y < 0; // Kopf vom Betrachter weg: Kopf zuerst
+  if (headFirst) loft(HORSE_NECK, HORSE.neckHW, col);
+  // Schweif auf der fernen Seite des Rumpfs
+  const tw = moving ? Math.sin(ph * 0.5) * 0.08 : 0;
+  line3s(ctx, T.P(-0.98, 0, 1.4), T.P(-1.15, tw, 0.72), "#1e1611", Math.max(1, 0.08 * z));
+  loft(HORSE_BODY, HORSE.bodyHW, col);
+  if (!headFirst) loft(HORSE_NECK, HORSE.neckHW, col);
+  // Mähne
+  line3s(ctx, T.P(0.62, 0, 1.56), T.P(1.2, 0, 1.8), "#1e1611", Math.max(1, 0.06 * z));
+  // Sattel mit Decke
+  T.hexa(ctx, [[-0.36, -0.31, 1.32], [0.2, -0.31, 1.32], [0.2, 0.31, 1.32], [-0.36, 0.31, 1.32], [-0.36, -0.24, 1.48], [0.2, -0.24, 1.48], [0.2, 0.24, 1.48], [-0.36, 0.24, 1.48]], "#3a2a1c");
+  legs(F.side);
 }

@@ -40,6 +40,18 @@ Keine Namen, Grafiken oder Werte aus Defilade oder Steel Division.
   Sehklappen an der Aufbaufront, Sehklappen an den Aufbauseiten, Scheinwerfer auf den Kotflügeln, Abschleppösen.
   Kotflügel laufen vorn schräg nach unten aus (fender.drop), bei allen Kettenfahrzeugen. Pz II, 38(t) und 7TP mit
   vorstehender Fahrersehklappe und Scheinwerfern, 7TP und Pz II mit Rohrwiege.
+- **0.19 Alle Einheiten aus Daten und Rissen**: Geschütze, Granatwerfer, Handwaffen, Pferd und Krad stehen jetzt
+  wie die Fahrzeuge in src/data/vehiclegeo.json (Typen "gun", "mortar", Tabellen "_waffen" und "_pferd"), mit Quellen
+  bzw. markierten Schätzungen. tools/risse.py zeichnet sie massstäblich (Seite, Draufsicht in Feuerstellung, Front;
+  Waffen nebeneinander, Pferd im Seitenriss) und vergleicht Länge mit Quelle: PaK 36 3,30 m (Quelle 3,40),
+  leFH 18 6,01 m (6,03), Bofors 3,05 m (3,04), 100 mm 5,45 m (5,48). Spielmodelle: drawGunModel (Räder mit Speichen
+  bzw. Scheibenrädern, Spreiz-, Kasten- oder Einholmlafette, Sporne, geneigter Schild mit Visierausschnitt, Wiege,
+  Verschluss, Rohr nach Kaliberlänge, in Fahrt zusammengelegte Holme), drawMortarModel, drawHorseModel (Rumpf, Hals
+  und Kopf als quer geschichtete Seitenrisse, gerundet; Beine mit Gelenk im Schritt bzw. Galopp), Krad als Gespann
+  mit Boxerzylindern, Seitenwagen rechts und drei sitzenden Männern. Reiter und Kradbesatzung sitzen
+  (neue Sitzhaltung in isoMan). Handwaffen werden aus Abschnitten gezeichnet (Holz, Stahl, Kühlmantel, Bakelit),
+  mit Zweibein, Gurttrommel, Kastenmagazin, Gurt, Lafette; Längen aus den Daten (Kar98k 1,11 m, MG 34 1,22 m,
+  Ur 1,76 m). Fahrzeuge: Bordwerkzeug (Spaten, Axt, Wagenheberklotz, Feuerlöscher) und gewölbte Laufrollenscheiben.
 - **0.17 Fahrzeuge lesbarer**: Stärkeres Licht (Dach hell, Sonnenseite mittel, Schattenseite deutlich dunkler),
   Seitenwände mit Verlauf nach unten und Schmutz in Bodennähe, helle Oberkanten an Dachflächen und Turmdach, feine
   Körnung, Lüftungsgitter als Rahmen mit feinen Lamellen statt grober Streifen, Schalldämpfer dunkel. Jedes Fahrzeug

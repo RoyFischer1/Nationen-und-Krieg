@@ -171,7 +171,7 @@ def draw_wheeled(key, g):
     o.append(f'<line x1="{X(-L / 2 - 0.3)}" y1="{Ys(0)}" x2="{X(L / 2 + 1.4)}" y2="{Ys(0)}" stroke="#777" stroke-width="1" stroke-dasharray="4 3"/>')
     for b in g["blocks"]:
         o.append(svg_poly(b["prof"], X, Ys, COLS.get(b.get("c", "body"))))
-    for x in wh["axles"]:
+    for x in wh["axles"] + [p[0] for p in wh.get("list", [])]:
         o.append(f'<circle cx="{X(x)}" cy="{Ys(wh["r"])}" r="{wh["r"] * S}" fill="#4a4844" stroke="#222"/>')
         o.append(f'<circle cx="{X(x)}" cy="{Ys(wh["r"])}" r="{wh["r"] * S * 0.6}" fill="#a29f97" stroke="#222" stroke-width="0.6"/>')
     for p in g.get("parts", []):
@@ -184,10 +184,13 @@ def draw_wheeled(key, g):
             for k in ([0, 1] if wh["dual"][i] else [0]):
                 yc = s * (wh["gauge"] / 2 - k * wh["w"] * 1.05)
                 o.append(f'<rect x="{X(x - wh["r"])}" y="{Yt(yc - wh["w"] / 2)}" width="{2 * wh["r"] * S}" height="{wh["w"] * S}" fill="#4a4844" stroke="#222"/>')
+    for x, yc in wh.get("list", []):
+        o.append(f'<rect x="{X(x - wh["r"])}" y="{Yt(yc - wh["w"] / 2)}" width="{2 * wh["r"] * S}" height="{wh["w"] * S}" fill="#4a4844" stroke="#222"/>')
     for b in g["blocks"]:
         bx = [p[0] for p in b["prof"]]
         hw = max(b["hw"], b.get("top", 0))
-        o.append(f'<rect x="{X(min(bx))}" y="{Yt(-hw)}" width="{(max(bx) - min(bx)) * S}" height="{2 * hw * S}" fill="{COLS.get(b.get("c", "body"))}" fill-opacity="0.85" stroke="#222"/>')
+        y0b, y1b = b.get("y", [-hw, hw])
+        o.append(f'<rect x="{X(min(bx))}" y="{Yt(y0b)}" width="{(max(bx) - min(bx)) * S}" height="{(y1b - y0b) * S}" fill="{COLS.get(b.get("c", "body"))}" fill-opacity="0.85" stroke="#222"/>')
         if "top" in b:
             tw_ = b["top"] if b["top"] < b["hw"] else b["hw"]
             o.append(f'<rect x="{X(min(bx))}" y="{Yt(-tw_)}" width="{(max(bx) - min(bx)) * S}" height="{2 * tw_ * S}" fill="none" stroke="#555" stroke-dasharray="3 2"/>')
@@ -305,9 +308,174 @@ def end_view(g, rear, ox, oy, W, Hm):
     return out
 
 
+def head(o, mx, title, w_px, h_px, note):
+    o += [f'<svg xmlns="http://www.w3.org/2000/svg" width="{w_px:.0f}" height="{h_px:.0f}" font-family="Inter,Arial,sans-serif">',
+          '<defs><marker id="a" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,2 L10,5 L0,8 z" fill="#a33"/></marker></defs>',
+          '<rect width="100%" height="100%" fill="#f6f3ea"/>',
+          f'<text x="{mx}" y="28" font-size="20" font-weight="700" fill="#222">{title}</text>',
+          f'<text x="{mx}" y="46" font-size="12" fill="#555">{note}</text>']
+
+
+def info_lines(o, g, h_px, mx, extra=()):
+    lines = list(extra)
+    for k2, v in g.get("quellen", {}).items():
+        if k2.startswith("_"):
+            lines.append("Hinweis: " + str(v))
+        else:
+            lines.append(f"Quelle {k2}: {v}")
+    for k2, v in g.get("est", {}).items():
+        lines.append(f"geschätzt {k2}: {v}")
+    for i, line in enumerate(lines):
+        o.append(f'<text x="{mx}" y="{h_px - 16 - (len(lines) - 1 - i) * 15}" font-size="12" fill="#333">{line}</text>')
+
+
+def draw_gun(key, g):
+    """Geschütz: Seitenansicht, Draufsicht in Feuerstellung, Frontansicht."""
+    Wd, B, TR, SH = g["wheels"], g["barrel"], g["trail"], g["shield"]
+    xmin = TR["x0"] - TR["len"] - 0.2
+    xmax = B["x0"] + B["len"] + 0.2
+    L = xmax - xmin
+    Hs = max(p[1] for p in SH["prof"])
+    Wt = max(Wd["y"] + Wd["w"] / 2, TR.get("spread", 0.3) + 0.2) * 2
+    mx, my = 70, 70
+    side_h, top_h, end_h = (Hs + 0.5) * S, (Wt + 0.5) * S, (Hs + 0.5) * S
+    w_px = max((L + 1.6) * S + 2 * mx, 900)
+    h_px = side_h + top_h + end_h + 3 * my + 120
+    X = lambda x: mx + (x - xmin) * S
+    Ys = lambda h: my + side_h - h * S
+    y0t = my * 2 + side_h
+    Yt = lambda y: y0t + (Wt / 2 + 0.25 + y) * S
+    o = []
+    head(o, mx, g["name"], w_px, h_px, f"Massstab {S} px = 1 m · oben Seitenansicht von rechts, Mitte Draufsicht in Feuerstellung, unten Front · Mündung rechts")
+    o.append(f'<line x1="{X(xmin)}" y1="{Ys(0)}" x2="{X(xmax)}" y2="{Ys(0)}" stroke="#777" stroke-dasharray="4 3"/>')
+    # Seite: Holm, Schild (Kante), Rohr, Rad
+    h0 = g["axle"]["h"] * 0.9
+    L2 = TR["len"]
+    o.append(svg_poly([(TR["x0"], h0 + TR["t"] / 2), (TR["x0"] - L2, TR["t"]), (TR["x0"] - L2, 0), (TR["x0"], h0 - TR["t"] / 2)], X, Ys, COLS["dark"]))
+    if TR.get("spade"):
+        o.append(svg_poly([(TR["x0"] - L2 - 0.05, 0), (TR["x0"] - L2 + 0.08, 0), (TR["x0"] - L2 + 0.08, 0.3), (TR["x0"] - L2 - 0.05, 0.3)], X, Ys, COLS["metal"]))
+    c0, c1, cr = B["cradle"]
+    o.append(svg_poly([(c0, B["h"] - B["od"] * 0.6 - cr * 0.8), (c1, B["h"] - B["od"] * 0.6 - cr * 0.8), (c1, B["h"] - B["od"] * 0.6 + cr * 0.8), (c0, B["h"] - B["od"] * 0.6 + cr * 0.8)], X, Ys, COLS["dark"]))
+    o.append(svg_poly([(B["x0"], B["h"] - B["od"] / 2), (B["x0"] + B["len"], B["h"] - B["od"] / 2), (B["x0"] + B["len"], B["h"] + B["od"] / 2), (B["x0"], B["h"] + B["od"] / 2)], X, Ys, COLS["metal"]))
+    hmin = min(p[1] for p in SH["prof"])
+    o.append(f'<line x1="{X(SH["x"])}" y1="{Ys(hmin)}" x2="{X(SH["x"] - SH["lean"] * (Hs - hmin))}" y2="{Ys(Hs)}" stroke="#222" stroke-width="5"/>')
+    o.append(f'<circle cx="{X(0)}" cy="{Ys(Wd["r"])}" r="{Wd["r"] * S}" fill="{COLS["wood"] if Wd["spokes"] else COLS["rubber"]}" stroke="#222"/>')
+    for k in range(Wd["spokes"]):
+        a = k / Wd["spokes"] * 2 * math.pi
+        o.append(f'<line x1="{X(0)}" y1="{Ys(Wd["r"])}" x2="{X(math.cos(a) * Wd["r"] * 0.88)}" y2="{Ys(Wd["r"] + math.sin(a) * Wd["r"] * 0.88)}" stroke="#5a4a32" stroke-width="2"/>')
+    o.append(dim(X(B["x0"]), Ys(B["h"]) - 18, X(B["x0"] + B["len"]), Ys(B["h"]) - 18, f"Rohr {B['len']:.3f} m (L/{B['len'] / B['bore']:.0f})"))
+    o.append(dim(X(xmax) + 10, Ys(0), X(xmax) + 10, Ys(Hs), f"Höhe {Hs:.2f} m", vertical=True))
+    o.append(dim(X(TR["x0"] - L2), Ys(-0.2), X(B["x0"] + B["len"]), Ys(-0.2), f"Länge {B['x0'] + B['len'] - TR['x0'] + L2:.2f} m", off=34))
+    # Draufsicht
+    for s_ in (-1, 1):
+        ey = s_ * TR.get("spread", 0)
+        if TR["kind"] == "split":
+            dx, dy = -L2, ey - s_ * 0.12
+            ln = math.hypot(dx, dy)
+            nx, ny = -dy / ln * TR["w"] / 2, dx / ln * TR["w"] / 2
+            o.append(svg_poly([(TR["x0"] - nx, s_ * 0.12 - ny), (TR["x0"] - L2 - nx, ey - ny), (TR["x0"] - L2 + nx, ey + ny), (TR["x0"] + nx, s_ * 0.12 + ny)], X, Yt, COLS["dark"]))
+        o.append(f'<rect x="{X(-Wd["r"])}" y="{Yt(s_ * Wd["y"] - Wd["w"] / 2)}" width="{2 * Wd["r"] * S}" height="{Wd["w"] * S}" fill="#4a4844" stroke="#222"/>')
+    if TR["kind"] != "split":
+        o.append(svg_poly([(TR["x0"], -TR["w"] / 2), (TR["x0"] - L2, -TR["w"] / 2), (TR["x0"] - L2, TR["w"] / 2), (TR["x0"], TR["w"] / 2)], X, Yt, COLS["dark"]))
+    o.append(f'<rect x="{X(-0.05)}" y="{Yt(-Wd["y"])}" width="{0.1 * S}" height="{2 * Wd["y"] * S}" fill="{COLS["metal"]}" stroke="#222"/>')
+    ys = [p[0] for p in SH["prof"]]
+    o.append(f'<rect x="{X(SH["x"] - SH["lean"] * (Hs - hmin))}" y="{Yt(min(ys))}" width="{max(3, SH["lean"] * (Hs - hmin) * S)}" height="{(max(ys) - min(ys)) * S}" fill="#444" stroke="#222"/>')
+    o.append(f'<rect x="{X(B["x0"])}" y="{Yt(-B["od"] / 2)}" width="{B["len"] * S}" height="{B["od"] * S}" fill="{COLS["metal"]}" stroke="#222"/>')
+    o.append(dim(X(xmax) + 10, Yt(-Wt / 2), X(xmax) + 10, Yt(Wt / 2), f"Spreizung {Wt:.2f} m", vertical=True))
+    # Front
+    ox = mx + 1.2 * S
+    ey0 = y0t + top_h + my
+    F = lambda y: ox + (y + Wt / 2) * S
+    Ye = lambda h: ey0 + (Hs + 0.2) * S - h * S
+    for s_ in (-1, 1):
+        o.append(f'<rect x="{F(s_ * Wd["y"] - Wd["w"] / 2)}" y="{Ye(2 * Wd["r"])}" width="{Wd["w"] * S}" height="{2 * Wd["r"] * S}" fill="#4a4844" stroke="#222"/>')
+    o.append(svg_poly(SH["prof"], F, Ye, COLS["body"]))
+    o.append(f'<circle cx="{F(0)}" cy="{Ye(B["h"])}" r="{max(2, B["od"] / 2 * S)}" fill="#333" stroke="#111"/>')
+    o.append(dim(F(min(ys)), Ye(-0.15), F(max(ys)), Ye(-0.15), f"Schild {max(ys) - min(ys):.2f} m", off=30))
+    info_lines(o, g, h_px, ox + (Wt + 0.6) * S)
+    o.append("</svg>")
+    (OUT / f"{key}.svg").write_text("\n".join(o))
+    return {"key": key, "loop": 0, "contact": 0, "h": Hs, "w": w_px, "hpx": h_px}
+
+
+def draw_mortar(key, g):
+    Bp, T_, Bi = g["base"], g["tube"], g["bipod"]
+    a = math.radians(T_["angle"])
+    top = (math.cos(a) * T_["len"], Bp["t"] + math.sin(a) * T_["len"])
+    at = (top[0] * Bi["at"], Bp["t"] + (top[1] - Bp["t"]) * Bi["at"])
+    mx, my = 70, 70
+    w_px, h_px = 900, (top[1] + 0.4) * S + (2 * Bi["spread"] + 0.5) * S + 3 * my + 80
+    X = lambda x: mx + 200 + (x + 0.5) * S
+    Ys = lambda h: my + (top[1] + 0.3) * S - h * S
+    y0t = my * 2 + (top[1] + 0.3) * S
+    Yt = lambda y: y0t + (Bi["spread"] + 0.25 + y) * S
+    o = []
+    head(o, mx, g["name"], w_px, h_px, f"Massstab {S} px = 1 m · Seitenansicht, darunter Draufsicht · Rohr unter {T_['angle']}°")
+    o.append(f'<line x1="{X(-0.5)}" y1="{Ys(0)}" x2="{X(1.4)}" y2="{Ys(0)}" stroke="#777" stroke-dasharray="4 3"/>')
+    o.append(svg_poly([(-Bp["l"] / 2, 0), (Bp["l"] / 2, 0), (Bp["l"] / 2, Bp["t"]), (-Bp["l"] / 2, Bp["t"])], X, Ys, COLS["dark"]))
+    o.append(f'<line x1="{X(0)}" y1="{Ys(Bp["t"])}" x2="{X(top[0])}" y2="{Ys(top[1])}" stroke="#555" stroke-width="{T_["od"] * S}"/>')
+    o.append(f'<line x1="{X(at[0])}" y1="{Ys(at[1])}" x2="{X(Bi["x"])}" y2="{Ys(0)}" stroke="#333" stroke-width="3"/>')
+    o.append(dim(X(top[0]) + 30, Ys(Bp["t"]), X(top[0]) + 30, Ys(top[1]), f"Rohr {T_['len']:.3f} m", vertical=True))
+    o.append(f'<rect x="{X(-Bp["l"] / 2)}" y="{Yt(-Bp["w"] / 2)}" width="{Bp["l"] * S}" height="{Bp["w"] * S}" fill="{COLS["dark"]}" stroke="#222"/>')
+    for s_ in (-1, 1):
+        o.append(f'<line x1="{X(at[0])}" y1="{Yt(0)}" x2="{X(Bi["x"])}" y2="{Yt(s_ * Bi["spread"])}" stroke="#333" stroke-width="3"/>')
+    o.append(f'<line x1="{X(0)}" y1="{Yt(0)}" x2="{X(top[0])}" y2="{Yt(0)}" stroke="#555" stroke-width="{T_["od"] * S}"/>')
+    info_lines(o, g, h_px, mx)
+    o.append("</svg>")
+    (OUT / f"{key}.svg").write_text("\n".join(o))
+    return {"key": key, "loop": 0, "contact": 0, "h": top[1], "w": w_px, "hpx": h_px}
+
+
+def draw_weapons():
+    """Handwaffen massstäblich nebeneinander, dazu das Pferd im Seitenriss."""
+    Wp = GEO["_waffen"]
+    names = [k for k in Wp if not k.startswith("_")]
+    mx, my, Sw = 70, 70, 300
+    rows = len(names)
+    hp = GEO["_pferd"]
+    h_px = my + rows * 60 + 80 + 2.3 * S + 60
+    w_px = mx + 1.9 * Sw + 260
+    o = []
+    head(o, mx, "Handwaffen und Pferd 1939", w_px, h_px, f"Waffen {Sw} px = 1 m (Kolben links, Mündung rechts) · Pferd {S} px = 1 m")
+    mats = {"wood": "#8a6a44", "metal": "#3a3a36", "jacket": "#55554e", "bakelite": "#4a3a30"}
+    for i, n in enumerate(names):
+        w = Wp[n]
+        y = my + 40 + i * 60
+        o.append(f'<text x="{mx}" y="{y + 4}" font-size="13" fill="#222">{n}</text>')
+        x0 = mx + 220
+        for f0, f1, th, m in w["seg"]:
+            o.append(f'<rect x="{x0 + f0 * w["len"] * Sw:.1f}" y="{y - th * Sw / 2:.1f}" width="{(f1 - f0) * w["len"] * Sw:.1f}" height="{max(2, th * Sw):.1f}" fill="{mats.get(m, "#333")}" stroke="#111" stroke-width="0.5"/>')
+        if "bipod" in w:
+            bx = x0 + w["bipod"] * w["len"] * Sw
+            o.append(f'<line x1="{bx}" y1="{y}" x2="{bx - 10}" y2="{y + 24}" stroke="#222" stroke-width="2"/><line x1="{bx}" y1="{y}" x2="{bx + 10}" y2="{y + 24}" stroke="#222" stroke-width="2"/>')
+        o.append(f'<text x="{x0 + w["len"] * Sw + 12}" y="{y + 4}" font-size="12" fill="#a33">{w["len"]:.3f} m</text>')
+        if "quelle" in w:
+            o.append(f'<text x="{x0 + w["len"] * Sw + 80}" y="{y + 4}" font-size="11" fill="#555">{w["quelle"]}</text>')
+    yb = my + rows * 60 + 60
+    X = lambda x: mx + 220 + (x + 1.1) * S
+    Ys = lambda h: yb + 2.1 * S - h * S
+    o.append(svg_poly(hp["body"], X, Ys, "#9a7a5a"))
+    o.append(svg_poly(hp["neck"], X, Ys, "#9a7a5a"))
+    for lx in hp["legs"]:
+        o.append(f'<line x1="{X(lx)}" y1="{Ys(1.0)}" x2="{X(lx)}" y2="{Ys(0)}" stroke="#6a5038" stroke-width="{0.12 * S}"/>')
+    sd = hp["saddle"]
+    o.append(svg_poly([(sd[0], sd[2]), (sd[1], sd[2]), (sd[1], sd[3]), (sd[0], sd[3])], X, Ys, "#5a4632"))
+    o.append(f'<line x1="{X(-1.1)}" y1="{Ys(0)}" x2="{X(1.8)}" y2="{Ys(0)}" stroke="#777" stroke-dasharray="4 3"/>')
+    wh = max(p[1] for p in hp["body"])
+    o.append(dim(X(1.9), Ys(0), X(1.9), Ys(wh), f"Widerrist {wh:.2f} m", vertical=True))
+    o.append(f'<text x="{mx}" y="{yb + 20}" font-size="13" fill="#222">Pferd</text>')
+    o.append("</svg>")
+    (OUT / "_waffen.svg").write_text("\n".join(o))
+    return {"key": "_waffen", "loop": 0, "contact": 0, "h": wh, "w": w_px, "hpx": h_px}
+
+
 def draw(key, g):
     if g.get("type") == "wheeled":
         return draw_wheeled(key, g)
+    if g.get("type") == "gun":
+        return draw_gun(key, g)
+    if g.get("type") == "mortar":
+        return draw_mortar(key, g)
     q = g["quellen"]
     L, W, H = q["L"], q["W"], q["H"]
     r = g["run"]
@@ -444,7 +612,7 @@ def draw(key, g):
 
 def main():
     OUT.mkdir(parents=True, exist_ok=True)
-    res = [draw(k, v) for k, v in GEO.items() if not k.startswith("_")]
+    res = [draw(k, v) for k, v in GEO.items() if not k.startswith("_")] + [draw_weapons()]
     html = ["<!doctype html><meta charset=utf-8><body style='margin:0;background:#ddd'>"]
     for r in res:
         html.append(f"<div style='margin:8px;display:inline-block'><img src='{r['key']}.svg'></div>")

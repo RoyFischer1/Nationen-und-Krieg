@@ -3455,5 +3455,1169 @@
     "c": "dark"
    }
   ]
+ },
+ "de_pak36": {
+  "type": "gun",
+  "name": "3,7 cm PaK 36",
+  "quellen": {
+   "L": 3.4,
+   "W": 1.65,
+   "H": 1.17,
+   "rohr": 1.665,
+   "_L": "3,40 m Gesamtlänge (eine andere Quelle nennt 3,04 m)",
+   "_raeder": "Magnesium-Scheibenräder mit Luftreifen (motorisierte Ausführung)"
+  },
+  "wheels": {
+   "r": 0.33,
+   "w": 0.13,
+   "y": 0.76,
+   "spokes": 0,
+   "tyre": "rubber"
+  },
+  "trail": {
+   "kind": "split",
+   "x0": -0.15,
+   "len": 2.0,
+   "spread": 0.95,
+   "w": 0.1,
+   "t": 0.12,
+   "spade": true
+  },
+  "shield": {
+   "x": 0.38,
+   "lean": 0.14,
+   "prof": [
+    [
+     -0.82,
+     0.36
+    ],
+    [
+     0.82,
+     0.36
+    ],
+    [
+     0.82,
+     1.0
+    ],
+    [
+     0.55,
+     1.17
+    ],
+    [
+     0.12,
+     1.17
+    ],
+    [
+     0.12,
+     0.86
+    ],
+    [
+     -0.12,
+     0.86
+    ],
+    [
+     -0.12,
+     1.17
+    ],
+    [
+     -0.55,
+     1.17
+    ],
+    [
+     -0.82,
+     1.0
+    ]
+   ]
+  },
+  "barrel": {
+   "h": 0.8,
+   "x0": -0.5,
+   "len": 1.665,
+   "bore": 0.037,
+   "od": 0.09,
+   "cradle": [
+    -0.5,
+    0.55,
+    0.07
+   ],
+   "elev": 2
+  },
+  "axle": {
+   "h": 0.33,
+   "w": 0.06
+  }
+ },
+ "pl_bofors": {
+  "type": "gun",
+  "name": "37 mm armata ppanc wz. 36 (Bofors)",
+  "quellen": {
+   "L": 3.04,
+   "W": 1.09,
+   "H": 1.03,
+   "rohr": 1.665,
+   "_hinweis": "Schild mit klappbaren unteren Teilen; Polster auf den Holmen für die Bedienung"
+  },
+  "wheels": {
+   "r": 0.3,
+   "w": 0.12,
+   "y": 0.48,
+   "spokes": 0,
+   "tyre": "rubber"
+  },
+  "trail": {
+   "kind": "split",
+   "x0": -0.1,
+   "len": 1.85,
+   "spread": 0.75,
+   "w": 0.09,
+   "t": 0.11,
+   "spade": true,
+   "pads": true
+  },
+  "shield": {
+   "x": 0.3,
+   "lean": 0.12,
+   "prof": [
+    [
+     -0.52,
+     0.18
+    ],
+    [
+     0.52,
+     0.18
+    ],
+    [
+     0.52,
+     0.9
+    ],
+    [
+     0.32,
+     1.03
+    ],
+    [
+     0.1,
+     1.03
+    ],
+    [
+     0.1,
+     0.72
+    ],
+    [
+     -0.1,
+     0.72
+    ],
+    [
+     -0.1,
+     1.03
+    ],
+    [
+     -0.32,
+     1.03
+    ],
+    [
+     -0.52,
+     0.9
+    ]
+   ]
+  },
+  "barrel": {
+   "h": 0.66,
+   "x0": -0.55,
+   "len": 1.665,
+   "bore": 0.037,
+   "od": 0.085,
+   "cradle": [
+    -0.55,
+    0.5,
+    0.065
+   ],
+   "elev": 2
+  },
+  "axle": {
+   "h": 0.3,
+   "w": 0.06
+  }
+ },
+ "de_lefh18": {
+  "type": "gun",
+  "name": "10,5 cm leFH 18",
+  "quellen": {
+   "L": 6.03,
+   "W": 1.98,
+   "H": 1.88,
+   "rohr": 2.941,
+   "_raeder": "1939 bei bespannten Batterien Holzspeichenräder mit Stahlreifen; Spreizlafette mit genieteten Kastenholmen und grossen Klappspornen"
+  },
+  "wheels": {
+   "r": 0.65,
+   "w": 0.1,
+   "y": 0.92,
+   "spokes": 12,
+   "tyre": "steel"
+  },
+  "trail": {
+   "kind": "split",
+   "x0": -0.35,
+   "len": 3.72,
+   "spread": 1.25,
+   "w": 0.16,
+   "t": 0.24,
+   "spade": true
+  },
+  "shield": {
+   "x": 0.45,
+   "lean": 0.12,
+   "prof": [
+    [
+     -0.95,
+     0.72
+    ],
+    [
+     0.95,
+     0.72
+    ],
+    [
+     0.95,
+     1.6
+    ],
+    [
+     0.75,
+     1.88
+    ],
+    [
+     0.16,
+     1.88
+    ],
+    [
+     0.16,
+     1.45
+    ],
+    [
+     -0.16,
+     1.45
+    ],
+    [
+     -0.16,
+     1.88
+    ],
+    [
+     -0.75,
+     1.88
+    ],
+    [
+     -0.95,
+     1.6
+    ]
+   ]
+  },
+  "barrel": {
+   "h": 1.2,
+   "x0": -1.0,
+   "len": 2.941,
+   "bore": 0.105,
+   "od": 0.2,
+   "cradle": [
+    -1.0,
+    0.9,
+    0.14
+   ],
+   "elev": 6
+  },
+  "axle": {
+   "h": 0.65,
+   "w": 0.08
+  }
+ },
+ "pl_75": {
+  "type": "gun",
+  "name": "75 mm armata wz. 1897",
+  "quellen": {
+   "rohr": 2.69,
+   "_hinweis": "Masse ausser Rohrlänge geschätzt; Holzspeichenräder, Einholmlafette, lange Rücklaufbremse unter dem Rohr"
+  },
+  "est": {
+   "L": 4.4,
+   "W": 1.7,
+   "H": 1.6
+  },
+  "wheels": {
+   "r": 0.67,
+   "w": 0.09,
+   "y": 0.76,
+   "spokes": 14,
+   "tyre": "steel"
+  },
+  "trail": {
+   "kind": "pole",
+   "x0": -0.3,
+   "len": 2.6,
+   "w": 0.16,
+   "t": 0.22,
+   "spade": true
+  },
+  "shield": {
+   "x": 0.35,
+   "lean": 0.06,
+   "prof": [
+    [
+     -0.8,
+     0.62
+    ],
+    [
+     0.8,
+     0.62
+    ],
+    [
+     0.8,
+     1.6
+    ],
+    [
+     0.12,
+     1.6
+    ],
+    [
+     0.12,
+     1.25
+    ],
+    [
+     -0.12,
+     1.25
+    ],
+    [
+     -0.12,
+     1.6
+    ],
+    [
+     -0.8,
+     1.6
+    ]
+   ]
+  },
+  "barrel": {
+   "h": 1.08,
+   "x0": -0.55,
+   "len": 2.69,
+   "bore": 0.075,
+   "od": 0.15,
+   "cradle": [
+    -0.55,
+    2.0,
+    0.11
+   ],
+   "elev": 4
+  },
+  "axle": {
+   "h": 0.67,
+   "w": 0.08
+  }
+ },
+ "pl_100": {
+  "type": "gun",
+  "name": "100 mm haubica wz. 1914/19",
+  "quellen": {
+   "rohr": 2.4,
+   "L": 5.48,
+   "raddurchmesser": 1.3,
+   "_L": "Länge in Feuerstellung",
+   "_raeder": "zwei Holzräder, etwa 4 Fuss 3 Zoll Durchmesser"
+  },
+  "est": {
+   "W": 1.8,
+   "H": 1.8
+  },
+  "wheels": {
+   "r": 0.65,
+   "w": 0.1,
+   "y": 0.84,
+   "spokes": 12,
+   "tyre": "steel"
+  },
+  "trail": {
+   "kind": "box",
+   "x0": -0.35,
+   "len": 3.55,
+   "w": 0.3,
+   "t": 0.25,
+   "spade": true
+  },
+  "shield": {
+   "x": 0.4,
+   "lean": 0.08,
+   "prof": [
+    [
+     -0.88,
+     0.7
+    ],
+    [
+     0.88,
+     0.7
+    ],
+    [
+     0.88,
+     1.72
+    ],
+    [
+     0.18,
+     1.72
+    ],
+    [
+     0.18,
+     1.32
+    ],
+    [
+     -0.18,
+     1.32
+    ],
+    [
+     -0.18,
+     1.72
+    ],
+    [
+     -0.88,
+     1.72
+    ]
+   ]
+  },
+  "barrel": {
+   "h": 1.15,
+   "x0": -0.85,
+   "len": 2.4,
+   "bore": 0.1,
+   "od": 0.2,
+   "cradle": [
+    -0.85,
+    0.95,
+    0.15
+   ],
+   "elev": 10
+  },
+  "axle": {
+   "h": 0.65,
+   "w": 0.08
+  }
+ },
+ "de_grw34": {
+  "type": "mortar",
+  "name": "8 cm Granatwerfer 34",
+  "quellen": {
+   "rohr": 1.143,
+   "kaliber": 0.0814,
+   "gewicht_kg": 62
+  },
+  "base": {
+   "w": 0.52,
+   "l": 0.44,
+   "t": 0.06
+  },
+  "tube": {
+   "len": 1.143,
+   "od": 0.09,
+   "angle": 60
+  },
+  "bipod": {
+   "at": 0.62,
+   "spread": 0.36,
+   "x": 0.62
+  }
+ },
+ "pl_mozdz": {
+  "type": "mortar",
+  "name": "81 mm moździerz wz. 31",
+  "quellen": {
+   "_hinweis": "Bauart Stokes-Brandt; Masse geschätzt"
+  },
+  "base": {
+   "w": 0.5,
+   "l": 0.5,
+   "t": 0.06
+  },
+  "tube": {
+   "len": 1.27,
+   "od": 0.09,
+   "angle": 60
+  },
+  "bipod": {
+   "at": 0.6,
+   "spread": 0.4,
+   "x": 0.66
+  }
+ },
+ "de_krad": {
+  "type": "wheeled",
+  "name": "BMW R 12 mit Seitenwagen",
+  "quellen": {
+   "_hinweis": "Masse geschätzt: Krad etwa 2,1 m lang, Gespann etwa 1,6 m breit; Boxermotor mit seitlich abstehenden Zylindern, Seitenwagen rechts"
+  },
+  "est": {
+   "L": 2.1,
+   "W": 1.6,
+   "H": 1.0
+  },
+  "wheels": {
+   "list": [
+    [
+     0.7,
+     -0.3
+    ],
+    [
+     -0.68,
+     -0.3
+    ],
+    [
+     -0.15,
+     0.82
+    ]
+   ],
+   "r": 0.33,
+   "w": 0.09,
+   "gauge": 0,
+   "axles": [],
+   "dual": []
+  },
+  "blocks": [
+   {
+    "name": "Hinterradkotflügel",
+    "y": [
+     -0.37,
+     -0.23
+    ],
+    "prof": [
+     [
+      -0.95,
+      0.42
+     ],
+     [
+      -0.68,
+      0.7
+     ],
+     [
+      -0.35,
+      0.56
+     ],
+     [
+      -0.4,
+      0.5
+     ],
+     [
+      -0.68,
+      0.62
+     ],
+     [
+      -0.9,
+      0.4
+     ]
+    ],
+    "c": "body",
+    "hw": 0.07
+   },
+   {
+    "name": "Vorderradkotflügel",
+    "y": [
+     -0.36,
+     -0.24
+    ],
+    "prof": [
+     [
+      0.4,
+      0.5
+     ],
+     [
+      0.7,
+      0.7
+     ],
+     [
+      0.98,
+      0.45
+     ],
+     [
+      0.93,
+      0.43
+     ],
+     [
+      0.7,
+      0.63
+     ],
+     [
+      0.45,
+      0.52
+     ]
+    ],
+    "c": "body",
+    "hw": 0.06
+   },
+   {
+    "name": "Rahmen, Motor, Tank",
+    "y": [
+     -0.38,
+     -0.22
+    ],
+    "prof": [
+     [
+      -0.3,
+      0.26
+     ],
+     [
+      0.3,
+      0.26
+     ],
+     [
+      0.42,
+      0.45
+     ],
+     [
+      0.6,
+      0.95
+     ],
+     [
+      0.52,
+      0.98
+     ],
+     [
+      0.4,
+      0.84
+     ],
+     [
+      0.0,
+      0.84
+     ],
+     [
+      -0.32,
+      0.7
+     ],
+     [
+      -0.4,
+      0.45
+     ]
+    ],
+    "c": "dark",
+    "hw": 0.08
+   },
+   {
+    "name": "Boxerzylinder",
+    "y": [
+     -0.6,
+     -0.0
+    ],
+    "prof": [
+     [
+      0.12,
+      0.32
+     ],
+     [
+      0.34,
+      0.32
+     ],
+     [
+      0.34,
+      0.46
+     ],
+     [
+      0.12,
+      0.46
+     ]
+    ],
+    "c": "metal",
+    "hw": 0.3
+   },
+   {
+    "name": "Seitenwagen",
+    "y": [
+     0.55,
+     1.07
+    ],
+    "prof": [
+     [
+      -0.82,
+      0.32
+     ],
+     [
+      0.45,
+      0.32
+     ],
+     [
+      0.88,
+      0.46
+     ],
+     [
+      0.82,
+      0.62
+     ],
+     [
+      0.2,
+      0.7
+     ],
+     [
+      -0.15,
+      0.72
+     ],
+     [
+      -0.6,
+      0.72
+     ],
+     [
+      -0.85,
+      0.6
+     ]
+    ],
+    "c": "body",
+    "hw": 0.26,
+    "taper": [
+     0.62,
+     1.0
+    ]
+   }
+  ],
+  "parts": [
+   {
+    "t": "box",
+    "x": [
+     0.56,
+     0.62
+    ],
+    "y": [
+     -0.62,
+     0.02
+    ],
+    "h": [
+     0.98,
+     1.01
+    ],
+    "c": "metal"
+   },
+   {
+    "t": "cyly",
+    "x": 0.66,
+    "y": [
+     -0.36,
+     -0.24
+    ],
+    "h": 0.78,
+    "r": 0.07,
+    "c": "lamp"
+   },
+   {
+    "t": "box",
+    "x": [
+     -0.38,
+     -0.05
+    ],
+    "y": [
+     -0.42,
+     -0.18
+    ],
+    "h": [
+     0.82,
+     0.88
+    ],
+    "c": "rubber"
+   },
+   {
+    "t": "box",
+    "x": [
+     -0.6,
+     -0.4
+    ],
+    "y": [
+     -0.42,
+     -0.18
+    ],
+    "h": [
+     0.75,
+     0.8
+    ],
+    "c": "rubber"
+   },
+   {
+    "t": "box",
+    "x": [
+     -0.15,
+     0.05
+    ],
+    "y": [
+     -0.2,
+     0.55
+    ],
+    "h": [
+     0.3,
+     0.34
+    ],
+    "c": "metal"
+   },
+   {
+    "t": "box",
+    "x": [
+     0.3,
+     0.36
+    ],
+    "y": [
+     0.6,
+     1.0
+    ],
+    "h": [
+     0.72,
+     0.9
+    ],
+    "c": "glass"
+   },
+   {
+    "t": "box",
+    "x": [
+     -0.6,
+     0.05
+    ],
+    "y": [
+     0.66,
+     0.96
+    ],
+    "h": [
+     0.72,
+     0.735
+    ],
+    "c": "dark"
+   }
+  ]
+ },
+ "_waffen": {
+  "_doc": "Handwaffen, Längen in Metern; Abschnitte als Anteile der Gesamtlänge von der Kolbenkappe zur Mündung",
+  "Kar98k": {
+   "len": 1.11,
+   "seg": [
+    [
+     0,
+     0.6,
+     0.055,
+     "wood"
+    ],
+    [
+     0.36,
+     0.5,
+     0.03,
+     "metal"
+    ],
+    [
+     0.6,
+     1.0,
+     0.025,
+     "metal"
+    ]
+   ],
+   "quelle": "Länge 1110 mm"
+  },
+  "Kb wz. 98a": {
+   "len": 1.25,
+   "seg": [
+    [
+     0,
+     0.62,
+     0.055,
+     "wood"
+    ],
+    [
+     0.34,
+     0.47,
+     0.03,
+     "metal"
+    ],
+    [
+     0.62,
+     1.0,
+     0.025,
+     "metal"
+    ]
+   ],
+   "quelle": "geschätzt: polnische Langbüchse nach Gew. 98"
+  },
+  "Kbk wz. 29": {
+   "len": 1.1,
+   "seg": [
+    [
+     0,
+     0.6,
+     0.055,
+     "wood"
+    ],
+    [
+     0.36,
+     0.5,
+     0.03,
+     "metal"
+    ],
+    [
+     0.6,
+     1.0,
+     0.025,
+     "metal"
+    ]
+   ],
+   "quelle": "geschätzt wie Kar98k"
+  },
+  "MG 34": {
+   "len": 1.219,
+   "seg": [
+    [
+     0,
+     0.22,
+     0.06,
+     "bakelite"
+    ],
+    [
+     0.22,
+     0.45,
+     0.055,
+     "metal"
+    ],
+    [
+     0.45,
+     0.93,
+     0.045,
+     "jacket"
+    ],
+    [
+     0.93,
+     1.0,
+     0.03,
+     "metal"
+    ]
+   ],
+   "bipod": 0.55,
+   "drum": 0.32,
+   "quelle": "Länge 1219 mm"
+  },
+  "MG 34 (Lafette)": {
+   "len": 1.219,
+   "seg": [
+    [
+     0,
+     0.22,
+     0.06,
+     "bakelite"
+    ],
+    [
+     0.22,
+     0.45,
+     0.055,
+     "metal"
+    ],
+    [
+     0.45,
+     0.93,
+     0.045,
+     "jacket"
+    ],
+    [
+     0.93,
+     1.0,
+     0.03,
+     "metal"
+    ]
+   ],
+   "tripod": true,
+   "belt": 0.32
+  },
+  "rkm wz. 28": {
+   "len": 1.11,
+   "seg": [
+    [
+     0,
+     0.3,
+     0.06,
+     "wood"
+    ],
+    [
+     0.3,
+     0.52,
+     0.055,
+     "metal"
+    ],
+    [
+     0.52,
+     1.0,
+     0.03,
+     "metal"
+    ]
+   ],
+   "bipod": 0.93,
+   "mag": 0.44,
+   "quelle": "geschätzt; Zweibein an der Mündung wie beim BAR"
+  },
+  "ckm wz. 30": {
+   "len": 1.25,
+   "seg": [
+    [
+     0,
+     0.18,
+     0.06,
+     "metal"
+    ],
+    [
+     0.18,
+     0.45,
+     0.08,
+     "metal"
+    ],
+    [
+     0.45,
+     0.86,
+     0.065,
+     "jacket"
+    ],
+    [
+     0.86,
+     1.0,
+     0.045,
+     "metal"
+    ]
+   ],
+   "tripod": true,
+   "belt": 0.3,
+   "quelle": "längerer Lauf und deutlich längerer Mündungsfeuerdämpfer als beim Browning-Vorbild"
+  },
+  "Kb ppanc wz. 35 «Ur»": {
+   "len": 1.76,
+   "seg": [
+    [
+     0,
+     0.38,
+     0.06,
+     "wood"
+    ],
+    [
+     0.3,
+     0.42,
+     0.035,
+     "metal"
+    ],
+    [
+     0.38,
+     0.96,
+     0.03,
+     "metal"
+    ],
+    [
+     0.96,
+     1.0,
+     0.045,
+     "metal"
+    ]
+   ],
+   "bipod": 0.55,
+   "quelle": "Länge 1760 mm, Lauf 1200 mm, Mündungsbremse"
+  }
+ },
+ "_pferd": {
+  "_doc": "Pferd der Kavallerie (Widerristhöhe etwa 1,55 m, Rumpflänge etwa 2 m); Seitenrisse x nach vorn, h nach oben",
+  "body": [
+   [
+    -1.0,
+    1.3
+   ],
+   [
+    -0.95,
+    1.05
+   ],
+   [
+    -0.8,
+    0.9
+   ],
+   [
+    -0.5,
+    0.85
+   ],
+   [
+    0.1,
+    0.82
+   ],
+   [
+    0.55,
+    0.88
+   ],
+   [
+    0.8,
+    1.0
+   ],
+   [
+    0.9,
+    1.2
+   ],
+   [
+    0.85,
+    1.35
+   ],
+   [
+    0.6,
+    1.54
+   ],
+   [
+    0.2,
+    1.45
+   ],
+   [
+    -0.3,
+    1.44
+   ],
+   [
+    -0.7,
+    1.5
+   ],
+   [
+    -0.92,
+    1.45
+   ]
+  ],
+  "neck": [
+   [
+    0.62,
+    1.02
+   ],
+   [
+    0.92,
+    1.2
+   ],
+   [
+    1.12,
+    1.45
+   ],
+   [
+    1.48,
+    1.12
+   ],
+   [
+    1.6,
+    1.2
+   ],
+   [
+    1.34,
+    1.72
+   ],
+   [
+    1.24,
+    1.84
+   ],
+   [
+    1.18,
+    1.76
+   ],
+   [
+    0.8,
+    1.62
+   ],
+   [
+    0.5,
+    1.44
+   ]
+  ],
+  "bodyHW": 0.3,
+  "neckHW": 0.11,
+  "legs": [
+   0.6,
+   -0.72
+  ],
+  "legY": 0.16,
+  "saddle": [
+   -0.36,
+   0.2,
+   1.32,
+   1.48
+  ]
  }
 }

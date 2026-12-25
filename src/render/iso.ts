@@ -17,12 +17,12 @@ import type { House, Point, Tree } from "../sim/map";
 import type { Soldier, Work } from "../sim/soldiers";
 import type { Unit, World } from "../sim/world";
 import { ISO_H, type Camera } from "./camera";
-import { drawHouse, weaponLen, type Overlay, type TerrainLayers } from "./renderer";
+import { WEAPONS, drawHouse, weaponLen, type Overlay, type TerrainLayers } from "./renderer";
 import { PAL, drawBarrier, type Palette } from "./sprites";
 import { drawBasesGround, drawFlag, teamColor, zoneLabel } from "./bases";
 import { BUILDINGS, type Building } from "../sim/world";
 import { V, flash, hash, line3, onGround, prism, rect, shade } from "./prim";
-import { drawVehicle } from "./vehicles";
+import { drawBikeModel, drawGunModel, drawHorseModel, drawMortarModel, drawVehicle } from "./vehicles";
 import { drawBarrierPiece, drawProp, drawTreeSprite, propsIn } from "./flora";
 import { TerrainTiles, crossingSpans, grainTexture } from "./terrain";
 import { Effects, bloodPool } from "./effects";
@@ -34,6 +34,7 @@ export const ISO_DETAIL = 0.75;
 /** Vergrösserung der Figuren gegenüber dem Massstab */
 let E_MAN = 2.5;
 let E_VEH = 2.7;
+const HORSE = ["#5a3b24", "#3b2a1c", "#7a5232"];
 /** Blickrichtung (aus der Kamera, für Drehung mit Q/E) */
 /** Nah heran: Figuren fast im echten Massstab wie in Defilade, weiter weg leicht vergrössert */
 function setScale(cam: Camera) {
@@ -140,7 +141,7 @@ function isCrewUnit(u: { def: { look: { kind: string } } }) {
 }
 
 /** liegender Mann (Deckung, verwundet, gefallen, nach dem Wegschleudern), in der Bodenebene */
-function lyingMan(ctx: CanvasRenderingContext2D, cam: Camera, p: Palette, s: Soldier, x: number, y: number, h: number, face: number, wlen: number, firing: boolean, roll: number) {
+function lyingMan(ctx: CanvasRenderingContext2D, cam: Camera, p: Palette, s: Soldier, x: number, y: number, h: number, face: number, wlen: number, firing: boolean, roll: number, wname?: string) {
   const dead = s.state === "dead";
   const down = s.state !== "ok";
   onGround(ctx, cam, x, y, face, h, () => {
@@ -232,18 +233,38 @@ function lyingMan(ctx: CanvasRenderingContext2D, cam: Camera, p: Palette, s: Sol
     }
     if (wlen) {
       const wx = down ? 0.1 : 0.4, wy = down ? 0.5 : 0.04;
-      ctx.strokeStyle = "#5b3e24";
-      ctx.lineWidth = 0.08;
-      ctx.beginPath();
-      ctx.moveTo(wx - 0.35, wy);
-      ctx.lineTo(wx + wlen * 0.45, wy);
-      ctx.stroke();
-      ctx.strokeStyle = "#1c1c16";
-      ctx.lineWidth = 0.05;
-      ctx.beginPath();
-      ctx.moveTo(wx + wlen * 0.4, wy);
-      ctx.lineTo(wx + wlen, wy);
-      ctx.stroke();
+      const Wd = wname ? WEAPONS[wname] : undefined;
+      const a0 = wx - 0.3, a1 = wx + wlen;
+      if (Wd) for (const [f0, f1, th, mat] of Wd.seg) {
+        ctx.strokeStyle = WMAT[mat] ?? WMAT.metal;
+        ctx.lineWidth = th * 1.4;
+        ctx.beginPath();
+        ctx.moveTo(a0 + (a1 - a0) * f0, wy);
+        ctx.lineTo(a0 + (a1 - a0) * f1, wy);
+        ctx.stroke();
+      }
+      else {
+        ctx.strokeStyle = WMAT.wood; ctx.lineWidth = 0.08;
+        ctx.beginPath(); ctx.moveTo(a0, wy); ctx.lineTo(wx + wlen * 0.45, wy); ctx.stroke();
+        ctx.strokeStyle = WMAT.metal; ctx.lineWidth = 0.05;
+        ctx.beginPath(); ctx.moveTo(wx + wlen * 0.4, wy); ctx.lineTo(a1, wy); ctx.stroke();
+      }
+      if (Wd?.tripod && !down) {
+        // Lafette bzw. Dreibein unter dem Gehäuse: zwei Beine nach vorn, eins nach hinten
+        const tx = a0 + (a1 - a0) * 0.35;
+        ctx.strokeStyle = WMAT.metal; ctx.lineWidth = 0.045;
+        ctx.beginPath();
+        ctx.moveTo(tx, wy); ctx.lineTo(tx + 0.45, wy - 0.4);
+        ctx.moveTo(tx, wy); ctx.lineTo(tx + 0.45, wy + 0.4);
+        ctx.moveTo(tx, wy); ctx.lineTo(tx - 0.6, wy);
+        ctx.stroke();
+      }
+      if (Wd?.bipod && !down) {
+        // Zweibein liegt auf: zwei kurze Striche zur Seite
+        const bx = a0 + (a1 - a0) * Wd.bipod;
+        ctx.strokeStyle = WMAT.metal; ctx.lineWidth = 0.03;
+        ctx.beginPath(); ctx.moveTo(bx, wy); ctx.lineTo(bx + 0.08, wy - 0.18); ctx.moveTo(bx, wy); ctx.lineTo(bx + 0.08, wy + 0.18); ctx.stroke();
+      }
       if (firing && !down) {
         ctx.fillStyle = "rgba(255,225,130,0.95)";
         ctx.beginPath();
@@ -259,8 +280,82 @@ function lyingMan(ctx: CanvasRenderingContext2D, cam: Camera, p: Palette, s: Sol
  * Figuren in Defilade und Sudden Strike: Stiefel, Hose, Feldbluse mit Koppel und Patronentaschen,
  * Gepäck, Arme an der Waffe, Holzschaft, Stahlhelm M35 bzw. wz. 31, Schatten nach Südosten.
  */
-function isoMan(ctx: CanvasRenderingContext2D, cam: Camera, p: Palette, s: Soldier, wlen: number, firing: boolean, kneel: boolean, ready = true) {
+/** Handwaffe nach den Abschnitten in vehiclegeo.json (_waffen) entlang von a nach b zeichnen */
+const WMAT: Record<string, string> = { wood: "#6a4628", metal: "#1d1d1a", jacket: "#2a2a26", bakelite: "#2b211b" };
+function drawGunArm(ctx: CanvasRenderingContext2D, a: { x: number; y: number }, b: { x: number; y: number }, name: string | undefined, z: number, legs = false) {
+  const W = name ? WEAPONS[name] : undefined;
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const L = Math.hypot(dx, dy) || 1;
+  const nx = -dy / L, ny = dx / L;
+  ctx.lineCap = "butt";
+  if (!W) {
+    ctx.strokeStyle = WMAT.wood;
+    ctx.lineWidth = Math.max(1.2, 0.09 * z);
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(a.x + dx * 0.55, a.y + dy * 0.55); ctx.stroke();
+    ctx.strokeStyle = WMAT.metal;
+    ctx.lineWidth = Math.max(0.8, 0.05 * z);
+    ctx.beginPath(); ctx.moveTo(a.x + dx * 0.5, a.y + dy * 0.5); ctx.lineTo(b.x, b.y); ctx.stroke();
+    ctx.lineCap = "round";
+    return;
+  }
+  // Kolben unter die Linie, Lauf darauf: Stärke in Metern, auf mindestens einen Pixel
+  for (const [f0, f1, th, mat] of W.seg) {
+    ctx.strokeStyle = WMAT[mat] ?? WMAT.metal;
+    ctx.lineWidth = Math.max(mat === "metal" ? 0.8 : 1.1, th * 1.5 * z);
+    ctx.beginPath();
+    ctx.moveTo(a.x + dx * f0, a.y + dy * f0);
+    ctx.lineTo(a.x + dx * f1, a.y + dy * f1);
+    ctx.stroke();
+    if (mat === "jacket" && z > 10) {
+      // Kühlmantel mit Löchern
+      ctx.fillStyle = "rgba(120,120,110,0.5)";
+      for (let k = 0; k < 6; k++) {
+        const f = f0 + ((k + 0.5) / 6) * (f1 - f0);
+        ctx.fillRect(a.x + dx * f - 0.01 * z, a.y + dy * f - 0.01 * z, Math.max(1, 0.02 * z), Math.max(1, 0.02 * z));
+      }
+    }
+  }
+  // Holzschaft mit hellerer Oberkante
+  if (z > 10) {
+    ctx.strokeStyle = "rgba(255,230,190,0.18)";
+    ctx.lineWidth = Math.max(0.5, 0.02 * z);
+    const s0 = W.seg[0];
+    if (s0[3] === "wood") { ctx.beginPath(); ctx.moveTo(a.x + nx * 0.02 * z, a.y + ny * 0.02 * z - 0.02 * z); ctx.lineTo(a.x + dx * s0[1], a.y + dy * s0[1] - 0.02 * z); ctx.stroke(); }
+  }
+  ctx.strokeStyle = WMAT.metal;
+  ctx.lineWidth = Math.max(0.7, 0.03 * z);
+  if (W.mag) {
+    // Kastenmagazin nach unten (rkm wz. 28)
+    const m = { x: a.x + dx * W.mag, y: a.y + dy * W.mag };
+    ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.lineTo(m.x, m.y + 0.12 * z); ctx.stroke();
+  }
+  if (W.drum) {
+    // Gurttrommel am MG 34
+    const m = { x: a.x + dx * W.drum, y: a.y + dy * W.drum };
+    ctx.fillStyle = "#3a3a30";
+    ctx.beginPath(); ctx.ellipse(m.x, m.y + 0.07 * z, 0.06 * z, 0.06 * z, 0, 0, Math.PI * 2); ctx.fill();
+  }
+  if (W.belt) {
+    const m = { x: a.x + dx * W.belt, y: a.y + dy * W.belt };
+    ctx.strokeStyle = "#8a6a2a";
+    ctx.lineWidth = Math.max(0.7, 0.035 * z);
+    ctx.beginPath(); ctx.moveTo(m.x, m.y); ctx.quadraticCurveTo(m.x - nx * 0.1 * z, m.y + 0.2 * z, m.x + nx * 0.05 * z, m.y + 0.3 * z); ctx.stroke();
+  }
+  if (legs && W.bipod) {
+    const m = { x: a.x + dx * W.bipod, y: a.y + dy * W.bipod };
+    ctx.strokeStyle = WMAT.metal;
+    ctx.lineWidth = Math.max(0.6, 0.025 * z);
+    ctx.beginPath();
+    ctx.moveTo(m.x, m.y); ctx.lineTo(m.x - 0.08 * z, m.y + 0.3 * z);
+    ctx.moveTo(m.x, m.y); ctx.lineTo(m.x + 0.08 * z, m.y + 0.3 * z);
+    ctx.stroke();
+  }
+  ctx.lineCap = "round";
+}
+
+function isoMan(ctx: CanvasRenderingContext2D, cam: Camera, p: Palette, s: Soldier, wlen: number, firing: boolean, kneel: boolean, ready = true, lift = 0, wname?: string) {
   const z = cam.zoom * E_MAN;
+  const cs = (px: number, py: number, h = 0) => cam.toScreen(px, py, h + lift);
   const down = s.state !== "ok";
   // durch die Luft geschleudert
   if (s.fly && NOW - s.fly.t0 < s.fly.dur) {
@@ -271,7 +366,7 @@ function isoMan(ctx: CanvasRenderingContext2D, cam: Camera, p: Palette, s: Soldi
     return;
   }
   if (s.prone || down) {
-    lyingMan(ctx, cam, p, s, s.x, s.y, 0, s.face, wlen, firing, 0);
+    lyingMan(ctx, cam, p, s, s.x, s.y, 0, s.face, wlen, firing, 0, wname);
     return;
   }
   const dazed = !!s.daze && s.daze > NOW;
@@ -279,18 +374,18 @@ function isoMan(ctx: CanvasRenderingContext2D, cam: Camera, p: Palette, s: Soldi
   const x = s.x + sway * 0.5, y = s.y;
   // Höhen und Breiten im gleichen Massstab (vorher waren die Figuren zu gedrungen)
   const sz = E_MAN * (0.95 + hash(s.id, 77) * 0.1);
-  const H = (v: number) => cam.toScreen(x, y, v * sz * (kneel ? 0.72 : 1));
-  const foot = cam.toScreen(x, y, 0);
+  const H = (v: number) => cs(x, y, v * sz * (kneel ? 0.72 : 1));
+  const foot = cs(x, y, 0);
   const hip = H(0.92), chest = H(1.25), shoulder = H(1.42), head = H(1.62);
   const near = z > 9;
   const de = p === PAL.DE;
   const fx = Math.cos(s.face), fy = Math.sin(s.face);
   const away = fx * V.x + fy * V.y < 0;
-  const scr = cam.toScreen(x + fx, y + fy, 0);
+  const scr = cs(x + fx, y + fy, 0);
   const sideX = Math.sign(scr.x - foot.x) || 1;
   const lean = (dazed ? sway * 0.25 : 0) * z;
   // Schatten, nach Südosten gestreckt wie bei Häusern und Bäumen
-  ctx.fillStyle = "rgba(10,14,8,0.3)";
+  ctx.fillStyle = lift ? "rgba(0,0,0,0)" : "rgba(10,14,8,0.3)";
   ctx.beginPath();
   ctx.ellipse(foot.x + 0.45 * z, foot.y + 0.08 * z, 0.55 * z, 0.16 * z, 0.35, 0, Math.PI * 2);
   ctx.fill();
@@ -298,7 +393,28 @@ function isoMan(ctx: CanvasRenderingContext2D, cam: Camera, p: Palette, s: Soldi
   ctx.lineCap = "round";
   const step = s.moving ? Math.sin(NOW * 9 + s.id) * 0.16 * z : 0;
   const legW = 0.15 * z;
-  for (const sg of [-1, 1]) {
+  const seated = lift !== 0;
+  if (seated && lift > -0.3 * E_MAN) {
+    // sitzend (Sattel, Kradsitz, Seitenwagen): Oberschenkel nach vorn, Unterschenkel nach unten
+    for (const sg of [-1, 1]) {
+      const kq = cs(x + fx * 0.38 * E_MAN - fy * sg * 0.14 * E_MAN, y + fy * 0.38 * E_MAN + fx * sg * 0.14 * E_MAN, 0.78 * sz);
+      const fq = cs(x + fx * 0.32 * E_MAN - fy * sg * 0.16 * E_MAN, y + fy * 0.32 * E_MAN + fx * sg * 0.16 * E_MAN, 0.36 * sz);
+      ctx.strokeStyle = shade(p.uniform, 0.72);
+      ctx.lineWidth = legW;
+      ctx.beginPath();
+      ctx.moveTo(hip.x + sg * 0.07 * z, hip.y);
+      ctx.lineTo(kq.x, kq.y);
+      ctx.lineTo(fq.x, fq.y);
+      ctx.stroke();
+      ctx.strokeStyle = de ? "#1d1915" : "#3b2d20";
+      ctx.lineWidth = legW * 1.08;
+      ctx.beginPath();
+      ctx.moveTo(kq.x + (fq.x - kq.x) * 0.4, kq.y + (fq.y - kq.y) * 0.4);
+      ctx.lineTo(fq.x, fq.y);
+      ctx.stroke();
+    }
+  }
+  for (const sg of seated ? [] : [-1, 1]) {
     const fxp = foot.x + sg * 0.09 * z - sg * step, kx = hip.x + sg * 0.07 * z;
     if (kneel) {
       // ein Knie am Boden, das andere aufgestellt
@@ -462,20 +578,9 @@ function isoMan(ctx: CanvasRenderingContext2D, cam: Camera, p: Palette, s: Soldi
     ctx.lineTo(bot.x + (top.x - bot.x) * 0.3, bot.y + (top.y - bot.y) * 0.3);
     ctx.stroke();
   } else if (wlen && !dazed && ready) {
-    const dir = cam.toScreen(x + fx * wlen * E_MAN, y + fy * wlen * E_MAN, aimH * sz);
-    const back = cam.toScreen(x - fx * 0.22 * E_MAN, y - fy * 0.22 * E_MAN, (aimH - 0.06) * sz);
-    ctx.strokeStyle = "#5b3e24";
-    ctx.lineWidth = Math.max(1.2, 0.09 * z);
-    ctx.beginPath();
-    ctx.moveTo(back.x, back.y);
-    ctx.lineTo(back.x + (dir.x - back.x) * 0.55, back.y + (dir.y - back.y) * 0.55);
-    ctx.stroke();
-    ctx.strokeStyle = "#181814";
-    ctx.lineWidth = Math.max(0.8, 0.05 * z);
-    ctx.beginPath();
-    ctx.moveTo(back.x + (dir.x - back.x) * 0.5, back.y + (dir.y - back.y) * 0.5);
-    ctx.lineTo(dir.x, dir.y);
-    ctx.stroke();
+    const dir = cs(x + fx * wlen * E_MAN, y + fy * wlen * E_MAN, aimH * sz);
+    const back = cs(x - fx * 0.22 * E_MAN, y - fy * 0.22 * E_MAN, (aimH - 0.06) * sz);
+    drawGunArm(ctx, back, dir, wname, z);
     const grip = { x: back.x + (dir.x - back.x) * 0.48, y: back.y + (dir.y - back.y) * 0.48 };
     ctx.strokeStyle = shade(p.uniform, 0.88);
     ctx.lineWidth = 0.09 * z;
@@ -499,12 +604,11 @@ function isoMan(ctx: CanvasRenderingContext2D, cam: Camera, p: Palette, s: Soldi
     }
     ctx.stroke();
     if (wlen) {
-      ctx.strokeStyle = "#1c1a16";
-      ctx.lineWidth = Math.max(0.8, 0.05 * z);
-      ctx.beginPath();
-      ctx.moveTo(shoulder.x + sideX * 0.15 * z, shoulder.y - 0.1 * z);
-      ctx.lineTo(hip.x - sideX * 0.15 * z, hip.y + 0.15 * z);
-      ctx.stroke();
+      // umgehängt, Mündung nach oben; Länge im Bildmassstab der Figur
+      const L = (wlen + 0.22) * z;
+      const b0 = { x: hip.x - sideX * 0.14 * z, y: hip.y + 0.2 * z };
+      const ang = Math.atan2(shoulder.y - 0.1 * z - b0.y, shoulder.x + sideX * 0.15 * z - b0.x);
+      drawGunArm(ctx, b0, { x: b0.x + Math.cos(ang) * L, y: b0.y + Math.sin(ang) * L }, wname, z);
     }
   }
   // Kopf und Helm
@@ -547,45 +651,6 @@ function isoMan(ctx: CanvasRenderingContext2D, cam: Camera, p: Palette, s: Soldi
   }
 }
 
-function isoHorse(ctx: CanvasRenderingContext2D, cam: Camera, p: Palette, x: number, y: number, face: number, rider: boolean, k: number) {
-  const z = cam.zoom * E_MAN;
-  const col = ["#5a3b25", "#6e4a2c", "#3d2a1d", "#7a5a3a"][k % 4];
-  const fx = Math.cos(face) * 1.1 * E_MAN, fy = Math.sin(face) * 1.1 * E_MAN;
-  const back = cam.toScreen(x - fx, y - fy, 1.2), front = cam.toScreen(x + fx, y + fy, 1.2);
-  const t = performance.now() / 80 + k;
-  ctx.strokeStyle = shade(col, 0.7);
-  ctx.lineWidth = 0.18 * z;
-  for (const [px, py, ph] of [[x - fx * 0.8, y - fy * 0.8, 0], [x + fx * 0.8, y + fy * 0.8, 1]]) {
-    const top = cam.toScreen(px, py, 1.1), bot = cam.toScreen(px, py, 0);
-    ctx.beginPath();
-    ctx.moveTo(top.x, top.y);
-    ctx.lineTo(bot.x + Math.sin(t + ph * 3) * 0.2 * z, bot.y);
-    ctx.stroke();
-  }
-  ctx.strokeStyle = col;
-  ctx.lineWidth = 0.75 * z;
-  ctx.beginPath();
-  ctx.moveTo(back.x, back.y);
-  ctx.lineTo(front.x, front.y);
-  ctx.stroke();
-  const head = cam.toScreen(x + fx * 1.35, y + fy * 1.35, 1.9);
-  ctx.lineWidth = 0.35 * z;
-  ctx.beginPath();
-  ctx.moveTo(front.x, front.y);
-  ctx.lineTo(head.x, head.y);
-  ctx.stroke();
-  if (rider) {
-    const seat = cam.toScreen(x, y, 1.5), hd = cam.toScreen(x, y, 2.6);
-    ctx.fillStyle = p.uniform;
-    ctx.beginPath();
-    ctx.ellipse(seat.x, (seat.y + hd.y) / 2 + 0.1 * z, 0.26 * z, 0.4 * z, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = p.helmet;
-    ctx.beginPath();
-    ctx.arc(hd.x, hd.y, 0.2 * z, 0, Math.PI * 2);
-    ctx.fill();
-  }
-}
 
 function isoVehicle(ctx: CanvasRenderingContext2D, cam: Camera, u: { def: Unit["def"]; side: Nation; x: number; y: number; heading: number; moving?: boolean }, aim: number, firing: boolean, burnt: boolean, id: number) {
   drawVehicle(ctx, cam, u, aim, firing, burnt, id, E_VEH, performance.now() / 1000);
@@ -1280,31 +1345,49 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
       }
       const k = u.def.look.kind;
       const pal = PAL[u.side];
-      if (k === "atgun" || k === "fieldgun" || k === "howitzer") items.push({ d: cam.depth(u.x, u.y), f: () => isoGun(ctx, cam, u, aim, firing) });
-      if (k === "mortar") items.push({ d: cam.depth(u.x, u.y), f: () => isoMortar(ctx, cam, u, aim) });
+      if (k === "atgun" || k === "fieldgun" || k === "howitzer") items.push({ d: cam.depth(u.x, u.y), f: () => { if (!drawGunModel(ctx, cam, u, aim, firing, E_VEH)) isoGun(ctx, cam, u, aim, firing); } });
+      if (k === "mortar") items.push({ d: cam.depth(u.x, u.y), f: () => { if (!drawMortarModel(ctx, cam, u, aim, w.time - u.lastFired < 0.12, E_MAN)) isoMortar(ctx, cam, u, aim); } });
       if (k === "horse" && !u.moving) {
         const ca = Math.cos(aim), sa = Math.sin(aim);
         for (let i = 0; i < 3; i++) {
           const hx = u.x - ca * 24 - sa * (i - 1) * 5, hy = u.y - sa * 24 + ca * (i - 1) * 5;
-          items.push({ d: cam.depth(hx, hy), f: () => isoHorse(ctx, cam, pal, hx, hy, aim + 0.3, i === 0, i) });
+          items.push({ d: cam.depth(hx, hy), f: () => drawHorseModel(ctx, cam, hx, hy, aim + 0.3, HORSE[i % 3], i, false, E_MAN) });
         }
       }
       u.men.forEach((s, i) => {
         if (s.state === "dead" || s.state === "gone") return;
-        const wl = weaponLen(u.def.weapons[s.weapon]?.name);
+        const wn = u.def.weapons[s.weapon]?.name;
+        const wl = weaponLen(wn);
         const fire = w.time - s.lastFired < 0.12;
         if (k === "horse" && u.moving && s.state === "ok" && !s.rescue) {
-          items.push({ d: cam.depth(s.x, s.y), f: () => isoHorse(ctx, cam, pal, s.x, s.y, s.face, true, i) });
+          items.push({ d: cam.depth(s.x, s.y), f: () => { drawHorseModel(ctx, cam, s.x, s.y, s.face, HORSE[i % 3], i, true, E_MAN); isoMan(ctx, cam, pal, { ...s, moving: false } as Soldier, wl, false, false, false, 0.53 * E_MAN, wn); } });
           return;
         }
         if (k === "moto" && u.moving && s.state === "ok" && !s.rescue) {
           if (i % 3) return;
-          items.push({ d: cam.depth(s.x, s.y), f: () => isoBike(ctx, cam, pal, s.x, s.y, s.face) });
+          // Gespann: Fahrer, Beifahrer auf dem Soziussitz, Schütze im Seitenwagen
+          const crew = [0, 1, 2].map((j) => u.men[i + j]).filter((m) => m && m.state === "ok");
+          const ca = Math.cos(s.face), sa = Math.sin(s.face);
+          const at = (lx: number, ly: number) => ({ x: s.x + (ca * lx - sa * ly) * E_MAN, y: s.y + (sa * lx + ca * ly) * E_MAN });
+          const seats = [{ lx: -0.22, ly: -0.3, lift: -0.08 }, { lx: -0.55, ly: -0.3, lift: -0.13 }, { lx: -0.25, ly: 0.8, lift: -0.4 }];
+          items.push({ d: cam.depth(s.x, s.y), f: () => {
+            const far = (j: number) => { if (j === 2) return false; const q = at(seats[j].lx, seats[j].ly); return cam.depth(q.x, q.y) < cam.depth(s.x, s.y); };
+            const man = (j: number) => {
+              const m = crew[j];
+              if (!m) return;
+              const q = at(seats[j].lx, seats[j].ly);
+              const mw = u.def.weapons[m.weapon]?.name;
+              isoMan(ctx, cam, pal, { ...m, x: q.x, y: q.y, face: s.face, moving: false } as Soldier, weaponLen(mw), false, false, false, seats[j].lift * E_MAN, mw);
+            };
+            for (let j = 0; j < 3; j++) if (far(j)) man(j);
+            drawBikeModel(ctx, cam, { def: u.def, side: u.side, x: s.x, y: s.y, heading: s.face, moving: true }, E_MAN, w.time);
+            for (let j = 0; j < 3; j++) if (!far(j)) man(j);
+          } });
           return;
         }
         const kneel = s.dig >= 0 || !!s.rescue || !!s.kneel || (s.cover >= 0 && ["wall", "corner"].includes(w.cover.points[s.cover].kind));
         const ready = u.alert || fire || isCrewUnit(u);
-        items.push({ d: cam.depth(s.x, s.y), f: () => isoMan(ctx, cam, pal, s, wl, fire, kneel, ready) });
+        items.push({ d: cam.depth(s.x, s.y), f: () => isoMan(ctx, cam, pal, s, wl, fire, kneel, ready, 0, wn) });
       });
     }
     items.sort((a, b) => a.d - b.d);
@@ -1554,22 +1637,6 @@ function drawTent(ctx: CanvasRenderingContext2D, cam: Camera, x: number, y: numb
   }
 }
 
-function isoBike(ctx: CanvasRenderingContext2D, cam: Camera, p: Palette, x: number, y: number, face: number) {
-  const ca = Math.cos(face), sa = Math.sin(face);
-  prism(ctx, cam, rect(x, y, face, 2.1 * E_MAN, 0.5 * E_MAN), 0.3, 1.0 * E_MAN, "#2a2a26", "#2a2a26");
-  prism(ctx, cam, rect(x - sa * 1.0 * E_MAN, y + ca * 1.0 * E_MAN, face, 1.6 * E_MAN, 0.8 * E_MAN), 0.3, 0.9 * E_MAN, p.gun, p.gun);
-  for (const [ox, oy] of [[0, 0], [-sa * 1.0 * E_MAN, ca * 1.0 * E_MAN]]) {
-    const hd = cam.toScreen(x + ox, y + oy, 2.3 * E_MAN * 0.8);
-    ctx.fillStyle = p.uniform;
-    ctx.beginPath();
-    ctx.ellipse(hd.x, hd.y + 0.4 * cam.zoom * E_MAN, 0.25 * cam.zoom * E_MAN, 0.38 * cam.zoom * E_MAN, 0, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillStyle = p.helmet;
-    ctx.beginPath();
-    ctx.arc(hd.x, hd.y, 0.2 * cam.zoom * E_MAN, 0, Math.PI * 2);
-    ctx.fill();
-  }
-}
 
 function smoke(ctx: CanvasRenderingContext2D, cam: Camera, x: number, y: number, t: number, seed: number, amount: number, fire: boolean) {
   const z = cam.zoom;

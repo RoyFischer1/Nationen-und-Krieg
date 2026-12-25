@@ -16,6 +16,7 @@ import { drawBasesGround, drawFlag, zoneColor, zoneLabel } from "./bases";
 import { symbolFor } from "./symbols";
 import type { Camera } from "./camera";
 import { drawIsoScene, drawWork } from "./iso";
+import GEO from "../data/vehiclegeo.json";
 
 export const DETAIL_ZOOM = 1.6;
 export const MAX_ZOOM = 22;
@@ -312,8 +313,13 @@ export function groundPattern(): HTMLCanvasElement {
 }
 
 /** Länge der Waffe in der Zeichnung */
+export interface WeaponGeo { len: number; seg: [number, number, number, string][]; bipod?: number; drum?: number; mag?: number; belt?: number; tripod?: boolean }
+export const WEAPONS = (GEO as unknown as { _waffen: Record<string, WeaponGeo> })._waffen;
+/** Länge vor dem Anschlagpunkt (der Kolben ragt 0,22 m dahinter) */
 export function weaponLen(name: string | undefined): number {
   if (!name) return 0;
+  const w = WEAPONS[name];
+  if (w) return w.len - 0.22;
   if (/MG|rkm|ckm/i.test(name)) return 1.4;
   if (/Ur|ppanc/.test(name)) return 1.9;
   if (/Flamm/.test(name)) return 0.8;
