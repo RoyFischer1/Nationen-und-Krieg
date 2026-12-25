@@ -216,6 +216,23 @@ export const LORRIES: UnitDef[] = [
   },
 ];
 
+// ---------------------------------------------------------------- Ausgestiegene Panzerbesatzungen (nicht kaufbar)
+
+const p08: Weapon = { name: "Pistole 08", range: 30, rof: 10, acc: 0.25, he: 0.2, ap: 0, dmg: 0, supp: 2, squad: true };
+const vis: Weapon = { name: "Vis wz. 35", range: 30, rof: 10, acc: 0.25, he: 0.2, ap: 0, dmg: 0, supp: 2, squad: true };
+export const CREWS: UnitDef[] = [
+  {
+    id: "de_besatzung", nation: "DE", epoch: "WW2", name: "Panzerbesatzung", short: "Besatzung", category: "log", fn: "UCI---", echelon: "-A",
+    cost: 0, strength: 5, armor: SOFT, mobility: "foot", speed: 2.2, vision: 250, stealth: 0.6, setup: 0, weapons: [p08], look: { kind: "inf" },
+    note: "Ausgestiegene Besatzung eines abgeschossenen Fahrzeugs. Schlägt sich zum Hauptquartier durch und steht dort wieder zur Verfügung.",
+  },
+  {
+    id: "pl_zaloga", nation: "PL", epoch: "WW2", name: "Załoga czołgu", short: "Załoga", category: "log", fn: "UCI---", echelon: "-A",
+    cost: 0, strength: 5, armor: SOFT, mobility: "foot", speed: 2.1, vision: 250, stealth: 0.6, setup: 0, weapons: [vis], look: { kind: "inf" },
+    note: "Ausgestiegene Besatzung eines abgeschossenen Fahrzeugs. Schlägt sich zum Hauptquartier durch.",
+  },
+];
+
 // ---------------------------------------------------------------- Massstab nach Defilade
 //
 // Defilade spielt auf Karten von 1,1 bis 2,2 km mit kurzen Kampfdistanzen. Die Werte oben sind
@@ -239,7 +256,7 @@ export const menCost = (d: UnitDef) => (d.armor.front > 0 ? d.crew ?? 0 : d.stre
 /** Platz in der Armeegrenze: 1 je Soldat, 2 je Fahrzeug */
 export const armySize = (d: UnitDef) => (d.category === "log" ? 0 : d.armor.front > 0 ? 2 : d.strength);
 
-export const ALL_UNITS: UnitDef[] = [...GERMAN_1939, ...POLISH_1939, ...LORRIES];
+export const ALL_UNITS: UnitDef[] = [...GERMAN_1939, ...POLISH_1939, ...LORRIES, ...CREWS];
 
 export const unitById = (id: string): UnitDef => {
   const d = ALL_UNITS.find((u) => u.id === id);

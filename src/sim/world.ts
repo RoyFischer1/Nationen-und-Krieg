@@ -88,6 +88,9 @@ export interface WeaponState {
   cooldown: number;
   ammo: number;
   target: number; // Einheiten-ID oder -1
+  /** Einschiessen: letztes Ziel und Zahl der Schüsse darauf */
+  lastT?: number;
+  streak?: number;
 }
 
 export type Order =
@@ -171,6 +174,18 @@ export class Unit {
   /** Geschütz: aufgeprotzt (am Zugmittel), Restzeit des Auf- bzw. Abprotzens, Holme werden umgesetzt */
   limbered = false;
   limberLeft = 0;
+  /** Kette bzw. Fahrwerk getroffen: steht bis dann (die Besatzung repariert) */
+  immobUntil = 0;
+  /** Kommandant schaut aus der Luke (bessere Sicht, aber verwundbar) bzw. ist ausgefallen */
+  unbuttoned = true;
+  cmdrLost = false;
+  btnAt = 0;
+  infClose = false;
+  /** fährt rückwärts; reverse = von der KI erzwungen (Front zum Feind) */
+  reversing = false;
+  reverse = false;
+  /** Beschleunigung im letzten Schritt (für Auspuffqualm) */
+  acc = 0;
   /** true beim Aufprotzen, false beim Abprotzen */
   limbering = false;
   shifting = false;
@@ -283,6 +298,17 @@ const angleDiff = (a: number, b: number) => {
   return d;
 };
 
+/** Fahrspur am Boden (nur fürs Bild) */
+export interface Rut {
+  x: number;
+  y: number;
+  a: number;
+  /** halbe Spurweite in m; 0 = Einzelspur (Krad) */
+  w: number;
+  t: number;
+  track: boolean;
+}
+
 export class World {
   readonly map: GameMap;
   readonly rng: Rng;
@@ -295,6 +321,8 @@ export class World {
   fx: Fx[] = [];
   shouts: Shout[] = [];
   smokes: Smoke[] = [];
+  /** Fahrspuren im Gelände */
+  ruts: Rut[] = [];
   grenades: Grenade[] = [];
   messages: { t: number; text: string; side: Nation | null }[] = [];
   private nextId = 1;
@@ -740,6 +768,9 @@ export class World {
     this.zoneTimer -= dt;
     if (this.zoneTimer <= 0) {
       this.zoneTimer = 1;
+      this.crews();
+      this.tankFear();
+      while (this.ruts.length && this.time - this.ruts[0].t > 300) this.ruts.shift();
       this.updateMoraleSides();
       this.refill();
     }
@@ -990,6 +1021,7 @@ export class World {
     for (const s of u.men) if (s.state === "wounded" || s.state === "stable") this.addBody(u, s);
     this.sides[u.side].lost += u.def.cost;
     this.sides[enemyOf(u.side)].destroyed += u.def.cost;
+    if (u.armored) this.bailOut(u);
     if (u.armored) {
       this.fx.push({ kind: "wreck", x0: u.x, y0: u.y, x1: u.x, y1: u.y, t0: this.time, dur: 1e9, r: 10, hit: true, side: u.side, defId: u.def.id, heading: u.heading });
       for (let k = 0; k < 4; k++) {
@@ -1018,7 +1050,9 @@ export class World {
     if (this.time - target.lastFired < 4) c *= 1.8;
     if (target.armored && target.moving) c *= 1.2; // Motorenlärm
     if (!target.armored) c *= 1 - 0.35 * target.coverRatio; // Hecken und Mauern verbergen
-    return Math.max(60, observer.def.vision * Math.min(1.2, c));
+    // Panzer: mit offenem Luk sieht der Kommandant viel mehr als durch die Winkelspiegel
+    const eye = observer.armored ? (observer.cmdrLost ? 0.62 : observer.unbuttoned ? 1.12 : 0.78) : 1;
+    return Math.max(60, observer.def.vision * eye * Math.min(1.2, c));
   }
 
   private updateSpotting() {
@@ -1034,7 +1068,7 @@ export class World {
         const was = t.visible[side];
         for (const o of obs) {
           const d = Math.hypot(o.x - t.x, o.y - t.y);
-          if (d > o.def.vision * 1.2) continue;
+          if (d > o.def.vision * 1.4) continue;
           if (d <= this.detectRange(o, t) && this.los(o, t)) {
             seen = true;
             if (!was && this.phase === "battle") this.shout(o, t.armored ? "tank" : "contact");
@@ -1276,18 +1310,25 @@ export class World {
     const tf = Math.max(0.15, SPEED_FACTOR[u.def.mobility][terr]);
     let vt = 0;
     let turnWant: number | null = null;
+    const immob = this.time < u.immobUntil;
     if (u.path.length) {
       const p = u.path[0];
       const dx = p.x - u.x, dy = p.y - u.y;
       const dist = Math.hypot(dx, dy);
-      const want = Math.atan2(dy, dx);
+      let rest = dist;
+      for (let i = 1; i < u.path.length; i++) rest += Math.hypot(u.path[i].x - u.path[i - 1].x, u.path[i].y - u.path[i - 1].y);
+      // Rückwärts: kurzes Stück nach hinten oder von der KI befohlen (Front bleibt beim Feind)
+      const toP = Math.atan2(dy, dx);
+      const wantRev = u.reverse || (Math.abs(angleDiff(toP, u.heading)) > 2.3 && rest < 70);
+      if (wantRev !== u.reversing && u.v < 0.3) u.reversing = wantRev;
+      const modeOk = wantRev === u.reversing;
+      const want = u.reversing ? toP + Math.PI : toP;
       turnWant = want;
       const diff = Math.abs(angleDiff(want, u.heading));
       let vmax = u.def.speed * tf;
+      if (u.reversing) vmax *= tracked ? 0.32 : 0.4; // Rückwärtsgang: Pz IV etwa 5 km/h
       if (u.state === "pinned") vmax *= 0.6;
-      // Bremsweg bis zum Ziel
-      let rest = dist;
-      for (let i = 1; i < Math.min(u.path.length, 4); i++) rest += Math.hypot(u.path[i].x - u.path[i - 1].x, u.path[i].y - u.path[i - 1].y);
+      if (this.cmdrOut(u)) vmax *= 0.85; // ohne Kommandant zögerlicher
       vt = Math.min(vmax, Math.sqrt(2 * dr.brake * 0.8 * Math.max(0, rest - 1.5)));
       // vor der nächsten Kurve abbremsen
       if (u.path.length > 1) {
@@ -1299,9 +1340,10 @@ export class World {
       // schief zur Fahrtrichtung: Kette hält an und dreht, Räder fahren langsam den Bogen
       if (tracked) vt = Math.min(vt, vmax * Math.max(0, 1 - Math.max(0, diff - 0.35) / 0.7));
       else vt = Math.min(vt, Math.max(1.2, vmax * (1 - diff / 1.6)));
-      if (this.time < u.haltUntil) vt = 0;
+      if (this.time < u.haltUntil || immob || !modeOk) vt = 0;
       // Wegpunkt erreicht? (auch knapp vorbei oder innerhalb des Wendekreises)
-      const ahead = dx * Math.cos(u.heading) + dy * Math.sin(u.heading);
+      const mdir = u.reversing ? u.heading + Math.PI : u.heading;
+      const ahead = dx * Math.cos(mdir) + dy * Math.sin(mdir);
       const reach = Math.max(2.5, u.v * dt * 2);
       const last = u.path.length === 1;
       if (dist < reach || (ahead < 0 && dist < (last ? 4 : 10)) || (!tracked && dist < dr.radius * 0.9 && diff > 1.1)) {
@@ -1330,14 +1372,17 @@ export class World {
       if (tracked) rate = dr.pivot * (u.v < 1 ? 1 : 0.7) * (u.def.speed > 0 ? Math.max(0.5, 1 - u.v / (u.def.speed * 2.5)) : 1);
       else rate = u.v / Math.max(2, dr.radius);
       if (tracked && u.path.length === 0 && u.v >= 0.3) rate = 0;
+      if (immob) rate = 0;
       const turn = Math.max(-rate * dt, Math.min(rate * dt, diff));
       u.heading += turn;
       rate = turn / Math.max(dt, 1e-3);
     }
     // Vorwärts entlang der eigenen Fahrtrichtung
     const step = u.v * dt;
+    const sgn = u.reversing ? -1 : 1;
+    if (!u.path.length && u.v < 0.05) u.reversing = false;
     if (step > 0) {
-      const nx = u.x + Math.cos(u.heading) * step, ny = u.y + Math.sin(u.heading) * step;
+      const nx = u.x + Math.cos(u.heading) * step * sgn, ny = u.y + Math.sin(u.heading) * step * sgn;
       if (SPEED_FACTOR[u.def.mobility][terrainAt(this.map, nx, ny)] > 0) {
         u.x = nx;
         u.y = ny;
@@ -1352,9 +1397,16 @@ export class World {
           u.heading += angleDiff(Math.atan2(p.y - u.y, p.x - u.x), u.heading) * Math.min(1, dt * 0.6);
         }
       }
-      u.odo += step;
+      u.odo += step * sgn;
+      // Fahrspur alle 2 m
+      if (Math.floor(u.odo / 2) !== Math.floor((u.odo - step * sgn) / 2) && terr !== 3 && terr !== 5) {
+        const halfW = u.def.look.kind === "moto" ? 0 : (u.def.look.wid ?? 2.2) * 0.38;
+        this.ruts.push({ x: u.x, y: u.y, a: u.heading, w: halfW, t: this.time, track: tracked });
+        if (this.ruts.length > 5000) this.ruts.splice(0, 500);
+      }
     }
-    u.moving = u.path.length > 0 || u.v > 0.3;
+    u.acc = a;
+    u.moving = (u.path.length > 0 && !immob) || u.v > 0.3;
     if (u.moving) u.setupLeft = u.def.setup;
     if (u.def.mobility === "track" && u.v > 0.5 && (u.crushAt = (u.crushAt ?? 0) - dt) <= 0) {
       u.crushAt = 0.3;
@@ -1363,7 +1415,76 @@ export class World {
     // Aufbau nickt beim Anfahren (Bug hoch) und beim Bremsen (Bug runter), wankt in Kurven und auf Feldern
     const rough = terr === 0 ? 1 : terr === 1 ? 1.6 : 0.3;
     const bump = u.v > 0.5 ? Math.sin(u.odo * 1.3 + u.id) * Math.sin(u.odo * 0.37) * 0.012 * rough : 0;
-    this.spring(u, a * 0.03 * dr.sway + bump * dr.sway, u.v * rate * 0.035 * dr.sway, dt);
+    this.spring(u, a * sgn * 0.03 * dr.sway + bump * dr.sway, u.v * sgn * rate * 0.035 * dr.sway, dt);
+    // Kommandant: offen, solange es ruhig ist; unter Feuer oder mit feindlicher Infanterie in der Nähe zu
+    if (u.armored) {
+      let close = this.time - u.lastShotAt < 15;
+      if (!close && this.time - u.btnAt > 1) {
+        u.btnAt = this.time;
+        for (const e of this.units) {
+          if (e.side === u.side || e.armored || !e.visible[u.side] || e.lorry) continue;
+          if (Math.hypot(e.x - u.x, e.y - u.y) < 150) { close = true; break; }
+        }
+        u.infClose = close;
+      } else if (!close) close = u.infClose;
+      u.unbuttoned = !close && !u.cmdrLost;
+    }
+  }
+
+  /** Besatzung eines abgeschossenen Fahrzeugs: wer überlebt, steigt aus und schlägt sich zum HQ durch */
+  private bailOut(u: Unit) {
+    const crew = u.def.crew ?? 3;
+    // Brand oder Munitionsexplosion: oft kommt niemand heraus
+    const n = this.rng.next() < 0.35 ? 0 : Math.max(0, Math.min(crew, Math.round(crew * this.rng.range(0.3, 0.9))));
+    if (!n) return;
+    const def = ALL_UNITS.find((d) => d.id === (u.side === "DE" ? "de_besatzung" : "pl_zaloga"));
+    if (!def) return;
+    const c = this.spawn(def, u.side, u.x - Math.cos(u.heading) * 4, u.y - Math.sin(u.heading) * 4);
+    const alive = c.men.slice(0, n);
+    for (const m of c.men.slice(n)) m.state = "gone";
+    c.men = alive;
+    c.strength = n;
+    c.supp = 70;
+    this.setPath(c, this.map.hq[u.side]);
+    c.order = { type: "move" };
+    if (u.side === this.player) this.log(`${u.def.short}: ${n} Mann der Besatzung ausgestiegen.`, u.side);
+  }
+
+  /** ausgestiegene Besatzungen: zurück zum HQ, dort gehen sie wieder in den Männerpool */
+  private crews() {
+    for (const u of this.units) {
+      if (u.dead || (u.def.id !== "de_besatzung" && u.def.id !== "pl_zaloga")) continue;
+      const hq = this.map.hq[u.side];
+      if (Math.hypot(u.x - hq.x, u.y - hq.y) < 45) {
+        this.sides[u.side].men += u.men.filter((m) => m.state === "ok").length;
+        u.dead = true;
+      } else if (!u.path.length && u.state !== "routed" && this.time >= u.repathAt) {
+        u.repathAt = this.time + 5;
+        this.setPath(u, hq);
+        u.order = { type: "move" };
+      }
+    }
+  }
+
+  /** Panzerangst: Infanterie ohne Panzerabwehr wird in der Nähe feindlicher Panzer unruhig (1939 oft entscheidend) */
+  private tankFear() {
+    for (const u of this.units) {
+      if (u.armored || u.lorry || u.def.mobility === "towed" || u.state === "routed") continue;
+      if (u.def.weapons.some((w) => w.ap >= 20)) continue;
+      let f = 0;
+      for (const t of this.units) {
+        if (t.side === u.side || !t.armored || !t.visible[u.side] || t.def.weapons.every((w) => w.ap < 8)) continue;
+        const d = Math.hypot(t.x - u.x, t.y - u.y);
+        if (d < 200) f = Math.max(f, 1 - d / 200);
+      }
+      // allein reicht das nicht zum Festnageln, aber es macht empfindlich für Beschuss
+      if (f > 0 && u.supp < RULES.pinned - 8) u.supp = Math.min(RULES.pinned - 8, u.supp + 6 * f);
+    }
+  }
+
+  /** Kommandant ausgefallen */
+  cmdrOut(u: Unit) {
+    return u.cmdrLost;
   }
 
   private spring(u: Unit, pT: number, rT: number, dt: number) {
@@ -1605,6 +1726,13 @@ export class World {
     const w = ws.w;
     const d = Math.hypot(t.x - ox, t.y - oy);
     let acc = w.acc * (1 - 0.55 * d / w.range);
+    // Einschiessen: Kanonen treffen mit jedem Schuss auf dasselbe Ziel besser
+    if (w.he >= 1 || w.ap >= 30) {
+      ws.streak = ws.lastT === t.id && !moving ? Math.min(3, (ws.streak ?? 0) + 1) : 0;
+      ws.lastT = t.id;
+      acc *= 1 + 0.18 * (ws.streak ?? 0);
+    }
+    if (u.armored && u.cmdrLost) acc *= 0.85;
     if (moving) acc *= u.armored ? 0.5 : 0.35;
     acc *= 1 - u.supp / 160;
     if (t.def.stealth < 0.5) acc *= 0.85; // kleine Ziele
@@ -1622,12 +1750,25 @@ export class World {
       this.fx.push({ kind: "tracer", x0: ox, y0: oy, x1: t.x + this.rng.range(-4, 4), y1: t.y + this.rng.range(-4, 4), t0: this.time, dur: big ? 0.25 : 0.12, r: big ? 2 : 1, hit, side: u.side });
       if (!hit) return;
       const pen = w.ap * (1 - 0.35 * d / w.range);
-      if (pen >= this.facingArmor({ x: ox, y: oy }, t)) {
+      const through = pen >= this.facingArmor({ x: ox, y: oy }, t);
+      if (through) {
         t.strength -= w.dmg;
         t.supp += 20;
         if (big) this.fx.push({ kind: "boom", x0: t.x, y0: t.y, x1: t.x, y1: t.y, t0: this.time, dur: 0.5, r: 8, hit: true, side: u.side });
       } else {
         t.supp += big ? 6 : 0.5;
+      }
+      // Kette oder Laufwerk getroffen: steht, bis die Besatzung es geflickt hat
+      if (big && t.strength > 0.01 && this.time >= t.immobUntil && this.rng.next() < (through ? 0.22 : 0.07)) {
+        t.immobUntil = this.time + this.rng.range(40, 75);
+        t.path = [];
+        if (t.side === this.player) this.log(`${t.def.short}: ${t.def.mobility === "track" ? "Kette getroffen" : "Fahrwerk beschädigt"}, Reparatur läuft.`, t.side);
+      }
+      // MG-Feuer auf einen Kommandanten im offenen Luk
+      if (!big && t.unbuttoned && !t.cmdrLost && this.rng.next() < 0.05) {
+        t.cmdrLost = true;
+        t.unbuttoned = false;
+        if (t.side === this.player) this.log(`${t.def.short}: Kommandant ausgefallen.`, t.side);
       }
       if (t.strength <= 0.01 && !t.dead) u.kills++;
       return;

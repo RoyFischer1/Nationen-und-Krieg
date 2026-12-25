@@ -21,6 +21,8 @@ const MIX: Record<Category, number> = { inf: 0.4, sup: 0.16, at: 0.12, recon: 0.
 export class AI {
   private timer = 0;
   private nextBuy = 0;
+  /** Bereitstellung je Angriffsziel: Sammelpunkt und Zeit des ersten Eintreffens */
+  private waves = new Map<string, { at: Point; since: number }>();
   constructor(private world: World, readonly side: Nation) {}
 
   private get enemy(): Nation {
@@ -73,12 +75,20 @@ export class AI {
     if (this.timer > 0) return;
     this.timer = 2;
     this.spend();
-    const own = w.units.filter((u) => u.side === this.side && !u.lorry);
+    const own = w.units.filter((u) => u.side === this.side && !u.lorry && u.def.category !== "log");
+    this.ambush(own);
+    this.launchWaves(own);
     for (const u of own) {
       if (u.state === "routed") {
         u.ai.task = "";
         continue;
       }
+      // angeschlagene Einheiten lösen sich vom Feind und gehen zum nächsten eigenen Stützpunkt (dort Nachschub)
+      if (this.battered(u) && !u.ai.task.startsWith("withdraw")) {
+        this.withdraw(u);
+        continue;
+      }
+      if (u.ai.task.startsWith("escort")) this.escort(u, own);
       if (u.order.type === "attack") continue;
       const idle = !u.path.length;
       if (idle && !u.armored && !u.dig && !u.ai.dug && u.ai.task.startsWith("garrison")) {
@@ -101,6 +111,88 @@ export class AI {
     this.nextBuy = w.time + w.rng.range(6, 15);
   }
 
+  private battered(u: Unit) {
+    if (u.def.category === "art") return false;
+    if (u.armored) return u.ratio < 0.4;
+    return u.men.length > 3 && u.men.filter((m) => m.state === "ok").length / u.men.length < 0.4;
+  }
+
+  private withdraw(u: Unit) {
+    const w = this.world;
+    const ehq = w.map.hq[this.enemy];
+    const bases = w.map.zones.filter((z) => z.owner === this.side).map((z) => z.site);
+    bases.push(w.map.hq[this.side]);
+    // nächster eigener Stützpunkt, der nicht näher am Feind liegt als die Einheit
+    const dE = Math.hypot(u.x - ehq.x, u.y - ehq.y);
+    const back = bases.filter((b) => Math.hypot(b.x - ehq.x, b.y - ehq.y) >= dE - 50);
+    const pick = (back.length ? back : bases).sort((a, b) => Math.hypot(a.x - u.x, a.y - u.y) - Math.hypot(b.x - u.x, b.y - u.y))[0];
+    u.ai.task = "withdraw";
+    u.ai.until = w.time + 90;
+    // Panzer setzen mit der Front zum Feind zurück, wenn der Feind nah ist
+    const near = w.units.some((e) => e.side === this.enemy && e.visible[this.side] && Math.hypot(e.x - u.x, e.y - u.y) < 350);
+    u.reverse = u.armored && near && Math.hypot(pick.x - u.x, pick.y - u.y) < 160;
+    this.go(u, { x: pick.x + w.rng.range(-20, 20), y: pick.y + w.rng.range(-20, 20) });
+  }
+
+  /** Panzerabwehr im Hinterhalt: Feuer erst, wenn Panzer nah genug sind oder man selbst beschossen wird */
+  private ambush(own: Unit[]) {
+    const w = this.world;
+    for (const u of own) {
+      if (u.def.category !== "at" || u.armored) continue;
+      const r = Math.max(...u.def.weapons.map((x) => x.range));
+      const tankNear = w.units.some((e) => e.side === this.enemy && e.armored && e.visible[this.side] && Math.hypot(e.x - u.x, e.y - u.y) < r * 0.65);
+      u.holdFire = !tankNear && w.time - u.lastShotAt > 8 && w.time - u.lastFired > 6;
+    }
+  }
+
+  /** Bereitstellung voll oder lange genug gewartet: gemeinsam los; Panzer folgen der Infanterie */
+  private launchWaves(own: Unit[]) {
+    const w = this.world;
+    for (const [zid, wave] of this.waves) {
+      const z = this.zone(zid);
+      const group = own.filter((u) => u.ai.task === "stage:" + zid);
+      if (!z || z.base?.side !== this.enemy) {
+        for (const u of group) u.ai.task = "";
+        this.waves.delete(zid);
+        continue;
+      }
+      const there = group.filter((u) => Math.hypot(u.x - wave.at.x, u.y - wave.at.y) < 70 && !u.path.length);
+      if (there.length && wave.since < 0) wave.since = w.time;
+      const waited = wave.since >= 0 ? w.time - wave.since : 0;
+      if (there.length >= 4 || (there.length >= 2 && waited > 75) || (there.length && waited > 140)) {
+        for (const u of there) {
+          u.ai.until = w.time + w.rng.range(60, 90);
+          if (u.armored) {
+            u.ai.task = "escort:" + zid;
+          } else u.ai.task = "attack:" + zid;
+          const a = w.rng.range(0, Math.PI * 2), d = w.rng.range(0, 25);
+          this.go(u, { x: z.site.x + Math.cos(a) * d, y: z.site.y + Math.sin(a) * d });
+        }
+        wave.since = -1;
+      }
+    }
+  }
+
+  /** Panzer im Angriff bleiben hinter der vordersten eigenen Infanterie (nicht allein in die Panzerabwehr) */
+  private escort(u: Unit, own: Unit[]) {
+    const w = this.world;
+    const zid = u.ai.task.split(":")[1];
+    const z = this.zone(zid);
+    if (!z) return;
+    const inf = own.filter((o) => !o.armored && o.def.category === "inf" && o.ai.task === "attack:" + zid);
+    if (!inf.length) return;
+    const dz = (p: Point) => Math.hypot(p.x - z.site.x, p.y - z.site.y);
+    const lead = Math.min(...inf.map(dz));
+    const me = dz(u);
+    if (me < lead - 30 && u.path.length) {
+      u.path = [];
+      u.ai.dest = null;
+    } else if (me > lead + 80 && !u.path.length) {
+      const a = w.rng.range(0, Math.PI * 2);
+      this.go(u, { x: z.site.x + Math.cos(a) * 20, y: z.site.y + Math.sin(a) * 20 });
+    }
+  }
+
   private zone(id: string): Zone | undefined {
     return this.world.map.zones.find((z) => z.id === id);
   }
@@ -111,7 +203,8 @@ export class AI {
     if (kind === "construct") return this.world.buildings.some((b) => String(b.id) === id && b.built < 1);
     if (kind === "build") return !!z && (!z.base || (z.base.side === this.side && z.base.built < 1));
     if (kind === "garrison") return !!z && z.owner === this.side;
-    if (kind === "attack") return !!z && z.base?.side === this.enemy;
+    if (kind === "attack" || kind === "escort" || kind === "stage") return !!z && z.base?.side === this.enemy;
+    if (kind === "withdraw") return this.world.time < u.ai.until || !!u.path.length;
     return true;
   }
 
@@ -131,6 +224,7 @@ export class AI {
       return;
     }
     u.ai.dug = false;
+    u.reverse = false;
     // 1. Pioniere bauen
     if (w.isEngineer(u)) {
       const sites = m.zones.filter((z) => !z.base || (z.base.side === this.side && z.base.built < 1)).sort((a, b) => front(a) - front(b));
@@ -194,6 +288,29 @@ export class AI {
         this.go(u, back(w.rng.range(150, 220)));
         break;
       default: {
+        // Infanterie und Panzer sammeln sich zuerst gut 250 m vor dem Ziel, möglichst im Wald oder Dorf
+        if (tz && (u.def.category === "inf" || u.armored)) {
+          let wave = this.waves.get(tz.id);
+          if (!wave) {
+            let best = back(260), bestQ = -1;
+            for (let k = 0; k < 12; k++) {
+              const c = back(w.rng.range(220, 320));
+              const t = terrainAt(w.map, c.x, c.y);
+              const q = t === 1 ? 3 : t === 2 ? 2 : t === 0 ? 1 : 0;
+              if (q > bestQ) {
+                bestQ = q;
+                best = c;
+              }
+            }
+            wave = { at: best, since: -1 };
+            this.waves.set(tz.id, wave);
+          }
+          u.ai.task = "stage:" + tz.id;
+          u.ai.until = w.time + 200;
+          const a = w.rng.range(0, Math.PI * 2), d = w.rng.range(5, 35);
+          this.go(u, { x: wave.at.x + Math.cos(a) * d, y: wave.at.y + Math.sin(a) * d });
+          break;
+        }
         const a = w.rng.range(0, Math.PI * 2), d = w.rng.range(0, 20);
         this.go(u, { x: tgt.x + Math.cos(a) * d, y: tgt.y + Math.sin(a) * d });
       }

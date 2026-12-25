@@ -399,7 +399,16 @@ export function updateMen(world: World, u: Unit, dt: number) {
       s.stam = Math.min(1, (s.stam ?? 1) + 0.05 * dt);
       const ck = s.cover >= 0 ? world.cover.points[s.cover].kind : null;
       const hard = ck === "house" || ck === "wall" || ck === "corner" || ck === "rubble";
-      if (isCrew(u)) s.prone = pinned;
+      if (isCrew(u)) {
+        // MG- und Panzerbüchsenschützen liegen hinter ihrer Waffe, die Träger knien oder liegen daneben
+        const k = u.def.look.kind;
+        if (k === "mg" || k === "atrifle") {
+          s.prone = pinned || s.weapon >= 0 || u.alert;
+          s.kneel = !s.prone;
+          s.face = u.aim ?? u.threat;
+          if (s.weapon >= 0 || u.alert) s.face = u.threat;
+        } else s.prone = pinned;
+      }
       else if (u.alert) {
         // unter Feuer bzw. in Erwartung: liegen, an harter Deckung knien oder stehen; wer gute Nerven hat, kniet öfter
         s.prone = !hard && (underFire || u.supp > 15 + (s.nerve ?? 0.5) * 25 || (s.nerve ?? 0.5) < 0.6);

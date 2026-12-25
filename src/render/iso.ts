@@ -1132,6 +1132,40 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
       ctx.stroke();
     }
   }
+  // Fahrspuren: Ketten drücken zwei breite, gerippte Bahnen in den Boden, Räder schmalere
+  if (w.ruts.length) {
+    ctx.lineCap = "butt";
+    for (const r of w.ruts) {
+      if (!inB(r.x, r.y, 4)) continue;
+      const age = w.time - r.t;
+      const al = Math.max(0, 0.2 * (1 - age / 300));
+      if (al < 0.02) continue;
+      const ca = Math.cos(r.a), sa = Math.sin(r.a);
+      const wd = r.w * E_VEH;
+      ctx.strokeStyle = `rgba(52,42,28,${al})`;
+      ctx.lineWidth = (r.track ? 0.32 : 0.2) * E_VEH;
+      ctx.beginPath();
+      for (const s2 of wd > 0 ? [-1, 1] : [0]) {
+        const ox = -sa * wd * s2, oy = ca * wd * s2;
+        ctx.moveTo(r.x + ox - ca * 1.1, r.y + oy - sa * 1.1);
+        ctx.lineTo(r.x + ox + ca * 1.1, r.y + oy + sa * 1.1);
+      }
+      ctx.stroke();
+      if (r.track && z > 4) {
+        // Querrippen der Kettenglieder
+        ctx.strokeStyle = `rgba(35,28,18,${al * 0.8})`;
+        ctx.lineWidth = 0.05 * E_VEH;
+        ctx.beginPath();
+        for (const s2 of [-1, 1]) for (let k = -2; k <= 2; k++) {
+          const cx = r.x - sa * wd * s2 + ca * k * 0.45, cy = r.y + ca * wd * s2 + sa * k * 0.45;
+          ctx.moveTo(cx + sa * 0.16 * E_VEH, cy - ca * 0.16 * E_VEH);
+          ctx.lineTo(cx - sa * 0.16 * E_VEH, cy + ca * 0.16 * E_VEH);
+        }
+        ctx.stroke();
+      }
+    }
+    ctx.lineCap = "round";
+  }
   // Trichter, Erdarbeiten, Gefallene
   for (const f of w.fx) {
     if (f.kind !== "crater" || w.time < f.t0 || !inB(f.x0, f.y0, 5)) continue;
@@ -1341,6 +1375,15 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
           isoVehicle(ctx, cam, u, aim, firing, false, u.id);
           if (u.ratio < 0.5) smoke(ctx, cam, u.x, u.y, w.time, u.id, 0.5, false);
         } });
+        // Kette getroffen: ein Mann der Besatzung flickt kniend am Laufwerk
+        if (w.time < u.immobUntil && u.def.mobility === "track") {
+          const ca = Math.cos(u.heading), sa = Math.sin(u.heading);
+          const sd = -sa * V.x + ca * V.y > 0 ? 1 : -1;
+          const off = ((u.def.look.wid ?? 2.2) / 2 + 0.6) * E_VEH * sd;
+          const mx = u.x - sa * off + ca * 1.2 * E_VEH, my = u.y + ca * off + sa * 1.2 * E_VEH;
+          const pal = PAL[u.side];
+          items.push({ d: cam.depth(mx, my), f: () => isoMan(ctx, cam, pal, { id: u.id * 31, x: mx, y: my, face: u.heading + Math.PI / 2 * -sd, state: "ok", moving: false, prone: false, kneel: true } as Soldier, 0, false, true, false) });
+        }
         continue;
       }
       const k = u.def.look.kind;

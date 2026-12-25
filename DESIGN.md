@@ -67,6 +67,22 @@ Keine Namen, Grafiken oder Werte aus Defilade oder Steel Division.
   zweispännig, PaK 36 am Wagen), kurze Wege schiebt die Bedienung. Im Bild: Protze, Pferdepaare mit Vorreiter bzw.
   Zugwagen, Holme schliessen sich, Rohr zeigt nach hinten; Rohrrücklauf beim Schuss, Rohrerhöhung nach der Entfernung
   im Steilfeuer, Staub vor der Mündung. Soldaten laufen an und bremsen, drehen sich weich und ermüden beim Rennen.
+- **0.21 Verhalten nach Vorbildern (Company of Heroes, Steel Division, Combat Mission)**: Fahrzeuge setzen
+  kurze Strecken rückwärts zurück statt zu wenden (Rückwärtsgang etwa ein Drittel des Tempos), die KI zieht
+  angeschlagene Panzer mit der Front zum Feind zurück. Treffer können Kette bzw. Fahrwerk lahmlegen (40–75 s
+  Reparatur, ein Mann kniet am Laufwerk). Kommandanten schauen aus dem offenen Luk, solange es ruhig ist (Sicht
+  +12 %), und schliessen es unter Feuer oder bei feindlicher Infanterie unter 150 m (Sicht −22 %); MG-Feuer kann
+  einen offenen Kommandanten treffen (dauerhaft schlechtere Sicht, Treffsicherheit und Zögern). Kanonen schiessen
+  sich ein: jeder weitere Schuss auf dasselbe Ziel aus dem Stand trifft besser (bis +54 %). Abgeschossene Fahrzeuge:
+  oft steigen Überlebende aus (neue Einheiten Panzerbesatzung / Załoga) und schlagen sich zum HQ durch, wo sie
+  wieder in den Männerpool gehen. Panzerangst: Infanterie ohne Panzerabwehr wird bei feindlichen Panzern unter
+  200 m unruhig (Unterdrückung, ohne allein festzunageln). MG- und Panzerbüchsenschützen liegen hinter der Waffe.
+  KI: Angriffe sammeln sich in einem Bereitstellungsraum gut 250 m vor dem Ziel (bevorzugt Wald oder Dorf) und
+  gehen gemeinsam vor, sobald vier Einheiten bereit sind oder genug gewartet wurde; Panzer bleiben hinter der
+  vordersten eigenen Infanterie; angeschlagene Einheiten lösen sich zum nächsten eigenen Stützpunkt; Panzerabwehr
+  wartet im Hinterhalt, bis Panzer auf zwei Drittel der Reichweite heran sind. Bild: Kommandant im Luk (deutsche
+  Schutzmütze, polnischer Lederhelm, Kopfhörer, schaut sich um), aufgeklappter Lukendeckel, Fahrspuren mit
+  Kettenrippen (verblassen in 5 min), Auspuffqualm beim Anfahren.
 - **0.17 Fahrzeuge lesbarer**: Stärkeres Licht (Dach hell, Sonnenseite mittel, Schattenseite deutlich dunkler),
   Seitenwände mit Verlauf nach unten und Schmutz in Bodennähe, helle Oberkanten an Dachflächen und Turmdach, feine
   Körnung, Lüftungsgitter als Rahmen mit feinen Lamellen statt grober Streifen, Schalldämpfer dunkel. Jedes Fahrzeug

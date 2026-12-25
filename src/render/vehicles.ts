@@ -24,6 +24,66 @@ export interface VehState {
   roll?: number;
   odo?: number;
   v?: number;
+  acc?: number;
+  unbuttoned?: boolean;
+  reversing?: boolean;
+}
+
+/** Kommandant im offenen Luk: deutsche Panzermänner 1939 mit schwarzer Schutzmütze (Barett) und schwarzer Jacke,
+ *  polnische mit Lederhelm und dunkler Kombination; Kopfhörer, Arme auf dem Lukenrand */
+export function hatchMan(ctx: CanvasRenderingContext2D, cam: Camera, x: number, y: number, h: number, face: number, side: Nation, E: number, t: number, k: number) {
+  const z = cam.zoom * E;
+  const de = side === "DE";
+  const jacket = de ? "#1f1f22" : "#4a4434";
+  const skin = "#c8a07c";
+  const look = face + Math.sin(t * 0.35 + k) * 0.6; // schaut sich um
+  const b = cam.toScreen(x, y, h), top = cam.toScreen(x, y, h + 0.42 * E);
+  const sx = -Math.sin(look) * 0.17 * z * 0.6;
+  // Schultern und Oberkörper
+  ctx.fillStyle = jacket;
+  ctx.beginPath();
+  ctx.moveTo(b.x - 0.2 * z, b.y);
+  ctx.lineTo(b.x - 0.19 * z, top.y + 0.12 * z);
+  ctx.quadraticCurveTo(b.x, top.y + 0.04 * z, b.x + 0.19 * z, top.y + 0.12 * z);
+  ctx.lineTo(b.x + 0.2 * z, b.y);
+  ctx.closePath();
+  ctx.fill();
+  // Arme auf dem Rand
+  ctx.strokeStyle = jacket;
+  ctx.lineWidth = 0.09 * z;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(b.x - 0.17 * z, top.y + 0.16 * z);
+  ctx.lineTo(b.x - 0.28 * z + sx, b.y - 0.02 * z);
+  ctx.moveTo(b.x + 0.17 * z, top.y + 0.16 * z);
+  ctx.lineTo(b.x + 0.28 * z + sx, b.y - 0.02 * z);
+  ctx.stroke();
+  // Kopf
+  const hx = b.x + sx * 0.4, hy = top.y - 0.04 * z;
+  ctx.fillStyle = skin;
+  ctx.beginPath();
+  ctx.arc(hx, hy, 0.1 * z, 0, Math.PI * 2);
+  ctx.fill();
+  if (de) {
+    // Schutzmütze: flaches schwarzes Barett, leicht zur Seite
+    ctx.fillStyle = "#121214";
+    ctx.beginPath();
+    ctx.ellipse(hx + 0.02 * z, hy - 0.07 * z, 0.15 * z, 0.07 * z, -0.15, 0, Math.PI * 2);
+    ctx.fill();
+  } else {
+    // Lederhelm mit Polsterwulst
+    ctx.fillStyle = "#3b2a1c";
+    ctx.beginPath();
+    ctx.arc(hx, hy - 0.02 * z, 0.115 * z, Math.PI * 1.05, Math.PI * 1.95);
+    ctx.lineTo(hx + 0.115 * z, hy + 0.02 * z);
+    ctx.lineTo(hx - 0.115 * z, hy + 0.02 * z);
+    ctx.closePath();
+    ctx.fill();
+  }
+  // Kopfhörer
+  ctx.fillStyle = "#2a2a28";
+  ctx.fillRect(hx - 0.12 * z, hy - 0.02 * z, 0.05 * z, 0.06 * z);
+  ctx.lineCap = "butt";
 }
 
 /** Nicken und Wanken als Bildschirm-Affinität um den Fahrzeugmittelpunkt (wirkt auf Wanne und Turm) */
@@ -97,6 +157,19 @@ export function drawVehicle(ctx: CanvasRenderingContext2D, cam: Camera, u: VehSt
       ctx.fillStyle = `rgba(170,150,115,${(1 - life) * 0.3})`;
       ctx.beginPath();
       ctx.arc(c.x, c.y, (0.5 + life * 1.4) * z, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  // Auspuffqualm beim Anfahren und unter Last (Benzinmotoren 1939: grau-blau)
+  if (!burnt && ((u.acc ?? 0) > 0.12 || (u.moving && (u.v ?? 0) < 1.5))) {
+    const strong = Math.min(1, (u.acc ?? 0) / 0.5 + 0.3);
+    for (let k = 0; k < 4; k++) {
+      const life = (t * 1.1 + hash(id + 3, k)) % 1;
+      const q = F.W(-L / 2 - 0.2 - life * 1.6, (k % 2 ? 0.25 : -0.25) * Wd);
+      const c = cam.toScreen(q.x - life * 1.5, q.y, (1.0 + life * 1.8) * E);
+      ctx.fillStyle = `rgba(70,72,74,${(1 - life) * 0.32 * strong})`;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, (0.25 + life * 0.9) * z, 0, Math.PI * 2);
       ctx.fill();
     }
   }
@@ -919,7 +992,28 @@ function drawTurret(ctx: CanvasRenderingContext2D, cam: Camera, u: VehState, F: 
         ctx.fillRect(c.x - 0.05 * z, c.y - 0.03 * z, 0.1 * z, 0.05 * z);
       }
     }
-    onGround(ctx, cam, hc.x, hc.y, aim, tt + (cp ? cp.h * E : 0.01), () => {
+    const open = !burnt && !!u.unbuttoned;
+    if (open) {
+      // Lukendeckel hochgeklappt nach hinten, Kommandant schaut heraus
+      const lr = (cp ? cp.r * 0.75 : 0.22);
+      const hb = TW((cp ? cp.x : cx0 - 0.2) - lr * 1.05, cp ? cp.y : 0);
+      const ht = tt + (cp ? cp.h * E : 0.01);
+      const pts: { x: number; y: number }[] = [];
+      for (let k = 0; k <= 10; k++) {
+        const a = (k / 10) * Math.PI;
+        const q = { x: hb.x + (-bs * Math.cos(a)) * lr * E, y: hb.y + (ba * Math.cos(a)) * lr * E };
+        pts.push(cam.toScreen(q.x, q.y, ht + Math.sin(a) * lr * 1.6 * E));
+      }
+      fillPoly(ctx, pts, shade(base, 0.8), "rgba(0,0,0,0.45)", Math.max(0.6, 0.02 * z));
+      const back = hb.x - ba * 0.01 > 0;
+      void back;
+      ctx.fillStyle = "#0e0d0c";
+      const hole = cam.toScreen(hc.x, hc.y, ht);
+      ctx.beginPath();
+      ctx.ellipse(hole.x, hole.y, lr * z, lr * z * 0.55, 0, 0, Math.PI * 2);
+      ctx.fill();
+      hatchMan(ctx, cam, hc.x, hc.y, ht - 0.05 * E, aim, u.side, E, performance.now() / 1000, (u.x * 7) | 0);
+    } else onGround(ctx, cam, hc.x, hc.y, aim, tt + (cp ? cp.h * E : 0.01), () => {
       ctx.fillStyle = shade(base, 0.75);
       ctx.beginPath();
       ctx.arc(0, 0, (cp ? cp.r * 0.75 : 0.22) * E, 0, Math.PI * 2);
