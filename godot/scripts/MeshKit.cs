@@ -77,10 +77,12 @@ public class MeshKit
     }
 
     /// <summary>Seitenprofil (x, h) quer von y0 bis y1 gezogen</summary>
-    public void Extrude(IList<Vector2> prof, double y0, double y1, Color col, double bevel = 0.012)
+    public void Extrude(IList<Vector2> prof, double y0, double y1, Color col, double bevel = 0.012, Func<float, double>? wide = null)
     {
+        // wide: Breite je Höhe als Anteil (geneigte Seitenwände)
+        double mid = (y0 + y1) / 2; double Y(double y, float h) => wide == null ? y : mid + (y - mid) * wide(h);
         var p = Ccw(prof); float b = (float)Math.Min(bevel, Math.Abs(y1 - y0) * 0.3); var q = Inset(p, b); int k = p.Length;
-        Vector3[] Ring(Vector2[] s, double y) => Array.ConvertAll(s, a => P(a.X, y, a.Y));
+        Vector3[] Ring(Vector2[] s, double y) => Array.ConvertAll(s, a => P(a.X, Y(y, a.Y), a.Y));
         Rings(new() { Ring(q, y0), Ring(p, y0 + b), Ring(p, y1 - b), Ring(q, y1) }, new Vector3(0, 0, 1), col,
             i => { var e = p[(i + 1) % k] - p[i]; return new Vector3(e.Y, -e.X, 0).Normalized(); }, q);
     }
@@ -156,6 +158,11 @@ public class MeshKit
         void R(float a0, float a1, float b0, float b1) => Quad(m + u * a0 + w * b0, m + u * a1 + w * b0, m + u * a1 + w * b1, m + u * a0 + w * b1, o, col);
         R(-r, r, -t, t); R(-t, t, t, r); R(-t, t, -r, -t);
     }
+
+    public int Count => v.Count;
+    /// <summary>alles ab Ecke "from" verschieben bzw. umsetzen</summary>
+    public void Move(int from, Vector3 d) { for (int i = from; i < v.Count; i++) v[i] += d; }
+    public void Transform(int from, Transform3D t) { for (int i = from; i < v.Count; i++) { v[i] = t * v[i]; n[i] = (t.Basis * n[i]).Normalized(); } }
 
     public ArrayMesh Build(Material mat)
     {

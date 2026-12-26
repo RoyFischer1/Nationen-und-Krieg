@@ -16,7 +16,7 @@ public enum OT { None, Move, Attack, Fire }
 public class WeaponState { public Weapon W = null!; public double Cooldown, Ammo; public int Target = -1, LastT = -1, Streak; }
 public class AiState { public string Task = ""; public double Until; public Pt? Dest; public bool Dug; }
 /// <summary>Eingereihter Marschbefehl (Umschalt + Rechtsklick)</summary>
-public struct Waypoint { public double X, Y; public double? Face; public int Files; }
+public struct Waypoint { public double X, Y; public double PX, PY, PH, PAim; public double? Face; public int Files; }
 
 public class Unit
 {
@@ -26,7 +26,7 @@ public class Unit
     public double V, Aim, AimEl, Pitch, PitchV, Roll, RollV, Odo, HaltUntil, NextHalt, LimberLeft, ImmobUntil, BtnAt, BlockedT, HouseT, ProgD = double.PositiveInfinity, LookAt, LookOdo, DetourTry, GhostUntil, MenAt, Acc; public Pt? AimPt, ProgP; public bool Limbered, Unbuttoned = true, CmdrLost, InfClose, LookRev, MenAhead, Reversing, Reverse, Limbering, Shifting; public int GhostId = -1;
     public (double free, Body? who) LookFa = (99, null); public (double free, int k) LookHa = (99, -1);
     // ---- Bedienung wie in Total War (nur 3D-Fassung): Blickrichtung und Breite der Formation, Laufschritt, Wegpunkte
-    public double? Face; public int Files; public bool Run; public List<Waypoint> Queue = new(); public int Group;
+    public double PX, PY, PH, PAim; public double? Face; public int Files; public bool Run; public List<Waypoint> Queue = new(); public int Group;
     public double RunK => Run && State != US.Routed && (Def.Mobility is "foot" or "horse") ? 1.6 : 1;
 
     public Unit(int id, UnitDef def, Nation side, double x, double y)

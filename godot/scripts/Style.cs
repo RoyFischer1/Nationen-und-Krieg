@@ -1,0 +1,56 @@
+using Godot;
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NationenUndKrieg.Sim;
+
+namespace NationenUndKrieg;
+
+/// <summary>Aussehen der Oberfläche: Feldpost-Papier und dunkles Leder, Messing als Akzent</summary>
+public static class Style
+{
+    public static readonly Color Panel = new(0.075f, 0.072f, 0.062f, 0.90f), Line = new(0.42f, 0.36f, 0.22f, 0.8f), Text = new(0.90f, 0.87f, 0.78f), Muted = new(0.64f, 0.61f, 0.52f), Brass = new(0.86f, 0.70f, 0.36f), DE = new(0.53f, 0.63f, 0.72f), PL = new(0.86f, 0.36f, 0.33f), Own = new(0.30f, 0.62f, 1f), Foe = new(1f, 0.32f, 0.26f), Good = new(0.50f, 0.80f, 0.36f), Bad = new(0.92f, 0.36f, 0.24f);
+    public static readonly string[] Cats = { "inf", "sup", "at", "recon", "tank", "art" }; public static readonly Dictionary<string, string> CatName = new() { ["inf"] = "Infanterie", ["sup"] = "Unterstützung", ["at"] = "Panzerabwehr", ["recon"] = "Aufklärung", ["tank"] = "Panzer", ["art"] = "Artillerie", ["log"] = "Versprengte" };
+    static StyleBoxFlat Box(Color bg, Color border, int bw = 1, int r = 3, int mx = 10, int my = 6) { var s = new StyleBoxFlat { BgColor = bg, BorderColor = border, ContentMarginLeft = mx, ContentMarginRight = mx, ContentMarginTop = my, ContentMarginBottom = my }; s.SetBorderWidthAll(bw); s.SetCornerRadiusAll(r); return s; }
+    static Theme? theme; public static Theme Theme
+    {
+        get
+        {
+            if (theme != null) return theme; var t = new Theme { DefaultFontSize = 14 }; t.SetColor("font_color", "Label", Text); t.SetStylebox("panel", "PanelContainer", Box(Panel, Line));
+            t.SetStylebox("normal", "Button", Box(new(0.15f, 0.14f, 0.115f, 0.95f), new(0.32f, 0.28f, 0.19f))); t.SetStylebox("hover", "Button", Box(new(0.23f, 0.205f, 0.15f), Brass)); t.SetStylebox("pressed", "Button", Box(new(0.42f, 0.34f, 0.17f), Brass)); t.SetStylebox("disabled", "Button", Box(new(0.10f, 0.095f, 0.08f, 0.8f), new(0.2f, 0.18f, 0.14f))); t.SetStylebox("focus", "Button", new StyleBoxEmpty()); t.SetColor("font_color", "Button", Text); t.SetColor("font_hover_color", "Button", Colors.White); t.SetColor("font_pressed_color", "Button", Colors.White); t.SetColor("font_disabled_color", "Button", new Color(0.42f, 0.40f, 0.35f));
+            t.SetStylebox("panel", "TooltipPanel", Box(new(0.05f, 0.048f, 0.04f, 0.97f), Brass)); t.SetColor("font_color", "TooltipLabel", Text); t.SetStylebox("normal", "LineEdit", Box(new(0.05f, 0.05f, 0.045f), Line)); t.SetColor("font_color", "LineEdit", Text); foreach (var n in new[] { "normal", "hover", "pressed", "disabled" }) t.SetStylebox(n, "OptionButton", t.GetStylebox(n, "Button")); t.SetStylebox("focus", "OptionButton", new StyleBoxEmpty()); t.SetColor("font_color", "OptionButton", Text); return theme = t;
+        }
+    }
+    public static Label L(string s, int size = 14, Color? c = null) { var l = new Label { Text = s, MouseFilter = Control.MouseFilterEnum.Ignore }; l.AddThemeFontSizeOverride("font_size", size); l.AddThemeColorOverride("font_color", c ?? Text); return l; }
+    public static Button B(string s, Action a, string tip = "") { var b = new Button { Text = s, TooltipText = tip, FocusMode = Control.FocusModeEnum.None }; b.Pressed += a; return b; }
+
+    /// <summary>taktisches Zeichen</summary>
+    public static void Symbol(CanvasItem c, UnitDef d, Rect2 r, Color col, float w = 1.6f)
+    {
+        c.DrawRect(r, col, false, w); var m = r.GetCenter(); float x = r.Size.X / 2, y = r.Size.Y / 2; void Ln(float a, float b, float e, float f) => c.DrawLine(m + new Vector2(a * x, b * y), m + new Vector2(e * x, f * y), col, w, true);
+        switch (d.Category) { case "inf": Ln(-1, -1, 1, 1); Ln(-1, 1, 1, -1); break; case "log": Ln(-1, 1, 0, -1); break; case "at": Ln(-1, 1, 0, -1); Ln(0, -1, 1, 1); break; case "recon": Ln(-1, 1, 1, -1); break; case "tank": { var p = new Vector2[25]; for (int i = 0; i < 25; i++) { float a = Mathf.Tau * i / 24; p[i] = m + new Vector2(MathF.Cos(a) * x * 0.62f, MathF.Sin(a) * y * 0.52f); } c.DrawPolyline(p, col, w, true); break; } case "art": c.DrawCircle(m, y * 0.34f, col); break; case "sup": Ln(0, 0.6f, 0, -0.7f); Ln(-0.25f, -0.25f, 0, -0.7f); Ln(0.25f, -0.25f, 0, -0.7f); if (d.Weapons.Any(q => q.Indirect)) c.DrawArc(m + new Vector2(0, y * 0.6f), y * 0.2f, 0, 6.28f, 12, col, w); break; }
+    }
+}
+
+/// <summary>Bilder der Einheiten für Karten und Kaufliste, einmal aus den 3D-Modellen fotografiert</summary>
+public partial class Portraits : Node
+{
+    public static readonly Dictionary<string, Texture2D> Tex = new(); public static readonly Vector2I Size = new(192, 128);
+    public override async void _Ready()
+    {
+        Game.Data_(); if (Tex.Count > 0) return; var vp = new SubViewport { Size = Size, OwnWorld3D = true, TransparentBg = true, RenderTargetUpdateMode = SubViewport.UpdateMode.Always, Msaa3D = Viewport.Msaa.Msaa4X }; AddChild(vp); vp.AddChild(new DirectionalLight3D { RotationDegrees = new Vector3(-42, 60, 0), LightEnergy = 2.1f, LightColor = new Color(1, 0.94f, 0.84f) }); vp.AddChild(new WorldEnvironment { Environment = new Godot.Environment { BackgroundMode = Godot.Environment.BGMode.Color, BackgroundColor = new Color(0, 0, 0, 0), AmbientLightSource = Godot.Environment.AmbientSource.Color, AmbientLightColor = new Color(0.7f, 0.75f, 0.8f), AmbientLightEnergy = 0.9f, TonemapMode = Godot.Environment.ToneMapper.Agx, TonemapExposure = 1.5f } }); var cam = new Camera3D { Fov = 26 }; vp.AddChild(cam); var man = new ManRig(); var horse = new HorseRig();
+        foreach (var d in Sim.Data.All)
+        {
+            var n = new Node3D(); vp.AddChild(n); bool de = d.Nation == Nation.DE; string k = d.Look.Kind; string rifle = de ? "Kar98k" : "Kb"; float size = 2.2f, h = 0.9f;
+            void Fig(string clip, string wpn, Vector3 p, float yaw, bool tank = false, Rig? rig = null, Mesh? mesh = null) { rig ??= man; var c = rig.Clips[clip]; var b = new Batch(mesh ?? man.Figure(de, tank, wpn, false), false, true, false, 1); n.AddChild(b); b.Add(new Transform3D(new Basis(Vector3.Up, yaw), p), default, c.Start + c.Count / 3, c.Start + c.Count / 3, 0, 0.5f); b.Push(); }
+            if (d.Armored || k == "truck") { var v = new VehicleModel(d.Id); n.AddChild(v); size = v.Plan.Half * 1.75f; h = 1.0f; }
+            else if (k == "moto") { n.AddChild(new VehicleModel("de_krad")); Fig("steer", rifle, new Vector3(-0.2f, 0.93f, -0.3f), 0); Fig("seat", rifle, new Vector3(-0.35f, 0.55f, 0.81f), 0); size = 2.3f; h = 0.8f; }
+            else if (k == "horse") { Fig("walk", "", Vector3.Zero, 0, false, horse, horse.Horse(true, false)); Fig("ride", rifle, new Vector3(-0.1f, 1.56f, 0), 0); size = 3.4f; h = 1.3f; }
+            else if (k is "mg" or "mortar" or "atgun" or "fieldgun" or "howitzer") { var g = new GunModel(d.Id); n.AddChild(g); g.Set(0, k == "mortar" ? 1.05f : 0.08f, 0, 1, 0); if (k == "mg") { Fig("proneaim", "", new Vector3(-0.78f, 0, 0), 0); size = 2.3f; h = 0.3f; } else if (k == "mortar") { Fig("lay", "", new Vector3(-0.35f, 0, -0.75f), -0.7f); size = 2.1f; h = 0.6f; } else { Fig("lay", "", new Vector3(-0.95f, 0, -0.62f), 0); size = k == "atgun" ? 3.2f : 4.6f; h = 0.8f; } }
+            else if (k == "atrifle") { Fig("proneaim", "Ur", Vector3.Zero, 0); size = 2.4f; h = 0.3f; }
+            else { bool eng = d.Fn == "UCE---", log = d.Category == "log"; Fig(eng ? "dig" : "stand", log ? "" : rifle, new Vector3(0.1f, 0, 0.45f), 0, log); if (!log) Fig(eng ? "kneel" : "aim", eng ? rifle : de ? "MG34" : "rkm", new Vector3(-0.35f, 0, -0.5f), 0.1f); size = 2.5f; }
+            float dist = size / MathF.Tan(Mathf.DegToRad(13)) / 1.9f; cam.LookAtFromPosition(new Vector3(0.62f, 0.33f, 0.72f).Normalized() * dist + new Vector3(0, h, 0), new Vector3(0, h, 0)); for (int i = 0; i < 2; i++) await ToSignal(RenderingServer.Singleton, RenderingServer.SignalName.FramePostDraw); Tex[d.Id] = ImageTexture.CreateFromImage(vp.GetTexture().GetImage()); n.QueueFree();
+        }
+        vp.QueueFree();
+    }
+}

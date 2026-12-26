@@ -53,7 +53,7 @@ public class Ai
             var there = group.Where(u => Hyp(u.X - wave.At.X, u.Y - wave.At.Y) < 70 && u.Path.Count == 0).ToList(); if (there.Count > 0 && wave.Since < 0) wave.Since = w.Time; double waited = wave.Since >= 0 ? w.Time - wave.Since : 0;
             if (there.Count >= 4 || (there.Count >= 2 && waited > 75) || (there.Count > 0 && waited > 140))
             {
-                foreach (var u in there) { u.Ai.Until = w.Time + w.Rng.Range(60, 90); u.Ai.Task = (u.Armored ? "escort:" : "attack:") + zid; double a = w.Rng.Range(0, Math.PI * 2), d = w.Rng.Range(0, 25); Go(u, z.Site.X + Math.Cos(a) * d, z.Site.Y + Math.Sin(a) * d); } wave.Since = -1;
+                foreach (var u in there) { u.Ai.Until = w.Time + (w.Realistic ? w.Rng.Range(260, 340) : w.Rng.Range(60, 90)); u.Ai.Task = (u.Armored ? "escort:" : "attack:") + zid; double a = w.Rng.Range(0, Math.PI * 2), d = w.Rng.Range(0, 25); Go(u, z.Site.X + Math.Cos(a) * d, z.Site.Y + Math.Sin(a) * d); } wave.Since = -1;
             }
         }
     }
@@ -70,6 +70,8 @@ public class Ai
     void Assign(Unit u, List<Unit> own)
     {
         var m = w.Map; var rng = w.Rng; u.Ai.Until = w.Time + rng.Range(35, 60); var hq = w.Hq(Side); var held = m.Zones.Where(z => z.Owner == Side).ToList(); double Front(Zone p) { double d = Hyp(p.X - hq.X, p.Y - hq.Y); foreach (var z in held) d = Math.Min(d, Hyp(p.X - z.X, p.Y - z.Y)); return d; } string cat = u.Def.Category;
+        // wer schon nah am Ziel ist, setzt den Angriff fort, statt zur Bereitstellung zurückzulaufen
+        if (w.Realistic && (u.Ai.Task.StartsWith("attack:") || u.Ai.Task.StartsWith("escort:")) && Valid(u)) { var z = ZoneOf(u.Ai.Task.Split(':')[1])!; if (Hyp(u.X - z.Site.X, u.Y - z.Site.Y) < 190) { u.Ai.Until = w.Time + 90; if (u.Path.Count == 0) { double a = rng.Range(0, Math.PI * 2), d = rng.Range(0, 22); Go(u, z.Site.X + Math.Cos(a) * d, z.Site.Y + Math.Sin(a) * d); } return; } }
         if (cat == "art") { u.Ai.Task = "hold"; if (!u.Ai.Dug) { w.OrderDig(new[] { u }); u.Ai.Dug = true; } return; } u.Ai.Dug = false; u.Reverse = false;
         if (w.IsEngineer(u))
         {

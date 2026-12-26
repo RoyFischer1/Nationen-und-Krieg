@@ -21,7 +21,7 @@ public partial class World
         for (int hi = 0; hi < Map.Houses.Count; hi++)
         {
             var h = Map.Houses[hi]; if (h.Ruin) continue; double ca = Math.Cos(h.A), sa = Math.Sin(h.A), lx = (x - h.X) * ca + (y - h.Y) * sa, ly = -(x - h.X) * sa + (y - h.Y) * ca, d = Hyp(Math.Max(0, Math.Abs(lx) - h.W / 2), Math.Max(0, Math.Abs(ly) - h.H / 2)), R = aoe * 0.4; if (d > R) continue;
-            double dmg = aoe * 2 * (1 - d / (R + 0.01)); h.Hp -= dmg; h.Rev++; bool inside = Math.Abs(lx) < h.W / 2 && Math.Abs(ly) < h.H / 2;
+            double dmg = aoe * 2 * (1 - d / (R + 0.01)); h.Hp -= Realistic ? dmg * 0.55 : dmg; h.Rev++; bool inside = Math.Abs(lx) < h.W / 2 && Math.Abs(ly) < h.H / 2;
             h.Hits.Add(new Hit { Lx = Math.Max(-h.W / 2, Math.Min(h.W / 2, lx)), Ly = Math.Max(-h.H / 2, Math.Min(h.H / 2, ly)), R = Math.Min(2.4, 0.5 + aoe * 0.06), Roof = inside && Rng.Next() < 0.8 }); if (h.Hits.Count > 14) h.Hits.RemoveAt(0);
             double p = h.Style == "thatch" || h.Kind == "barn" ? 0.4 : h.Style == "wood" ? 0.22 : 0.06; if (h.Fire == 0 && Rng.Next() < p * (dmg / 40)) h.Fire = 0.15; if (h.Hp <= 0) Collapse(hi);
         }

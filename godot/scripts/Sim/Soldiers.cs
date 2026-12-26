@@ -10,6 +10,8 @@ public enum SS { Ok, Wounded, Stable, Dead, Gone }
 
 public class Soldier
 {
+    /// <summary>Lage im letzten Schritt (die Darstellung blendet dazwischen über) und Zustand der Figur im Bild</summary>
+    public double PX, PY; public object? View;
     public int Id, Cover = -1, Weapon, Rescue, Dig = -1, Gren; public double X, Y, Face; public SS State; public double Bleed, Cool, LastFired = -99, RescueT;
     public bool Prone, Moving, Crawl, Kneel, HasFly; public double FlyX, FlyY, FlyT, FlyDur, Daze, Dive, Reload, ThrowAt = -99; public int? Mag; public double? VCool, GCool;
     public double Pace = 1, Lag, Nerve = 0.5, OffL, OffB, RushUntil, LieUntil, LookAt, Sp, Stam = 1; public double? LookDir;
@@ -94,7 +96,7 @@ public static class Men
 
     public static void Update(World w, Unit u, double dt)
     {
-        if (u.Armored) return; var m = w.Map; var rng = w.Rng; double t = w.Time; string mob = u.Def.Mobility;
+        if (u.Armored) return; var m = w.Map; var rng = w.Rng; double t = w.Time; string mob = u.Def.Mobility; if (w.Realistic) foreach (var q in u.Men) if (q.HasFly && t > q.FlyT + q.FlyDur) q.HasFly = false;
         if (u.Trail.Count == 0 || Hyp(u.Trail[^1].X - u.X, u.Trail[^1].Y - u.Y) > 2) { u.Trail.Add(new Pt(u.X, u.Y)); if (u.Trail.Count > 40) u.Trail.RemoveAt(0); }
         if (u.Moving && !u.WasMoving) u.MoveStart = t; u.WasMoving = u.Moving;
         bool underFire = t - u.LastShotAt < 5; u.Alert = underFire || t - u.LastShotAt < 25 || u.Weapons.Any(x => x.Target >= 0) || u.State != US.Ok;
@@ -274,7 +276,7 @@ public static class Men
                     s.VCool = rng.Range(3.5, 8); var t = w.Get(ws.Target);
                     if (t != null && !t.Dead && Hyp(t.X - s.X, t.Y - s.Y) < wp.Range)
                     {
-                        var (ax, ay) = RandomMan(w, t); double e1 = ax + rng.Gauss() * 1.5, e2 = ay + rng.Gauss() * 1.5; w.AddFx(new Fx { Kind = "tracer", X0 = s.X, Y0 = s.Y, X1 = e1, Y1 = e2, T0 = T, Dur = 0.12, R = 1, Side = u.Side }); s.LastFired = T; s.Face = Math.Atan2(ay - s.Y, ax - s.X);
+                        var (ax, ay) = RandomMan(w, t); double e1 = ax + rng.Gauss() * 1.5, e2 = ay + rng.Gauss() * 1.5; w.AddFx(new Fx { Kind = "tracer", X0 = s.X, Y0 = s.Y, X1 = e1, Y1 = e2, T0 = T, Dur = 0.12, R = 1, Side = u.Side, UnitId = u.Id }); s.LastFired = T; s.Face = Math.Atan2(ay - s.Y, ax - s.X);
                         var mg = MagOf(wp); s.Mag = (s.Mag ?? mg.n) - 1; if (s.Mag <= 0) { s.Mag = mg.n; s.Reload = T + mg.t; }
                     }
                 }

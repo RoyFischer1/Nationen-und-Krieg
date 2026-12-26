@@ -27,7 +27,7 @@ public partial class World
 
     public World(long seed, Nation? player, MapOptions map, bool realistic = true)
     {
-        Realistic = realistic; Rng = new Rng(seed); Map = GameMap.Generate(seed, map); Cover = new CoverGrid(Map); Player = player;
+        Realistic = realistic; Rng = new Rng(seed); Map = GameMap.Generate(seed, map); if (realistic) Map.Flow = new GameMapRiver(Map); Cover = new CoverGrid(Map); Player = player;
         Sides = Both.Select(n => new SideState { Points = Rules.StartSupply[(int)n], Men = Rules.StartMen[(int)n], Ai = player != n }).ToArray();
         Map.Zones[0].Base = new Base { Side = Nation.DE, Built = 1 }; Map.Zones[2].Base = new Base { Side = Nation.PL, Built = 1 }; foreach (var z in Map.Zones) RefreshOwner(z); UpdateFront();
     }
@@ -195,7 +195,7 @@ public partial class World
     public void SetPath(Unit u, double x, double y) => SetPath(u, new Pt(x, y));
     public void SetPath(Unit u, Pt p)
     {
-        u.Path = Path.Find(Map, u.Def.Mob, new Pt(u.X, u.Y), new Pt(Math.Min(Map.Width - 5, Math.Max(5, p.X)), Math.Min(Map.Height - 5, Math.Max(5, p.Y)))); if (u.Path.Count > 1 && Hyp(u.Path[0].X - u.X, u.Path[0].Y - u.Y) < Map.Cell * 1.5) u.Path.RemoveAt(0);
+        u.Path = Path.Find(Map, u.Def.Mob, new Pt(u.X, u.Y), new Pt(Math.Min(Map.Width - 5, Math.Max(5, p.X)), Math.Min(Map.Height - 5, Math.Max(5, p.Y)))); if (u.Path.Count > 1 && Hyp(u.Path[0].X - u.X, u.Path[0].Y - u.Y) < Map.Cell * 1.5) u.Path.RemoveAt(0); if (Map.Flow != null) u.Path = Map.Flow.Route(u.Path, new Pt(u.X, u.Y));
     }
 
     public bool OrderGarrison(IEnumerable<Unit> units, int hi)
@@ -210,9 +210,11 @@ public partial class World
 
     // ------------------------------------------------------------ Schritt
 
+    public void Snapshot() { foreach (var u in Units) { u.PX = u.X; u.PY = u.Y; u.PH = u.Heading; u.PAim = u.Aim; foreach (var s in u.Men) { s.PX = s.X; s.PY = s.Y; } } }
+
     public void Step(double dt)
     {
-        if (Phase != "battle") return; Time += dt;
+        if (Phase != "battle") return; Snapshot(); Time += dt;
         foreach (var s in Both) { var st = S(s); int towns = Map.Zones.Count(z => z.Owner == s); double pm = Rules.HqIncome + Rules.TownIncome * towns; st.Points += pm / 60 * dt; st.Income = pm; if (st.Men < Rules.StartMen[(int)s]) st.Men = Math.Min(Rules.StartMen[(int)s], st.Men + (Rules.MenPerMin[(int)s] + towns) / 60 * dt); }
         UpdateTowns(dt); Logistics(dt); UpdateTraining(dt); UpdateBuildings(dt); UpdateFires(dt); UpdateGrenades();
         frontTimer -= dt; if (frontTimer <= 0) { frontTimer = 2; UpdateFront(); }
@@ -221,6 +223,7 @@ public partial class World
         CollBodies = new(); foreach (var u in Units) { if (u.Dead) continue; var b = Collide.Of(u); if (b != null) CollBodies.Add(b); }
         for (int i = 0; i < Units.Count; i++) { var u = Units[i]; if (u.Dead) continue; UpdateMorale(u, dt); UpdateOrder(u); Move(u, dt); UpdateAim(u, dt); if (u.Armored) FireVehicle(u, dt); else { UpdateThreat(u); Men.Update(this, u, dt); Men.Fire(this, u, dt); } }
         collAcc += dt; bool menNow = collAcc >= 0.099; Collide.Resolve(Units, Map, dt, Cover, menNow, collAcc); if (menNow) collAcc = 0;
+        if (Map.Flow is { } fl) foreach (var u in Units) { bool veh = u.Men.Count == 0 || Collide.IsVehicle(u); if (veh || u.Def.Mobility == "towed") fl.Keep(ref u.X, ref u.Y, 1.6); foreach (var s in u.Men) fl.Keep(ref s.X, ref s.Y, 0.5); }
         zoneTimer -= dt; if (zoneTimer <= 0) { zoneTimer = 1; Crews(); TankFear(); UpdateMoraleSides(); Refill(); }
         for (int i = 0; i < Units.Count; i++) if (!Units[i].Dead && Units[i].Strength <= 0.01) Kill(Units[i]);
         bool any = false; foreach (var u in Units) if (u.Dead) { any = true; byId.Remove(u.Id); } if (any) Units = Units.Where(u => !u.Dead).ToList();
@@ -229,7 +232,7 @@ public partial class World
 
     // ------------------------------------------------------------ Orte, Nachschub, Moral
 
-    void RefreshOwner(Zone z) { var prev = z.Owner; z.Owner = z.Base != null && z.Base.Built >= 1 ? z.Base.Side : null; if (z.Owner is Nation n && z.Owner != prev) z.Supply = Path.Find(Map, 2, Hq(n), z.Site); if (z.Owner == null) z.Supply = new(); }
+    void RefreshOwner(Zone z) { var prev = z.Owner; z.Owner = z.Base != null && z.Base.Built >= 1 ? z.Base.Side : null; if (z.Owner is Nation n && z.Owner != prev) { z.Supply = Path.Find(Map, 2, Hq(n), z.Site); if (Map.Flow != null) z.Supply = Map.Flow.Route(z.Supply, Hq(n)); } if (z.Owner == null) z.Supply = new(); }
     public bool IsEngineer(Unit u) => u.Def.Fn == "UCE---";
     public string? CannotPlaceBase(Nation side, Zone z, double x, double y)
     {
@@ -289,7 +292,7 @@ public partial class World
     {
         foreach (var u in Units)
         {
-            if (u.Armored || u.Lorry != null || Time < u.RefillAt || Time - u.LastShotAt < 15) continue; var hq = Hq(u.Side); if (!(Hyp(u.X - hq.X, u.Y - hq.Y) < 150 || Map.Zones.Any(z => z.Owner == u.Side && Hyp(u.X - z.Site.X, u.Y - z.Site.Y) < 80))) continue;
+            if (u.Armored || u.Lorry != null || Time < u.RefillAt || Time - u.LastShotAt < 15 || (Realistic && Units.Any(e => e.Side != u.Side && e.Visible[(int)u.Side] && Hyp(e.X - u.X, e.Y - u.Y) < 220))) continue; var hq = Hq(u.Side); if (!(Hyp(u.X - hq.X, u.Y - hq.Y) < 150 || Map.Zones.Any(z => z.Owner == u.Side && Hyp(u.X - z.Site.X, u.Y - z.Site.Y) < 80))) continue;
             if (u.Men.Count > 0 && u.Def.Mobility == "foot" && u.Def.Category != "art") { foreach (var m in u.Men) if (m.State == SS.Ok && m.Gren == 0 && (u.Def.Category is "inf" or "recon") && m.Weapon >= 0 && u.Def.Weapons[m.Weapon].Squad) m.Gren = 1; u.Smoke = 2; }
             var slot = u.Men.Find(m => m.State == SS.Dead || m.State == SS.Gone); if (slot == null) continue; var st = S(u.Side); if (st.Men < 1 || st.Points < 2) continue;
             slot.State = SS.Ok; slot.X = u.X; slot.Y = u.Y; slot.Cover = -1; slot.Dig = -1; slot.Rescue = 0; st.Men -= 1; st.Points -= 2; u.Strength = u.Men.Count(Men.Able); u.RefillAt = Time + 6;

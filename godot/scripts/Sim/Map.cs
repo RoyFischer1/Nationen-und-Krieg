@@ -19,7 +19,7 @@ public class GameMap
 {
     public string Name = "", Code = ""; public int W, H; public double Cell = 25, Width, Height; public byte[] Terrain = null!; public float[] Elev = null!;
     public List<List<Pt>> Roads = new(); public List<Pt> River = new(); public List<House> Houses = new(); public List<Tree> Trees = new(); public List<Barrier> Barriers = new(); public List<Zone> Zones = new(); public List<Yard> Yards = new(); public List<Flat> Flattened = new();
-    public Pt[] Hq = new Pt[2]; public int BarrierRev; public Dictionary<int, List<int>>? HouseGrid;
+    public Pt[] Hq = new Pt[2]; public GameMapRiver? Flow; public int BarrierRev; public Dictionary<int, List<int>>? HouseGrid;
 
     public const int OPEN = 0, FOREST = 1, TOWN = 2, ROAD = 3, RIVER = 4, BRIDGE = 5, FORD = 6;
     public static readonly string[] TerrainName = { "Offenes Gelände", "Wald", "Ortschaft", "Strasse", "Fluss", "Brücke", "Furt" };

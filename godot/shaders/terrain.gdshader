@@ -1,7 +1,8 @@
 shader_type spatial;
-// Bodenarten aus der Karte "splat": R Weg, G Acker, B Trockenheit
-uniform sampler2D splat : filter_linear_mipmap, repeat_disable;
-uniform float size = 400.0;
+// Bodenarten. splat_a: R Weg, G Acker, B Stoppeln, A blanke Erde (Hof). splat_b: R Wald, G Trockenheit, B Ufer, A aufgewühlt/verbrannt
+uniform sampler2D splat_a : filter_linear_mipmap, repeat_disable;
+uniform sampler2D splat_b : filter_linear, repeat_disable;
+uniform vec2 size = vec2(1200.0);
 varying vec3 wp;
 float h21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -9,26 +10,38 @@ float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
 float fbm(vec2 p) { return vn(p) * 0.5 + vn(p * 2.13 + 7.0) * 0.27 + vn(p * 4.7 + 3.0) * 0.15 + vn(p * 11.0) * 0.08; }
 void vertex() { wp = VERTEX; }
 void fragment() {
-	vec2 p = wp.xz;
+	vec2 p = wp.xz + 2000.0;
 	float dist = length(VERTEX);
 	float near = 1.0 - smoothstep(12.0, 55.0, dist);
 	float g1 = mix(0.5, vn(p * 34.0) * 0.6 + vn(p * 71.0) * 0.4, near);
 	float n = fbm(p * 0.09), m = fbm(p * 0.9), f = mix(fbm(p * 7.0), 0.5, smoothstep(40.0, 140.0, dist));
-	vec4 s = texture(splat, p / size + 0.5 + (vec2(vn(p * 1.3), vn(p * 1.3 + 40.0)) - 0.5) * 0.0025);
-	vec3 grass = mix(vec3(0.105, 0.135, 0.040), vec3(0.200, 0.195, 0.070), clamp(n * 1.5 - 0.35 + s.b * 0.6, 0.0, 1.0));
+	vec2 uv = (wp.xz + (vec2(vn(p * 0.45), vn(p * 0.45 + 40.0)) - 0.5) * 1.6 + (vec2(vn(p * 2.6), vn(p * 2.6 + 40.0)) - 0.5) * 0.35) / size;
+	vec4 a = texture(splat_a, uv), b = texture(splat_b, uv);
+	// ausserhalb der Karte: Felder und Wald aus Rauschen
+	float out_ = max(max(-uv.x, uv.x - 1.0) * size.x, max(-uv.y, uv.y - 1.0) * size.y);
+	if (out_ > 0.0) { float k = smoothstep(0.0, 14.0, out_); vec2 c = floor(vec2(p.x * 0.94 - p.y * 0.35, p.x * 0.35 + p.y * 0.94) / vec2(150.0, 34.0)); float t = h21(c); a = mix(a, vec4(0.0, step(t, 0.25), step(0.25, t) * step(t, 0.5), 0.0), k); b = mix(b, vec4(0.0, n, 0.0, 0.0), k); }
+	vec3 grass = mix(vec3(0.105, 0.135, 0.040), vec3(0.200, 0.195, 0.070), clamp(n * 1.5 - 0.35 + b.g * 0.6, 0.0, 1.0));
 	grass *= (0.50 + 0.36 * m + 0.40 * f) * (0.62 + 0.76 * g1);
 	vec3 soil = vec3(0.155, 0.105, 0.062) * (0.45 + 0.35 * m + 0.45 * f) * (0.6 + 0.8 * g1);
-	float fade = 1.0 - smoothstep(70.0, 220.0, dist);
-	float fur = sin((p.x * 0.35 + p.y * 0.94) * 6.0 + m * 0.8);
+	float fade = 1.0 - smoothstep(70.0, 240.0, dist);
+	float row = dot(p, vec2(0.35, 0.94));
+	float fur = sin(row * 6.0 + m * 0.8);
 	soil *= 1.0 + 0.22 * fur * fade;
+	vec3 stub = mix(vec3(0.30, 0.235, 0.11), vec3(0.20, 0.155, 0.08), 0.5 + 0.5 * sin(row * 21.0 + m) * near) * (0.5 + 0.3 * m + 0.45 * f) * (0.65 + 0.7 * g1);
 	vec3 road = vec3(0.30, 0.235, 0.155) * (0.45 + 0.28 * m + 0.42 * f) * (0.72 + 0.56 * g1);
 	road = mix(road, vec3(0.36, 0.33, 0.28) * (0.5 + 0.5 * g1), smoothstep(0.80, 0.88, vn(p * 9.0)) * near * 0.7);
-	vec3 c = mix(grass, soil, smoothstep(0.35, 0.65, s.g + (m - 0.5) * 0.25));
-	c = mix(c, road, smoothstep(0.3, 0.7, s.r + (m - 0.5) * 0.45));
+	vec3 litter = mix(vec3(0.115, 0.080, 0.045), vec3(0.075, 0.085, 0.030), smoothstep(0.4, 0.6, m)) * (0.55 + 0.45 * f) * (0.6 + 0.8 * g1);
+	vec3 c = mix(grass, soil, smoothstep(0.35, 0.65, a.g + (m - 0.5) * 0.25));
+	c = mix(c, stub, smoothstep(0.35, 0.65, a.b + (m - 0.5) * 0.2));
+	c = mix(c, litter, smoothstep(0.25, 0.75, b.r + (m - 0.5) * 0.5) * 0.9);
+	c = mix(c, road * 0.8, smoothstep(0.25, 0.7, a.a + (m - 0.5) * 0.7));
+	c = mix(c, road, smoothstep(0.3, 0.7, a.r + (m - 0.5) * 0.45));
+	c = mix(c, vec3(0.15, 0.12, 0.075) * (0.5 + 0.6 * f) * (0.7 + 0.6 * g1), smoothstep(0.4, 0.8, b.b + (m - 0.5) * 0.4) * 0.8);
+	c = mix(c, vec3(0.045, 0.036, 0.027) * (0.5 + f), smoothstep(0.15, 0.7, b.a + (m - 0.5) * 0.5) * 0.85);
 	ALBEDO = c;
-	float acker = smoothstep(0.4, 0.6, s.g) * (1.0 - s.r);
+	float acker = smoothstep(0.4, 0.6, a.g) * (1.0 - a.r);
 	vec3 nn = vec3((vn(p * 5.0 + vec2(0.2, 0.0)) - vn(p * 5.0 - vec2(0.2, 0.0))) * 0.35, 0.0, (vn(p * 5.0 + vec2(0.0, 0.2)) - vn(p * 5.0 - vec2(0.0, 0.2))) * 0.35) * fade;
-	nn += vec3(0.35, 0.0, 0.94) * cos((p.x * 0.35 + p.y * 0.94) * 6.0 + m * 0.8) * 0.35 * acker * fade;
+	nn += vec3(0.35, 0.0, 0.94) * cos(row * 6.0 + m * 0.8) * 0.35 * acker * fade;
 	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(nn, 0.0)).xyz);
-	ROUGHNESS = 0.96; SPECULAR = 0.2;
+	ROUGHNESS = mix(0.96, 0.6, b.b * 0.6); SPECULAR = 0.2;
 }
