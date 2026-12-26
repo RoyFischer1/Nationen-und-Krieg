@@ -103,7 +103,7 @@ public class VehiclePlan
         // Bug-MG und Ersatzkettenglieder fehlen bei der Ausf. B; Antenne in der Holzschiene rechts
         if (german) { k.Rod(P(0.6, uh + 0.05, ut - 0.02), P(-1.3, uh + 0.05, ut + 0.0), 0.011, Dark, 6); k.Box(Math.Max(-1.2, ux0), 0.5, uh + 0.0, uh + 0.05, ut - 0.09, ut - 0.04, Wood, 0.004); }
         // Ersatzkettenglieder, Schlepptau, Schweissnähte
-        if (id != "pl_tks" && id != "pl_tks20") for (int i = 0; i < 5; i++) k.Box(ux0 + 0.12 + i * 0.13, ux0 + 0.22 + i * 0.13, -uh - 0.045, -uh, ub + 0.12, ub + 0.36, Steel, 0.006);
+        if (id != "pl_tks" && id != "pl_tks20") for (int i = 0; i < 5; i++) k.Box(ux0 + (ux1 - ux0) * 0.55 + i * 0.13, ux0 + (ux1 - ux0) * 0.55 + 0.1 + i * 0.13, -uh - 0.045, -uh, ub + 0.12, ub + 0.36, Steel, 0.006);
         Inst(1, k, mat);
     }
 

@@ -1,18 +1,13 @@
-# Nationen und Krieg: Godot-Probe
+# Nationen und Krieg (Godot 4.8, C#)
 
-Testszene für den Umstieg vom Browser auf Godot 4.8 (.NET, C#). Das Browserspiel im Hauptordner bleibt davon unberührt.
+Das ganze Spiel in 3D: Karte, alle Einheiten, KI, Bedienung nach Art von Total War, Zuschauermodus und KI-Testserie.
 
-**Öffnen:** Godot 4.8 .NET und das .NET 10 SDK installieren, in der Projektliste «Importieren», diese `project.godot` wählen, dann F5.
-**Ohne Godot:** GitHub, Actions, «Godot-Probe (Windows)», neuester Lauf, Artefakt `nationen-und-krieg-windows` laden, `NationenUndKrieg.exe` starten (eine einzige Datei, weder Godot noch .NET nötig).
+- `scripts/Sim/` Simulation ohne Grafik, übersetzt aus `src/sim` (TypeScript). `World(realistic: false)` rechnet genau wie der 2D-Prototyp, `true` ist die 3D-Fassung (Brücken, Formationen, Laufschritt, entschlossenere KI).
+- `scripts/Ground.cs` Gelände, Fluss, Pflanzen · `Buildings.cs` Häuser und Lager · `Vehicle.cs`, `GunModel.cs`, `Rig.cs` Modelle · `UnitsView.cs` Truppen im Bild · `Effects.cs`, `Sound.cs` Gefecht · `Game.cs`, `Hud.cs`, `Menu.cs` Bedienung
+- `data/units1939.json` wird aus dem TypeScript-Projekt erzeugt (`tools/export-godot-data.mjs`), nicht von Hand ändern.
 
-| Datei | Inhalt |
-|---|---|
-| `data/vehiclegeo.json` | Kopie der Fahrzeugmasse aus `src/data/` (Quelle für alle Modelle) |
-| `scripts/MeshKit.cs` | baut Körper aus Massen (Profile, Drehkörper, Fasen, Kreuz auf der Platte) |
-| `scripts/TankModel.cs` | Kettenfahrzeug aus den Daten: Wanne, Turm, Laufwerk, einzelne Kettenglieder |
-| `scripts/Tank.cs` | Fahrphysik aus Prototyp 0.20, Turm, Feuer, Bäume umfahren, Kettenspuren |
-| `scripts/Soldiers.cs` | Soldaten als MultiMesh, Gehbewegung im Shader |
-| `scripts/Terrain.cs` | Gelände, Gras, Bäume, Bauernhaus |
-| `scripts/Main.cs` | Licht, Bedienung, Anzeige, Testbilder |
+Prüfen: `dotnet build tools/simtest -c Release -o /tmp/simtest`, dann im Hauptordner
+`simtest trace 1939 400` (Vergleich mit `tools/simtest/trace.ts`) oder `simtest play 1 2700` (ein Gefecht KI gegen KI).
+Bilder: `godot --windowed -- --test=ORDNER --teil=menue|spieler|ki` und `--galerie=ORDNER`.
 
-Testbilder und Selbsttest: `godot -- --shots=<Ordner>`
+Die Windows-Fassung baut GitHub Actions (`godot.yml`) als einzelne EXE.

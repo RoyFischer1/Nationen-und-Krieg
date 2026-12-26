@@ -294,3 +294,11 @@ src/render    Zeichnen der Karte und Einheiten
 src/ui        Menü, Spielsteuerung, Oberfläche
 tests         automatische Tests inkl. KI-gegen-KI-Stichprobe
 ```
+
+## 0.30 – Das Spiel in Godot (3D)
+
+- Simulation und KI von TypeScript nach C# übersetzt. Vergleich mit gerundeten Winkelfunktionen: Karte 42 (1,5 km, 5 Orte) läuft 45 Minuten Schritt für Schritt gleich, Karte 1939 bis Minute 37, danach trennen Rundungsreste die Verläufe.
+- Nur in 3D (`Realistic`): Truppen queren den Fluss über Brücke und Furt statt daneben; Formation mit Breite und Blickrichtung; Laufschritt; Wegpunkte; Haus-Schaden 55 %; kein Auffüllen, solange ein sichtbarer Feind näher als 220 m ist; Kollisionsmasse 1,1 statt 1,7.
+- KI-Fehler behoben (nur 3D): Angriffe wurden nach 60–90 s abgebrochen, seit die Infanterie langsamer geht, reichte das nicht mehr bis zum Ziel. Jetzt 260–340 s, und wer näher als 190 m ist, greift weiter an.
+- Zehn Testgefechte KI gegen KI (Karten 1–10): Deutschland 4, Polen 3, 3 bis zum Zeitlimit von 45 Minuten.
+- Offen: Gefechte dauern lange; Soldaten im Haus sind nicht zu sehen; Uniformen und Panzer aus der Nähe noch glatt; Bildrate auf echter Grafikkarte nicht gemessen.

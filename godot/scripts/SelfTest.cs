@@ -22,7 +22,10 @@ public partial class SelfTest : Node
     async System.Threading.Tasks.Task Play()
     {
         string part = Main.Arg("teil") ?? "alles"; while (Portraits.Tex.Count < Sim.Data.All.Count || Sim.Data.All.Count == 0) await Frames(1);
-        if (part is "alles" or "menue") { Host.ShowMenu(); await Frames(4); await SnapRaw("0_menue"); }
+        if (part is "alles" or "menue") { Host.ShowMenu(); await Frames(4); await SnapRaw("0_menue");
+            Button Btn(string t) => GetTree().Root.FindChildren("*", "Button", true, false).Cast<Button>().Last(b => b.Text == t && b.IsVisibleInTree()); Btn("KI-Testserie").EmitSignal(BaseButton.SignalName.Pressed); await ToSignal(GetTree().CreateTimer(20), SceneTreeTimer.SignalName.Timeout); await SnapRaw("0_testserie");
+            // Ablauf: zuschauen, Menü, neu beginnen, wieder ins Menü
+            Btn("KI gegen KI zuschauen").EmitSignal(BaseButton.SignalName.Pressed); await Frames(12); g = GetTree().Root.FindChildren("*", "Node3D", true, false).OfType<Game>().Last(); GD.Print($"Zuschauen läuft: {g.W.Time:0.0} s"); g.Speed = 16; g.Direct = true; await Frames(15); GD.Print($"mit 16×: {g.W.Time:0.0} s"); g.OnAgain(g.Cfg); await Frames(6); g = GetTree().Root.FindChildren("*", "Node3D", true, false).OfType<Game>().Last(); GD.Print($"neu begonnen: {g.W.Time:0.0} s"); g.OnMenu(); await Frames(6); GD.Print("Menü: " + Btn("Gefecht beginnen").Text); g = null!; }
         if (part is "alles" or "spieler")
         {
             var sw = System.Diagnostics.Stopwatch.StartNew(); g = Host.Start(new GameConfig { Player = Nation.DE, Seed = 1939 }); GD.Print($"Laden {sw.ElapsedMilliseconds} ms"); g.Manual = true; await Frames(2); var W = g.W; var hq = W.Hq(Nation.DE);
