@@ -40,13 +40,18 @@ jobs:
         run: |
           G=$(ls ~/godot/*/Godot_v4.8-stable_mono_linux.x86_64)
           mkdir -p build
+          V=$(sed -n 's/^config\/version="\(.*\)"/\1/p' project.godot)
+          echo "V=$V" >> $GITHUB_ENV
+          # Godot entpackt .NET in einen Zwischenspeicher, der nach dem Assembly heisst. Eigener Name je Version,
+          # sonst scheitert der Start, solange eine ältere Version noch läuft.
+          bash ../tools/version-name.sh "$V"
           "$G" --headless --import
-          "$G" --headless --export-release Windows build/NationenUndKrieg.exe
-          test -s build/NationenUndKrieg.exe
+          "$G" --headless --export-release Windows "build/Nationen-und-Krieg-$V.exe"
+          test -s "build/Nationen-und-Krieg-$V.exe"
           ls -la build
           # alles muss in der einen EXE stecken, damit sie auch direkt aus der ZIP startet
           test "$(ls build | wc -l)" = 1
       - uses: actions/upload-artifact@v4
         with:
-          name: nationen-und-krieg-windows
+          name: Nationen-und-Krieg-${{ env.V }}-Windows
           path: godot/build
