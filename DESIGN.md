@@ -312,3 +312,16 @@ tests         automatische Tests inkl. KI-gegen-KI-Stichprobe
 - Zehn Testgefechte (Karten 1–10): Deutschland 5, Polen 3, 2 bis zum Zeitlimit.
 - Der Vergleichslauf ohne `Realistic` ist weiterhin identisch mit TypeScript (erste 400 s, Karte 1939).
 - Offen: Ton nur berechnet, nicht angehört; Bildrate auf echter Grafikkarte nicht gemessen; gezogene Geschütze streifen selten ein anderes Fahrzeug.
+
+## 0.32 – Deckung, Häuser, Taktik, Infofenster
+
+- **Feuer auf Infanterie**: Streuung in Tausendsteln je Waffe, Splitter tödlicher. Aufrecht gehende Männer sind im offenen Feld auf volle Sichtweite zu sehen (vorher rund 200 m). Richtwerte: sMG gegen 18 Mann auf dem Marsch, 300 m: rund 5 Ausfälle in 30 s; Männer in Schützenlöchern bleiben gegen Direktfeuer fast unversehrt.
+- **Geschütze** rollen nur mit genug Männern an Rädern und Holmen (PaK 2, Feldgeschütz 3) oder am Zugmittel. **Fahrzeuge ohne Turm** feuern nur in ±24° nach vorn; auch Männer neben dem Fahrzeug sind nicht mehr zu treffen (`InSight`).
+- **Boden** (`Sim/Terrain.cs`): Trichter, Schützenlöcher, Gräben, Strassengräben und Geschützstellungen sind echte Vertiefungen; Deckung ergibt sich aus der Tiefe.
+- **Karte**: Garben, Strohschober, Büsche, Holzstösse, Lesesteinhaufen, hohes Gras, Kartoffeln, Schilf. Sie nehmen Sicht oder halten Kugeln auf.
+- **Häuser** (`Sim/Houses.cs`): Wandstücke und Dachfelder mit eigenem Zustand. Durch Breschen kann man sehen und schiessen.
+- **KI** (`Sim/Tactics.cs`): Deckung zu Deckung, Feuer und Bewegung, Umgehen, Nebel gegen MG, Panzer setzen zurück, Häuser besetzen.
+- **Infofenster** (I): Zustand, Mannschaft, Waffen, Panzerung, Durchschlag gegen jeden Gegner; mit Pfeilen durch alle Typen.
+- Nur 3D: Startversorgung beide 820, Männer 150/180 (+12/min), polnische Drużyna 34 statt 30 (der Vergleichslauf rechnet mit 30).
+- 8 Testgefechte (Karten 31–38): Deutschland 2, Polen 2, 4 bis zum Zeitlimit. Prüfregeln in `tools/simtest` (`STAT=1`).
+- Offen: Ton nicht angehört; Bildrate auf echter Grafikkarte nicht gemessen; Gefechte dauern oft bis zum Zeitlimit.

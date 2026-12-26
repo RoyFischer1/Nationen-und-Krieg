@@ -38,10 +38,13 @@ void fragment() {
 	c = mix(c, road, smoothstep(0.3, 0.7, a.r + (m - 0.5) * 0.45));
 	c = mix(c, vec3(0.15, 0.12, 0.075) * (0.5 + 0.6 * f) * (0.7 + 0.6 * g1), smoothstep(0.4, 0.8, b.b + (m - 0.5) * 0.4) * 0.8);
 	c = mix(c, vec3(0.045, 0.036, 0.027) * (0.5 + f), smoothstep(0.15, 0.7, b.a + (m - 0.5) * 0.5) * 0.85);
-	ALBEDO = c;
+	float fresh = 1.0 - COLOR.r; if (fresh > 0.01) { float cl = vn(p * 13.0) * 0.6 + vn(p * 29.0) * 0.4; vec3 raw = mix(vec3(0.085, 0.058, 0.036), vec3(0.165, 0.115, 0.070), cl) * (0.7 + 0.5 * g1); c = mix(c, raw, smoothstep(0.15, 0.7, fresh + (m - 0.5) * 0.5)); }
+	c *= COLOR.g;
+	ALBEDO = c; AO = COLOR.g; AO_LIGHT_AFFECT = 0.35;
 	float acker = smoothstep(0.4, 0.6, a.g) * (1.0 - a.r);
 	vec3 nn = vec3((vn(p * 5.0 + vec2(0.2, 0.0)) - vn(p * 5.0 - vec2(0.2, 0.0))) * 0.35, 0.0, (vn(p * 5.0 + vec2(0.0, 0.2)) - vn(p * 5.0 - vec2(0.0, 0.2))) * 0.35) * fade;
 	nn += vec3(0.35, 0.0, 0.94) * cos(row * 6.0 + m * 0.8) * 0.35 * acker * fade;
+	nn += vec3(vn(p * 11.0 + vec2(0.1, 0.0)) - vn(p * 11.0 - vec2(0.1, 0.0)), 0.0, vn(p * 11.0 + vec2(0.0, 0.1)) - vn(p * 11.0 - vec2(0.0, 0.1))) * 1.1 * (1.0 - COLOR.r) * near;
 	NORMAL = normalize(NORMAL + (VIEW_MATRIX * vec4(nn, 0.0)).xyz);
 	ROUGHNESS = mix(0.96, 0.6, b.b * 0.6); SPECULAR = 0.2;
 }

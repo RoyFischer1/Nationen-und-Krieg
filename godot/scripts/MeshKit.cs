@@ -29,6 +29,18 @@ public class MeshKit
         for (int i = 0; i < 3; i++) { c.Add(col); uv.Add(Tag); }
     }
 
+    /// <summary>Dreieck mit eigenem Farb- und Gliedwert je Ecke</summary>
+    public void Emit3(Vector3 a, Vector3 b, Vector3 d, Vector3 na, Vector3 nb, Vector3 nd, Color ca, Color cb, Color cd, Vector2 ta, Vector2 tb, Vector2 td)
+    {
+        var f = (b - a).Cross(d - a); if (f.LengthSquared() < 1e-16f) return; if (f.Dot(na + nb + nd) > 0) { (b, d) = (d, b); (nb, nd) = (nd, nb); (cb, cd) = (cd, cb); (tb, td) = (td, tb); } v.Add(a); v.Add(b); v.Add(d); n.Add(na); n.Add(nb); n.Add(nd); c.Add(ca); c.Add(cb); c.Add(cd); uv.Add(ta); uv.Add(tb); uv.Add(td);
+    }
+    /// <summary>Haut über eine Folge gleich langer Ringe (Haube, Kotflügel, Plane), glatt schattiert; Kanten über 50 Grad bleiben scharf, wenn Punkte doppelt sind</summary>
+    public void Skin(IList<Vector3[]> r, Color col, bool closed, Vector3? inside = null, Func<int, int, Color>? paint = null)
+    {
+        int m = r[0].Length; Vector3 N(int i, int j) { int j0 = closed ? (j + m - 1) % m : Math.Max(0, j - 1), j1 = closed ? (j + 1) % m : Math.Min(m - 1, j + 1); var u = r[Math.Min(r.Count - 1, i + 1)][j] - r[Math.Max(0, i - 1)][j]; var w = r[i][j1] - r[i][j0]; return u.Cross(w).Normalized(); }
+        var ctr = Vector3.Zero; if (inside is Vector3 q0) ctr = q0; else { foreach (var g in r) foreach (var p in g) ctr += p; ctr /= r.Count * m; } var nn = new Vector3[r.Count][]; double sum = 0; for (int i = 0; i < r.Count; i++) { nn[i] = new Vector3[m]; for (int j = 0; j < m; j++) { nn[i][j] = N(i, j); sum += nn[i][j].Dot(r[i][j] - ctr); } } float sg = sum < 0 ? -1 : 1;
+        for (int i = 0; i + 1 < r.Count; i++) for (int j = 0; j < (closed ? m : m - 1); j++) { int l = (j + 1) % m; var cc = paint?.Invoke(i, j) ?? col; Emit(r[i][j], r[i][l], r[i + 1][l], nn[i][j] * sg, nn[i][l] * sg, nn[i + 1][l] * sg, cc); Emit(r[i][j], r[i + 1][l], r[i + 1][j], nn[i][j] * sg, nn[i + 1][l] * sg, nn[i + 1][j] * sg, cc); }
+    }
     /// <summary>Dreieck; "hint" zeigt grob nach aussen</summary>
     public void Tri(Vector3 a, Vector3 b, Vector3 d, Vector3 hint, Color col)
     {
@@ -164,8 +176,15 @@ public class MeshKit
     public void Move(int from, Vector3 d) { for (int i = from; i < v.Count; i++) v[i] += d; }
     public void Transform(int from, Transform3D t) { for (int i = from; i < v.Count; i++) { v[i] = t * v[i]; n[i] = (t.Basis * n[i]).Normalized(); } }
 
+    public bool Weld;
+    ArrayMesh BuildWelded(Material mat)
+    {
+        var map = new Dictionary<(Vector3, Vector3, Vector2), int>(); var V = new List<Vector3>(); var N = new List<Vector3>(); var C = new List<Color>(); var U = new List<Vector2>(); var ix = new int[v.Count]; for (int i = 0; i < v.Count; i++) { var key = (v[i], n[i], uv[i]); if (!map.TryGetValue(key, out int q)) { map[key] = q = V.Count; V.Add(v[i]); N.Add(n[i]); C.Add(c[i]); U.Add(uv[i]); } ix[i] = q; }
+        var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max); arr[(int)Mesh.ArrayType.Vertex] = V.ToArray(); arr[(int)Mesh.ArrayType.Normal] = N.ToArray(); arr[(int)Mesh.ArrayType.Color] = C.ToArray(); arr[(int)Mesh.ArrayType.TexUV] = U.ToArray(); arr[(int)Mesh.ArrayType.Index] = ix; var m = new ArrayMesh(); m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr); m.SurfaceSetMaterial(0, mat); return m;
+    }
     public ArrayMesh Build(Material mat)
     {
+        if (Weld && v.Count > 0) return BuildWelded(mat);
         var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max);
         arr[(int)Mesh.ArrayType.Vertex] = v.ToArray(); arr[(int)Mesh.ArrayType.Normal] = n.ToArray();
         arr[(int)Mesh.ArrayType.Color] = c.ToArray(); arr[(int)Mesh.ArrayType.TexUV] = uv.ToArray();

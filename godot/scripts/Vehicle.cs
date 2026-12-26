@@ -8,7 +8,7 @@ using static NationenUndKrieg.MeshKit;
 namespace NationenUndKrieg;
 
 /// <summary>Bauplan eines Fahrzeugs: Netze mit Platz im Aufbau; wird je Typ einmal gebaut und danach nur noch aufgestellt.</summary>
-public class VehiclePlan
+public partial class VehiclePlan
 {
     public class Part { public int Parent; /* 0 fest, 1 Aufbau, 2 Turm, 3 Kanone, 4 Rad */ public Mesh Mesh = null!; public Vector3 Pos; public float R; public int Side; public bool Steer; }
     public readonly List<Part> Parts = new(); public Vector3 TurretPos, GunPos, Hatch; public bool HasTurret, Tracked, OpenTop; public float GunHeight, MuzzleX, HalfTrack, Half = 2.9f, Wide = 1.4f, Rear = -3; public readonly List<Vector2> Loop = new(); public float LoopLen; public int Links; public Mesh? Link; public readonly List<Vector3> Seats = new();
@@ -41,6 +41,7 @@ public class VehiclePlan
 
     void Wheeled(JsonElement g, Material mat, Material matK)
     {
+        if (id.Contains("_lkw")) { Truck(g, mat, matK, id.EndsWith("_offen")); return; }
         var k = new MeshKit(); float x0 = 99, x1 = -99, wide = 0; bool open = id.EndsWith("_offen"); if (open) foreach (int s in new[] { -1, 1 }) k.Box(-2.75, -0.1, s * 0.82 - 0.2, s * 0.82 + 0.2, 1.34, 1.40, new Color(0.19f, 0.125f, 0.07f), 0.01);
         foreach (var b in g.GetProperty("blocks").EnumerateArray())
         {
@@ -265,10 +266,13 @@ public partial class VehicleModel : Node3D
         foreach (var p in Plan.Parts) { var n = new MeshInstance3D { Mesh = p.Mesh, Position = p.Pos }; (p.Parent switch { 1 => Body, 2 => Turret, 3 => Slide, _ => this }).AddChild(n); if (p.Parent == 4) wheels.Add((n, p)); }
         if (Plan.Link != null) for (int i = 0; i < 2; i++) { tracks[i] = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = Plan.Link, InstanceCount = Plan.Links }; AddChild(new MultiMeshInstance3D { Multimesh = tracks[i], CustomAabb = new Aabb(new Vector3(-4, -1, -3), new Vector3(8, 4, 6)) }); } Roll(0, 0);
     }
+    /// <summary>Einfederung je Rad (Radfahrzeuge): Bodenhöhe unter dem Rad gegen die Wagenebene, von der Darstellung gesetzt</summary>
+    public Func<Vector3, float>? GroundAt; readonly Dictionary<VehiclePlan.Part, float> sus = new();
+    float Susp(VehiclePlan.Part p) { if (GroundAt == null || Plan.Tracked) return 0; var g = GlobalTransform * new Vector3(p.Pos.X, 0, p.Pos.Z); float want = Mathf.Clamp(GroundAt(g) - g.Y, -0.10f, 0.11f); sus.TryGetValue(p, out float v); return sus[p] = Mathf.Lerp(v, want, 0.45f); }
     /// <summary>Ketten und Räder um die gefahrene Strecke je Seite weiterdrehen; steer = Einschlag der Vorderräder</summary>
     public void Roll(float dl, float dr, float steer = 0)
     {
-        odoL += dl; odoR += dr; foreach (var (n, p) in wheels) { float a = -(p.Side == 0 ? (odoL + odoR) / 2 : p.Side < 0 ? odoL : odoR) / p.R; n.Basis = p.Steer ? new Basis(Vector3.Up, -steer) * new Basis(Vector3.Back, a) : new Basis(Vector3.Back, a); }
+        odoL += dl; odoR += dr; foreach (var (n, p) in wheels) { float a = -(p.Side == 0 ? (odoL + odoR) / 2 : p.Side < 0 ? odoL : odoR) / p.R; n.Position = p.Pos + Vector3.Up * Susp(p); n.Basis = p.Steer ? new Basis(Vector3.Up, -steer) * new Basis(Vector3.Back, a) : new Basis(Vector3.Back, a); }
         if (Plan.Link == null) return; var loop = Plan.Loop; int links = Plan.Links; float step = Plan.LoopLen / links; buf ??= new float[links * 12];
         for (int s = 0; s < 2; s++)
         {

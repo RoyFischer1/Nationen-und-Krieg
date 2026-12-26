@@ -110,7 +110,9 @@ public static class Collide
         {
             var (Au, Ab) = bodies[i]; var (Bu, Bb) = bodies[j]; if (Math.Abs(Ab.X - Bb.X) > 40 || Math.Abs(Ab.Y - Bb.Y) > 40) continue;
             var (g, nx, ny) = Gap(Ab, Bb); if (g >= 0) continue;
-            double pen = -g, wa = (Au.Moving ? 2 : 1) / Ab.M, wb = (Bu.Moving ? 2 : 1) / Bb.M, ka = wa / (wa + wb), kb = 1 - ka, push = Math.Min(pen, 3 * dt + pen * 0.6);
+            double pen = -g, wa = (Au.Moving ? 2 : 1) / Ab.M, wb = (Bu.Moving ? 2 : 1) / Bb.M, ka = wa / (wa + wb), kb = 1 - ka, zz = 0, push = Math.Min(pen, 3 * dt + pen * 0.6);
+            // abgeprotzte Geschütze lassen sich nicht wegdrücken
+            if (real) { bool fa = Au.Def.Mobility == "towed" && !Au.Limbered, fb = Bu.Def.Mobility == "towed" && !Bu.Limbered; if (fa && !fb) (ka, kb) = (0, 1); else if (fb && !fa) (ka, kb) = (1, 0); }
             double ax = Au.X + nx * push * ka, ay = Au.Y + ny * push * ka, bx = Bu.X - nx * push * kb, by = Bu.Y - ny * push * kb;
             if (PassV(Au, ax, ay)) { Au.X = ax; Au.Y = ay; } if (PassV(Bu, bx, by)) { Bu.X = bx; Bu.Y = by; }
             if (real)

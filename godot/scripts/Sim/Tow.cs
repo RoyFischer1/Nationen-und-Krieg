@@ -59,12 +59,12 @@ public partial class World
         if (t.State == TS.Leaving || t.State == TS.Coming) { DriveTow(u, t, t.Path, Math.Min(t.Truck ? 5.5 : 3, Speed(t.X, t.Y)), dt); if (t.Path.Count == 0 && t.V < 0.2) { if (t.State == TS.Leaving) t.State = TS.Parked; else { double want = u.Heading + Math.PI, d = AngleDiff(want, t.H), tx = u.X - Math.Cos(u.Heading) * (L + t.Rear), ty = u.Y - Math.Sin(u.Heading) * (L + t.Rear); t.H += Clamp(d, -0.7 * dt, 0.7 * dt); double e = Hyp(tx - t.X, ty - t.Y), k = Math.Min(1, 0.9 * dt / Math.Max(e, 1e-3)); t.X += (tx - t.X) * k; t.Y += (ty - t.Y) * k; t.Odo += Math.Min(e, 0.9 * dt); if (Math.Abs(d) < 0.04 && e < 0.1) t.State = TS.Ready; } } }
         if (u.Path.Count == 0)
         {
-            u.Moving = false; u.V = 0; u.Limbering = false; if (t.State is TS.Hooked or TS.Ready or TS.Coming && u.LimberLeft <= (dr.Limber ?? 8) * 0.6) SendAway(u, t); if (u.LimberLeft > 0) { u.LimberLeft = Math.Max(0, u.LimberLeft - dt); return true; }
+            u.Moving = false; u.Pushing = false; u.V = 0; u.Limbering = false; if (t.State is TS.Hooked or TS.Ready or TS.Coming && u.LimberLeft <= (dr.Limber ?? 8) * 0.6) SendAway(u, t); if (u.LimberLeft > 0) { u.LimberLeft = Math.Max(0, u.LimberLeft - dt); return true; }
             // die Bedienung schwenkt das Geschütz in die befohlene Richtung
-            double? face = AimWant(u) == null ? u.Face : null; if (face is double f && Math.Abs(AngleDiff(f, u.Heading)) > 0.03) { double r = Math.Max(dr.Shift ?? 0.1, 0.16) * dt; u.Heading += Clamp(AngleDiff(f, u.Heading), -r, r); u.Aim = u.Heading; u.SetupLeft = Math.Max(u.SetupLeft, 2); return true; } u.SetupLeft = Math.Max(0, u.SetupLeft - dt); return true;
+            double? face = AimWant(u) == null ? u.Face : null; if (face is double f && Math.Abs(AngleDiff(f, u.Heading)) > 0.03) { double r = Math.Max(dr.Shift ?? 0.1, 0.16) * dt * TrailHands(u); u.Heading += Clamp(AngleDiff(f, u.Heading), -r, r); u.Aim = u.Heading; u.SetupLeft = Math.Max(u.SetupLeft, 2); return true; } u.SetupLeft = Math.Max(0, u.SetupLeft - dt); return true;
         }
         double rest = 0, qx = u.X, qy = u.Y; foreach (var q in u.Path) { rest += Hyp(q.X - qx, q.Y - qy); qx = q.X; qy = q.Y; } if (rest < 55 && t.State != TS.Ready) return false;
-        u.Moving = false; u.V = 0; u.SetupLeft = u.Def.Setup; u.Limbering = true;
+        u.Moving = false; u.Pushing = false; u.V = 0; u.SetupLeft = u.Def.Setup; u.Limbering = true;
         if (t.State is TS.Parked or TS.Leaving or TS.Hooked)
         {
             double c = Math.Cos(u.Heading), s = Math.Sin(u.Heading); int side = -(t.X - u.X) * s + (t.Y - u.Y) * c >= 0 ? 1 : -1; var goal = new Pt(u.X - c * (L + t.Rear + 0.4), u.Y - s * (L + t.Rear + 0.4)); var via = new Pt(u.X + c * 1.5 - s * side * 6, u.Y + s * 1.5 + c * side * 6); int k = t.Truck ? 2 : 4;

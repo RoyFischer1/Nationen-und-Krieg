@@ -9,7 +9,7 @@ namespace NationenUndKrieg.Sim;
 /// Gegner für den Modus Front. Alle 2 Sekunden: einkaufen, dann Aufgaben verteilen
 /// (Stützpunkte bauen, eigene besetzen, in Wellen angreifen, angeschlagene Einheiten zurückziehen).
 /// </summary>
-public class Ai
+public partial class Ai
 {
     static readonly Dictionary<string, double> Mix = new() { ["inf"] = 0.4, ["sup"] = 0.16, ["at"] = 0.12, ["recon"] = 0.06, ["tank"] = 0.18, ["art"] = 0.08, ["log"] = 0 };
     class Wave { public Pt At = null!; public double Since = -1; }
@@ -27,11 +27,11 @@ public class Ai
 
     public void Tick(double dt)
     {
-        if (w.Phase != "battle") return; timer -= dt; if (timer > 0) return; int slot = -1; if (w.Realistic) { timer = 0.2; slot = turn++ % 10; } else timer = 2; if (slot <= 0) Spend(); var own = w.Units.Where(u => u.Side == Side && u.Lorry == null && u.Def.Category != "log").ToList(); if (slot <= 0) { Ambush(own); Launch(own); }
+        if (w.Phase != "battle") return; timer -= dt; if (timer > 0) return; int slot = -1; if (w.Realistic) { timer = 0.2; slot = turn++ % 10; } else timer = 2; if (slot <= 0) Spend(); var own = w.Units.Where(u => u.Side == Side && u.Lorry == null && u.Def.Category != "log").ToList(); if (slot <= 0) { Ambush(own); Launch(own); if (w.Realistic) Defend(own); }
         foreach (var u in own)
         {
             if (slot >= 0 && u.Id % 10 != slot) continue;
-            if (u.State == US.Routed) { u.Ai.Task = ""; continue; } if (Battered(u) && !u.Ai.Task.StartsWith("withdraw")) { Withdraw(u); continue; } if (u.Ai.Task.StartsWith("escort")) Escort(u, own); if (u.Order == OT.Attack) continue;
+            if (u.State == US.Routed) { u.Ai.Task = ""; continue; } if (Battered(u) && !u.Ai.Task.StartsWith("withdraw")) { Withdraw(u); continue; } if (w.Realistic && Tactic(u, own)) continue; if (u.Ai.Task.StartsWith("escort")) Escort(u, own); if (u.Order == OT.Attack) continue;
             if (u.Path.Count == 0 && !u.Armored && u.Dig == null && !u.Ai.Dug && u.Ai.Task.StartsWith("garrison")) { w.OrderDig(new[] { u }); u.Ai.Dug = true; } if (u.Ai.Task == "" || w.Time > u.Ai.Until || !Valid(u)) Assign(u, own);
         }
     }
@@ -39,7 +39,7 @@ public class Ai
     {
         if (w.Time < nextBuy) return; var d = PickDef(); if (d == null || w.S(Side).Points < d.Cost + 20) return; var e = w.Hq(En); w.Train(Side, d.Id, w.Producers(Side, d).OrderBy(a => Hyp(a.X - e.X, a.Y - e.Y)).First().Key); nextBuy = w.Time + w.Rng.Range(6, 15);
     }
-    static bool Battered(Unit u) => u.Def.Category != "art" && (u.Armored ? u.Ratio < 0.4 : u.Men.Count > 3 && (double)u.Men.Count(Men.Able) / u.Men.Count < 0.4);
+    static bool Battered(Unit u) => u.Def.Category != "art" && (u.Armored ? u.Ratio < 0.4 : u.Men.Count > 3 && (double)u.Men.Count(Men.Able) / u.Men.Count < (u.Real ? 0.5 : 0.4));
     void Withdraw(Unit u)
     {
         var e = w.Hq(En); var bases = w.Map.Zones.Where(z => z.Owner == Side).Select(z => z.Site).ToList(); bases.Add(w.Hq(Side)); double dE = Hyp(u.X - e.X, u.Y - e.Y); var back = bases.Where(b => Hyp(b.X - e.X, b.Y - e.Y) >= dE - 50).ToList(); var pick = (back.Count > 0 ? back : bases).OrderBy(a => Hyp(a.X - u.X, a.Y - u.Y)).First(); u.Ai.Task = "withdraw"; u.Ai.Until = w.Time + 90;
@@ -54,7 +54,7 @@ public class Ai
             var there = group.Where(u => Hyp(u.X - wave.At.X, u.Y - wave.At.Y) < 70 && u.Path.Count == 0).ToList(); if (there.Count > 0 && wave.Since < 0) wave.Since = w.Time; double waited = wave.Since >= 0 ? w.Time - wave.Since : 0;
             if (there.Count >= 4 || (there.Count >= 2 && waited > 75) || (there.Count > 0 && waited > 140))
             {
-                foreach (var u in there) { u.Ai.Until = w.Time + (w.Realistic ? w.Rng.Range(260, 340) : w.Rng.Range(60, 90)); u.Ai.Task = (u.Armored ? "escort:" : "attack:") + zid; double a = w.Rng.Range(0, Math.PI * 2), d = w.Rng.Range(0, 25); Go(u, z.Site.X + Math.Cos(a) * d, z.Site.Y + Math.Sin(a) * d); } wave.Since = -1;
+                int nr = w.Realistic ? w.Rng.Next() < 0.5 ? 0 : 1 : 0; foreach (var u in there) { u.Ai.Until = w.Time + (w.Realistic ? w.Rng.Range(260, 340) : w.Rng.Range(60, 90)); u.Ai.Task = (u.Armored ? "escort:" : "attack:") + zid; if (w.Realistic) { Assault(u, z, nr++); continue; } double a = w.Rng.Range(0, Math.PI * 2), d = w.Rng.Range(0, 25); Go(u, z.Site.X + Math.Cos(a) * d, z.Site.Y + Math.Sin(a) * d); } wave.Since = -1;
             }
         }
     }
@@ -80,9 +80,10 @@ public class Ai
             var open = w.Buildings.Find(b => b.Side == Side && b.Built < 1); if (open != null) { u.Ai.Task = "construct:" + open.Id; Go(u, open.X + 10, open.Y + 10); return; } var want = WantBuilding();
             if (want != null) { var e = w.Hq(En); var c = held.OrderBy(a => Hyp(a.X - e.X, a.Y - e.Y)).FirstOrDefault()?.Site ?? hq; for (int t = 0; t < 30; t++) { double a = rng.Range(0, Math.PI * 2), d = rng.Range(40, 110), x = c.X + Math.Cos(a) * d, y = c.Y + Math.Sin(a) * d; if (w.CannotPlace(Side, want, x, y) == null && w.OrderBuilding(new[] { u }, want, x, y)) { u.Ai.Task = "construct:" + w.Buildings[^1].Id; return; } } }
         }
-        if (!u.Armored && cat != "recon") foreach (var z in held) if (own.Count(o => o.Ai.Task == "garrison:" + z.Id) < 2) { u.Ai.Task = "garrison:" + z.Id; double a = rng.Range(0, Math.PI * 2), d = rng.Range(8, 35); Go(u, z.Site.X + Math.Cos(a) * d, z.Site.Y + Math.Sin(a) * d); return; }
+        if (!u.Armored && cat != "recon") foreach (var z in held) if (own.Count(o => o.Ai.Task == "garrison:" + z.Id) < 2) { u.Ai.Task = "garrison:" + z.Id; if (w.Realistic) { var e = w.Hq(En); var p = Spot(u, z.Site.X, z.Site.Y, Men.IsCrew(u) ? 70 : 42, z.Site.X + (e.X - z.Site.X) * 0.25, z.Site.Y + (e.Y - z.Site.Y) * 0.25, Men.IsCrew(u) && !u.Indirect, 6); Go(u, p.X, p.Y); return; } double a = rng.Range(0, Math.PI * 2), d = rng.Range(8, 35); Go(u, z.Site.X + Math.Cos(a) * d, z.Site.Y + Math.Sin(a) * d); return; }
         var tz = m.Zones.Where(z => z.Base?.Side == En).OrderBy(Front).FirstOrDefault(); var tgt = tz != null ? tz.Site : w.Hq(En); u.Ai.Task = tz != null ? "attack:" + tz.Id : "attack-hq"; double dx = hq.X - tgt.X, dy = hq.Y - tgt.Y, l = Or(Hyp(dx, dy), 1);
         Pt Back(double d) { double rx = rng.Range(-40, 40), ry = rng.Range(-40, 40); return new(tgt.X + dx / l * d + rx, tgt.Y + dy / l * d + ry); } void GoP(Pt p) => Go(u, p.X, p.Y);
+        if (w.Realistic && cat is "at" or "sup" or "recon") { double r0 = cat == "at" ? 150 : u.Indirect ? 330 : cat == "sup" ? 170 : 200; var c = Back(r0); var p = Spot(u, c.X, c.Y, 60, tgt.X, tgt.Y, !u.Indirect); u.Ai.Until = w.Time + rng.Range(90, 150); if (Hyp(p.X - u.X, p.Y - u.Y) > 25) GoP(p); return; }
         if (cat == "at") GoP(Back(rng.Range(80, 150))); else if (cat == "sup") GoP(u.Indirect ? Back(rng.Range(300, 450)) : Back(rng.Range(60, 120))); else if (cat == "recon") GoP(Back(rng.Range(150, 220)));
         else
         {

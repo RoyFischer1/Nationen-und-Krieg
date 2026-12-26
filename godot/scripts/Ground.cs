@@ -5,6 +5,8 @@ using System.Linq;
 using System.Threading.Tasks;
 using NationenUndKrieg.Sim;
 
+using static NationenUndKrieg.MeshKit;
+
 namespace NationenUndKrieg;
 
 /// <summary>Gelände der Partie in 3D: Höhen, Bodenarten, Fluss, Brücken, Bäume, Hecken, Gras. Karte (x, y) = Welt (x, z).</summary>
@@ -19,7 +21,7 @@ public partial class Ground : Node3D
     {
         M = map; Flow = map.Flow!; gw = (int)((W + 2 * Off) / G) + 1; gh = (int)((D + 2 * Off) / G) + 1; h = new float[gw * gh];
         Parallel.For(0, gh, j => { for (int i = 0; i < gw; i++) h[j * gw + i] = Raw(i * G - Off, j * G - Off); }); Flatten();
-        soil = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/terrain.gdshader") }; Splat(); Chunks(); Far(); River(); Bridges(); Trees(); Barriers(); GrassMesh();
+        soil = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/terrain.gdshader") }; Splat(); Chunks(); Far(); River(); Bridges(); Trees(); Barriers(); GrassMesh(); PropMeshes();
     }
 
     // ------------------------------------------------------------ Höhe
@@ -54,7 +56,9 @@ public partial class Ground : Node3D
         }
     }
 
-    public float H(float x, float z)
+    /// <summary>Höhe mit Trichtern, Schützenlöchern und Gräben</summary>
+    public float H(float x, float z) => M.Dents.Count == 0 ? Flat(x, z) : Flat(x, z) + (float)M.DentAt(x, z);
+    public float Flat(float x, float z)
     {
         float fx = Mathf.Clamp((x + Off) / G, 0, gw - 1.001f), fz = Mathf.Clamp((z + Off) / G, 0, gh - 1.001f); int i = (int)fx, j = (int)fz; float tx = fx - i, tz = fz - j; int k = j * gw + i; float a = h[k], b = h[k + 1], c = h[k + gw], d = h[k + gw + 1];
         // gleiche Diagonale wie das Netz
@@ -65,6 +69,8 @@ public partial class Ground : Node3D
     {
         if (M.River.Count > 0 && Flow.Near(x, z) && Flow.On(x, z, 0.4) is { Ford: false } c) { float dx = x - (float)c.A.X, dz = z - (float)c.A.Y, s = dx * (float)c.Ux + dz * (float)c.Uy; if (s > 0.5f && s < c.Len - 0.5f) return (float)Flow.Level(z) + DeckH + 0.05f; } return H(x, z);
     }
+    /// <summary>Boden für Räder und Ketten: Trichter und Gräben spürbar, Schützenlöcher kaum</summary>
+    public float Roll(float x, float z) => M.Dents.Count == 0 ? Stand(x, z) : Stand(x, z) - (float)M.DentAt(x, z) + (float)M.RollAt(x, z);
     public Vector3 Normal(float x, float z) => new Vector3(H(x - 0.8f, z) - H(x + 0.8f, z), 1.6f, H(x, z - 0.8f) - H(x, z + 0.8f)).Normalized();
     public Vector3 At(float x, float z) => new(x, H(x, z), z); public Vector3 At(double x, double z) => At((float)x, (float)z);
 
@@ -93,9 +99,9 @@ public partial class Ground : Node3D
                 float x = i + 0.5f, z = j + 0.5f, rd = dRoad[j * sw + i], n = noise.GetNoise2D(x * 5 + 900, z * 5); int k = (j * sw + i) * 4;
                 float road = 1 - Mathf.SmoothStep(1.9f, 3.4f, rd); road *= 1 - 0.35f * (1 - Mathf.SmoothStep(0.2f, 0.8f, rd)); float forest = Mathf.SmoothStep(0.3f, 0.7f, Mask(F, x, z) + n * 0.3f), town = Mathf.SmoothStep(0.35f, 0.8f, Mask(T, x, z) + n * 0.4f);
                 // Streifenfluren: schmale Äcker quer zur Furche, dazwischen Wiesen
-                float u = x * 0.94f - z * 0.35f, v = x * 0.35f + z * 0.94f; int bu = (int)MathF.Floor(u / 150 + 0.25f * MathF.Sin(v * 0.01f)); float vv = v / 21 + Hash(bu, 7) * 5; int bv = (int)MathF.Floor(vv); float edge = Math.Min(vv - bv, bv + 1 - vv) * 21; float hh = Hash(bu, bv), pl = 0, st = 0; bool open = forest < 0.25f && town < 0.3f && rd > 7 && (M.River.Count == 0 || Flow.Dist(x, z) > 62); if (open && noise.GetNoise2D(x * 0.8f + 300, z * 0.8f) > -0.16f) { if (hh < 0.27f) pl = 1; else if (hh < 0.52f) st = 1; float e = Mathf.SmoothStep(0.3f, 1.1f, edge); pl *= e; st *= e; }
+                bool open = forest < 0.25f && town < 0.3f && rd > 7 && (M.River.Count == 0 || Flow.Dist(x, z) > 62); float pl = 0, st = 0, dry = 0; if (open) { var f = M.FieldAt(x, z, out double ed); float e = Mathf.SmoothStep(0.3f, 1.1f, (float)ed); if (f == Field.Plough) pl = e; else if (f == Field.Stubble) st = e; else if (f == Field.Potato) pl = e * 0.92f; else if (f == Field.Tall) dry = e; }
                 float wet = M.River.Count == 0 ? 0 : 1 - Mathf.SmoothStep(28, 40, (float)Flow.Dist(x, z) + n * 5);
-                bA[k] = (byte)(road * 255); bA[k + 1] = (byte)(pl * 255); bA[k + 2] = (byte)(st * 255); bA[k + 3] = (byte)(town * (0.45f + 0.5f * n) * 255 * 0.6f + 1); bB[k] = (byte)(forest * 255); bB[k + 1] = (byte)(Mathf.Clamp(0.5f + 0.5f * noise.GetNoise2D(x * 3 + 900, z * 3), 0, 1) * 255); bB[k + 2] = (byte)(wet * 255); bB[k + 3] = 0;
+                bA[k] = (byte)(road * 255); bA[k + 1] = (byte)(pl * 255); bA[k + 2] = (byte)(st * 255); bA[k + 3] = (byte)(town * (0.45f + 0.5f * n) * 255 * 0.6f + 1); bB[k] = (byte)(forest * 255); bB[k + 1] = (byte)(Mathf.Clamp(0.5f + 0.5f * noise.GetNoise2D(x * 3 + 900, z * 3) + dry * 0.55f, 0, 1) * 255); bB[k + 2] = (byte)(wet * 255); bB[k + 3] = 0;
             }
         });
         foreach (var o in M.Houses) Paint(bA, 3, o.X, o.Y, Math.Max(o.W, o.H) * 0.62, 0.75f, false);
@@ -106,18 +112,34 @@ public partial class Ground : Node3D
     /// <summary>Erde aufgewühlt oder verbrannt</summary>
     public void Scorch(double x, double z, double r, float a = 0.8f) { Paint(bB, 3, x, z, r, a, true); splatDirty = true; }
 
-    void Chunks()
+    const int CH = 40, FN = 8; readonly Dictionary<(int, int), MeshInstance3D> chunks = new(); readonly HashSet<int> fineCells = new(); readonly HashSet<(int, int)> dirtyChunks = new();
+    void Chunks() { MarkDents(M.Dents); dirtyChunks.Clear(); for (int cj = 0; cj < gh - 1; cj += CH) for (int ci = 0; ci < gw - 1; ci += CH) Chunk(ci, cj); }
+    /// <summary>Rasterfelder unter Trichtern und Gräben werden durch ein feines Netz (25 cm) ersetzt</summary>
+    void MarkDents(IEnumerable<Dent> l) { foreach (var d in l) { float r = (float)d.Reach + 0.05f; for (int j = (int)((d.Y - r + Off) / G); j <= (int)((d.Y + r + Off) / G); j++) for (int i = (int)((d.X - r + Off) / G); i <= (int)((d.X + r + Off) / G); i++) { if (i < 0 || j < 0 || i >= gw - 1 || j >= gh - 1) continue; float cx = (i + 0.5f) * G - Off - (float)d.X, cz = (j + 0.5f) * G - Off - (float)d.Y; float dx = Math.Max(0, Math.Abs(cx) - G / 2), dz = Math.Max(0, Math.Abs(cz) - G / 2); if (dx * dx + dz * dz > r * r) continue; fineCells.Add(j * gw + i); dirtyChunks.Add((i / CH * CH, j / CH * CH)); } } }
+    void Chunk(int ci, int cj)
     {
-        const int C = 40; for (int cj = 0; cj < gh - 1; cj += C) for (int ci = 0; ci < gw - 1; ci += C)
+        int nx = Math.Min(CH, gw - 1 - ci), nz = Math.Min(CH, gh - 1 - cj); var v = new List<Vector3>((nx + 1) * (nz + 1)); var nn = new List<Vector3>(); var col = new List<Color>(); var idx = new List<int>(nx * nz * 6); float Hc(int i, int j) => h[Math.Clamp(j, 0, gh - 1) * gw + Math.Clamp(i, 0, gw - 1)]; Vector3 Nc(int a, int b) => new Vector3(Hc(a - 1, b) - Hc(a + 1, b), 2 * G, Hc(a, b - 1) - Hc(a, b + 1)).Normalized();
+        for (int j = 0; j <= nz; j++) for (int i = 0; i <= nx; i++) { int a = ci + i, b = cj + j; v.Add(new Vector3(a * G - Off, Hc(a, b), b * G - Off)); nn.Add(Nc(a, b)); col.Add(Colors.White); }
+        for (int j = 0; j < nz; j++) for (int i = 0; i < nx; i++)
         {
-            int nx = Math.Min(C, gw - 1 - ci), nz = Math.Min(C, gh - 1 - cj), q = 0; var v = new Vector3[(nx + 1) * (nz + 1)]; var nn = new Vector3[v.Length]; var idx = new int[nx * nz * 6];
-            float Hc(int i, int j) => h[Math.Clamp(j, 0, gh - 1) * gw + Math.Clamp(i, 0, gw - 1)];
-            for (int j = 0; j <= nz; j++) for (int i = 0; i <= nx; i++) { int a = ci + i, b = cj + j; v[j * (nx + 1) + i] = new Vector3(a * G - Off, Hc(a, b), b * G - Off); nn[j * (nx + 1) + i] = new Vector3(Hc(a - 1, b) - Hc(a + 1, b), 2 * G, Hc(a, b - 1) - Hc(a, b + 1)).Normalized(); }
-            for (int j = 0; j < nz; j++) for (int i = 0; i < nx; i++) { int a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1; idx[q++] = a; idx[q++] = b; idx[q++] = c; idx[q++] = b; idx[q++] = d; idx[q++] = c; }
-            AddChild(new MeshInstance3D { Mesh = Indexed(v, nn, idx, soil) });
+            int gi = ci + i, gj = cj + j; if (!fineCells.Contains(gj * gw + gi)) { int a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1; idx.Add(a); idx.Add(b); idx.Add(c); idx.Add(b); idx.Add(d); idx.Add(c); continue; }
+            int o = v.Count; Vector3 n0 = Nc(gi, gj), n1 = Nc(gi + 1, gj), n2 = Nc(gi, gj + 1), n3 = Nc(gi + 1, gj + 1); const float S = G / FN;
+            for (int q = 0; q <= FN; q++) for (int p = 0; p <= FN; p++)
+            {
+                float x = gi * G - Off + p * S, z = gj * G - Off + q * S, tx = p / (float)FN, tz = q / (float)FN; double dh = M.DentAt(x, z); var nb = n0.Lerp(n1, tx).Lerp(n2.Lerp(n3, tx), tz); const double E = 0.12; float gx = (float)((M.DentAt(x + E, z) - M.DentAt(x - E, z)) / (2 * E)), gz = (float)((M.DentAt(x, z + E) - M.DentAt(x, z - E)) / (2 * E)); v.Add(new Vector3(x, Flat(x, z) + (float)dh, z)); nn.Add(new Vector3(nb.X / nb.Y - gx, 1, nb.Z / nb.Y - gz).Normalized()); var fr = Fresh(x, z, dh); col.Add(new Color(1 - fr, 1 - 0.55f * Mathf.Clamp((float)-dh / 1.1f, 0, 1), 1));
+            }
+            for (int q = 0; q < FN; q++) for (int p = 0; p < FN; p++) { int a = o + q * (FN + 1) + p, b = a + 1, c = a + FN + 1, d = c + 1; idx.Add(a); idx.Add(b); idx.Add(c); idx.Add(b); idx.Add(d); idx.Add(c); }
         }
+        if (!chunks.TryGetValue((ci, cj), out var node)) AddChild(chunks[(ci, cj)] = node = new MeshInstance3D()); node.Mesh = Indexed(v.ToArray(), nn.ToArray(), idx.ToArray(), soil, null, col.ToArray());
     }
-    static ArrayMesh Indexed(Vector3[] v, Vector3[] n, int[] idx, Material m, Vector2[]? uv = null) { var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max); arr[(int)Mesh.ArrayType.Vertex] = v; arr[(int)Mesh.ArrayType.Normal] = n; arr[(int)Mesh.ArrayType.Index] = idx; if (uv != null) arr[(int)Mesh.ArrayType.TexUV] = uv; var mesh = new ArrayMesh(); mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr); mesh.SurfaceSetMaterial(0, m); return mesh; }
+    /// <summary>frische Erde: Trichter und Aushub ja, alte Strassengräben sind bewachsen</summary>
+    float Fresh(float x, float z, double dh) { if (Math.Abs(dh) < 0.015) return 0; var d = M.DentUnder(x, z, -0.02); if (d is { Kind: DK.Ditch }) return 0; return Mathf.Clamp((float)Math.Abs(dh) * 9, 0, 1); }
+    int dentRev = -1; void Dents()
+    {
+        if (dentRev == M.DentRev) return; dentRev = M.DentRev; if (M.DentNew.Count > 0) { MarkDents(M.DentNew); foreach (var d in M.DentNew) { float r = (float)d.Reach + 1; for (int i = (int)MathF.Floor(((float)d.X - r) / GT); i <= (int)MathF.Floor(((float)d.X + r) / GT); i++) for (int j = (int)MathF.Floor(((float)d.Y - r) / GT); j <= (int)MathF.Floor(((float)d.Y + r) / GT); j++) if (tiles.Remove((i, j), out var t)) { t.Visible = false; freeTiles.Push(t); } } M.DentNew.Clear(); } foreach (var (i, j) in dirtyChunks) Chunk(i, j); dirtyChunks.Clear();
+    }
+
+    static ArrayMesh Indexed(Vector3[] v, Vector3[] n, int[] idx, Material m, Vector2[]? uv = null, Color[]? col = null) { var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max); arr[(int)Mesh.ArrayType.Vertex] = v; arr[(int)Mesh.ArrayType.Normal] = n; arr[(int)Mesh.ArrayType.Index] = idx; if (uv != null) arr[(int)Mesh.ArrayType.TexUV] = uv; if (col != null) arr[(int)Mesh.ArrayType.Color] = col; var mesh = new ArrayMesh(); mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr); mesh.SurfaceSetMaterial(0, m); return mesh; }
 
     readonly List<(Vector3 p, float s)> farTrees = new();
     /// <summary>Umland ausserhalb der Karte, grob</summary>
@@ -195,7 +217,7 @@ public partial class Ground : Node3D
         {
             var t = vt[i]; bool wood = M.TerrainAt(t.X, t.Y) == GameMap.FOREST; var k = !wood ? fruit : t.Conifer ? pines[i % 3] : leafy[i % 4]; float s = !wood ? (float)t.R / 2.4f : 0.72f + (float)t.R * 0.055f; k.List.Add((At(t.X, t.Y), r.Randf() * Mathf.Tau, s, i)); int key = ((int)t.X >> 3) * 4096 + ((int)t.Y >> 3); if (!treeGrid.TryGetValue(key, out var l)) treeGrid[key] = l = new(); l.Add(i);
         }
-        for (int cy = 0; cy < M.H; cy++) for (int cx = 0; cx < M.W; cx++) { int t = M.Terrain[cy * M.W + cx], n = t == GameMap.FOREST ? 5 : t == GameMap.OPEN && r.Randf() < 0.05f ? 2 : 0; for (int i = 0; i < n; i++) { float x = (cx + r.Randf()) * 25, z = (cy + r.Randf()) * 25; if (RoadDist(x, z) < 6 || Ploughed(x, z)) continue; bush[i % 2].List.Add((At(x, z), r.Randf() * 6.28f, r.RandfRange(0.6f, 1.15f), -1)); } }
+        for (int cy = 0; cy < M.H; cy++) for (int cx = 0; cx < M.W; cx++) { int t = M.Terrain[cy * M.W + cx], n = t == GameMap.FOREST ? 5 : 0; for (int i = 0; i < n; i++) { float x = (cx + r.Randf()) * 25, z = (cy + r.Randf()) * 25; if (RoadDist(x, z) < 6 || Ploughed(x, z)) continue; bush[i % 2].List.Add((At(x, z), r.Randf() * 6.28f, r.RandfRange(0.6f, 1.15f), -1)); } }
         if (M.River.Count > 0) for (int i = 0; i < 500; i++) { float z = r.Randf() * D, x = (float)M.River.OrderBy(p => Math.Abs(p.Y - z)).First().X + (r.Randf() < 0.5f ? -1 : 1) * r.RandfRange(30, 44); if (Flow.Dist(x, z) < 31 || RoadDist(x, z) < 8 || x < 0 || x > W) continue; bush[i % 2].List.Add((At(x, z), r.Randf() * 6.28f, r.RandfRange(0.5f, 1.2f), -1)); }
         foreach (var k in pines.Concat(leafy).Concat(bush).Append(fruit)) Tiles(k, 60, 105);
         var far = new Kind { Hi = pines[0].Lo, Lo = pines[0].Lo }; int fi = 0; foreach (var (p, s) in farTrees) (fi++ % 3 == 0 ? leafy[1] : pines[fi % 3]).List.Add((p, s * 5, s, -1)); foreach (var k in pines.Append(leafy[1])) { k.List.RemoveAll(q => q.p.X > 0 && q.p.Z > 0 && q.p.X < W && q.p.Z < D); k.Hi = k.Lo; Tiles(k, 300, 0); }
@@ -249,26 +271,62 @@ public partial class Ground : Node3D
     {
         var rng = new RandomNumberGenerator { Seed = 1939 }; var k = new MeshKit { N0 = Vector3.Up };
         for (int i = 0; i < 12; i++) { float a = rng.Randf() * Mathf.Tau, hh = rng.RandfRange(0.12f, 0.36f), w = 0.008f, r = 0.2f, le = rng.RandfRange(0.04f, 0.13f); var d = new Vector3(MathF.Cos(a), 0, MathF.Sin(a)); var s = new Vector3(-d.Z, 0, d.X) * w; var o = new Vector3(rng.RandfRange(-r, r), -0.02f, rng.RandfRange(-r, r)); var c0 = new Color(0.085f, 0.105f, 0.030f); var c1 = new Color(0.20f, 0.20f, 0.072f); var m = o + d * le * 0.4f + Vector3.Up * hh * 0.6f; k.Tag = new Vector2(0, 0.35f); k.Quad(o - s, o + s, m + s * 0.7f, m - s * 0.7f, Vector3.Up + d, c0); k.Tag = new Vector2(0, 0.9f); k.Tri(m - s * 0.7f, m + s * 0.7f, o + d * le + Vector3.Up * hh, Vector3.Up + d, c1); }
-        grass = k.Build(Plant(0.05f, 45, 72));
+        grass = k.Build(Plant(0.05f, 45, 72)); { var kh = new MeshKit { N0 = Vector3.Up }; for (int i = 0; i < 26; i++) { float a = rng.Randf() * Mathf.Tau, rr = rng.RandfRange(0.02f, 0.26f), y = rng.RandfRange(0.12f, 0.50f) * (1.15f - rr * 1.6f); kh.Tag = new Vector2(0, 0.15f); var q = new Vector3(MathF.Cos(a) * rr, y, MathF.Sin(a) * rr); Leaf(kh, rng, q, new Vector3(MathF.Cos(a), 0.8f, MathF.Sin(a)).Normalized(), rng.RandfRange(0.06f, 0.10f), new Color(0.055f, 0.095f, 0.03f).Lerp(new Color(0.13f, 0.155f, 0.045f), rng.Randf())); } herb = kh.Build(Plant(0.04f, 48, 74)); }
     }
     public void Update(Vector3 cam, float dt, int budget = 2)
     {
-        if (splatDirty) { splatDirty = false; splatB = Image.CreateFromData(sw, sh, false, Image.Format.Rgba8, bB); texB.Update(splatB); } Fences();
+        if (splatDirty) { splatDirty = false; splatB = Image.CreateFromData(sw, sh, false, Image.Format.Rgba8, bB); texB.Update(splatB); } Fences(); Dents(); PropMeshes();
         for (int i = falling.Count - 1; i >= 0; i--) { var (n, ax, a, v) = falling[i]; v += MathF.Sin(a + 0.06f) * 1.6f * dt; float na = Math.Min(1.46f, a + v * dt); n.Rotate(ax, na - a); if (na >= 1.46f) falling.RemoveAt(i); else falling[i] = (n, ax, na, v); }
         const float R = 74; if (!GrassOn || cam.Y - H(cam.X, cam.Z) > R) { foreach (var t in tiles.Values) t.Visible = false; return; }
         foreach (var (key, t) in tiles.ToList()) { float dx = (key.Item1 + 0.5f) * GT - cam.X, dz = (key.Item2 + 0.5f) * GT - cam.Z; t.Visible = true; if (dx * dx + dz * dz > (R + 30) * (R + 30)) { t.Visible = false; freeTiles.Push(t); tiles.Remove(key); } }
         var want = new List<(float d, int i, int j)>(); for (int i = (int)MathF.Floor((cam.X - R) / GT); i <= (cam.X + R) / GT; i++) for (int j = (int)MathF.Floor((cam.Z - R) / GT); j <= (cam.Z + R) / GT; j++) { float dx = (i + 0.5f) * GT - cam.X, dz = (j + 0.5f) * GT - cam.Z, d = dx * dx + dz * dz; if (d < (R + 10) * (R + 10) && !tiles.ContainsKey((i, j))) want.Add((d, i, j)); } want.Sort();
         foreach (var (_, i, j) in want.Take(budget)) Tile(i, j);
     }
+    readonly Dictionary<MultiMeshInstance3D, MultiMeshInstance3D> herbs = new(); Mesh herb = null!; readonly float[] hbuf = new float[700 * 12];
     void Tile(int ti, int tj)
     {
-        MultiMeshInstance3D n; if (freeTiles.Count > 0) n = freeTiles.Pop(); else { n = new MultiMeshInstance3D { Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = grass, InstanceCount = GN }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(n); }
-        uint s = (uint)(ti * 73856093 ^ tj * 19349663) | 1; float Rnd() { s ^= s << 13; s ^= s >> 17; s ^= s << 5; return (s & 0xffffff) / 16777216f; } int c = 0; float ox = ti * GT, oz = tj * GT;
+        MultiMeshInstance3D n; if (freeTiles.Count > 0) n = freeTiles.Pop(); else { n = new MultiMeshInstance3D { Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = grass, InstanceCount = GN }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; AddChild(n); var c2 = new MultiMeshInstance3D { Multimesh = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = herb, InstanceCount = 700 }, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }; n.AddChild(c2); herbs[n] = c2; }
+        uint s = (uint)(ti * 73856093 ^ tj * 19349663) | 1; float Rnd() { s ^= s << 13; s ^= s >> 17; s ^= s << 5; return (s & 0xffffff) / 16777216f; } int c = 0; float ox = ti * GT, oz = tj * GT; bool dents = M.Dents.Count > 0;
         for (int i = 0; i < GN; i++)
         {
-            float x = Rnd() * GT, z = Rnd() * GT, wx = ox + x, wz = oz + z, a = Rnd() * 6.28f, q = Rnd(), sc = 0.7f + 0.6f * Rnd(); if (wx < 0 || wz < 0 || wx >= W || wz >= D) { if (q > 0.7f) continue; } else { int p = ((int)wz * sw + (int)wx) * 4; float bare = Math.Max(bA[p] / 255f, Math.Max(bA[p + 1] / 255f * 1.2f, Math.Max(bA[p + 3] / 200f, bB[p + 3] / 200f))); if (q < bare || bB[p + 2] > 120) continue; if (bA[p + 2] > 120) sc *= 0.55f; if (bB[p] > 120) { if (q < 0.5f) continue; sc *= 0.8f; } } sc *= 0.7f + 0.7f * (0.5f + noise.GetNoise2D(wx * 4, wz * 4));
-            float cs = MathF.Cos(a) * sc, sn = MathF.Sin(a) * sc; int b = c++ * 12; gbuf[b] = cs; gbuf[b + 1] = 0; gbuf[b + 2] = sn; gbuf[b + 3] = x; gbuf[b + 4] = 0; gbuf[b + 5] = sc; gbuf[b + 6] = 0; gbuf[b + 7] = H(wx, wz); gbuf[b + 8] = -sn; gbuf[b + 9] = 0; gbuf[b + 10] = cs; gbuf[b + 11] = z;
+            float x = Rnd() * GT, z = Rnd() * GT, wx = ox + x, wz = oz + z, a = Rnd() * 6.28f, q = Rnd(), sc = 0.7f + 0.6f * Rnd(), tall = 1; if (wx < 0 || wz < 0 || wx >= W || wz >= D) { if (q > 0.7f) continue; }
+            else { int p = ((int)wz * sw + (int)wx) * 4; float bare = Math.Max(bA[p] / 255f, Math.Max(bA[p + 1] / 255f * 1.2f, Math.Max(bA[p + 3] / 200f, bB[p + 3] / 200f))), veg = (float)M.VegAt(wx, wz); if (q < bare || bB[p + 2] > 120 && veg < 1) continue; if (bA[p + 2] > 120) sc *= 0.55f; if (bB[p] > 120) { if (q < 0.5f) continue; sc *= 0.8f; } if (veg > 1) { tall = 3.4f; sc *= 1.25f; } else if (veg > 0.7f) { tall = 2.1f; sc *= 1.25f; } else if (veg > 0.3f) tall = 1.35f; if (dents) { double dh = M.DentAt(wx, wz); if (Math.Abs(dh) > 0.03 && Fresh(wx, wz, dh) > 0.3f) continue; } }
+            sc *= 0.7f + 0.7f * (0.5f + noise.GetNoise2D(wx * 4, wz * 4)); float cs = MathF.Cos(a) * sc, sn = MathF.Sin(a) * sc; int b = c++ * 12; gbuf[b] = cs; gbuf[b + 1] = 0; gbuf[b + 2] = sn; gbuf[b + 3] = x; gbuf[b + 4] = 0; gbuf[b + 5] = sc * tall; gbuf[b + 6] = 0; gbuf[b + 7] = H(wx, wz); gbuf[b + 8] = -sn; gbuf[b + 9] = 0; gbuf[b + 10] = cs; gbuf[b + 11] = z;
         }
-        n.Multimesh.Buffer = gbuf; n.Multimesh.VisibleInstanceCount = c; n.Position = new Vector3(ox, 0, oz); n.Visible = c > 0; tiles[(ti, tj)] = n;
+        n.Multimesh.Buffer = gbuf; n.Multimesh.VisibleInstanceCount = c; n.Position = new Vector3(ox, 0, oz); n.Visible = true; tiles[(ti, tj)] = n;
+        // Kartoffelstauden in Reihen auf den Dämmen
+        int h2 = 0; for (float x = 0.3f; x < GT && h2 < 700; x += 0.62f) for (float z = 0.3f; z < GT && h2 < 700; z += 0.62f) { float wx = ox + x, wz = oz + z; if (wx < 1 || wz < 1 || wx >= W - 1 || wz >= D - 1) continue; float row = wx * 0.35f + wz * 0.94f, off = (MathF.Round(row / 1.05f) * 1.05f - row); if (Math.Abs(off) > 0.32f) continue; wx += off * 0.35f; wz += off * 0.94f; if (M.TerrainAt(wx, wz) != GameMap.OPEN || M.FieldAt(wx, wz, out double e) != Field.Potato || e < 1 || M.VegAt(wx, wz) is < 0.3 or > 1) continue; if (dents && Math.Abs(M.DentAt(wx, wz)) > 0.05) continue; float a = Rnd() * 6.28f, sc = 0.75f + 0.45f * Rnd(), cs = MathF.Cos(a) * sc, sn = MathF.Sin(a) * sc; int b = h2++ * 12; hbuf[b] = cs; hbuf[b + 1] = 0; hbuf[b + 2] = sn; hbuf[b + 3] = wx - ox; hbuf[b + 4] = 0; hbuf[b + 5] = sc; hbuf[b + 6] = 0; hbuf[b + 7] = H(wx, wz) - 0.02f; hbuf[b + 8] = -sn; hbuf[b + 9] = 0; hbuf[b + 10] = cs; hbuf[b + 11] = wz - oz; }
+        var hb = herbs[n]; hb.Visible = h2 > 0; if (h2 > 0) { hb.Multimesh.Buffer = hbuf; hb.Multimesh.VisibleInstanceCount = h2; }
     }
+
+    // ------------------------------------------------------------ Feldgegenstände
+
+    int propGone = -1; readonly List<Node> propNodes = new(); Dictionary<string, Kind>? propKinds;
+    void PropMeshes()
+    {
+        int gone = M.Props.Count(p => p.Gone); if (gone == propGone) return; propGone = gone; foreach (var n in propNodes) n.QueueFree(); propNodes.Clear(); Color b0 = new(0.07f, 0.11f, 0.035f), b1 = new(0.17f, 0.19f, 0.06f);
+        propKinds ??= new() { ["bush"] = new Kind { Hi = Bush(9, new(1.05f, 1.45f, 1.05f), 900, false, b0, b1), Lo = Bush(9, new(1.05f, 1.45f, 1.05f), 900, true, b0, b1) }, ["stack"] = new Kind { Hi = Stack(false), Lo = Stack(true) }, ["shock"] = new Kind { Hi = Shock(false), Lo = Shock(true) }, ["wood"] = new Kind { Hi = Logs(), Lo = Logs() }, ["stones"] = new Kind { Hi = Stones(), Lo = Stones() } };
+        foreach (var (k, kd) in propKinds) { kd.List.Clear(); foreach (var p in M.Props) if (p.Kind == k && !p.Gone) kd.List.Add((At(p.X, p.Y) - Vector3.Up * 0.05f, -(float)p.A, k == "bush" ? (float)(p.H / 1.5) : k == "stack" ? 1 : 0.92f + 0.16f * Hash((int)p.X, (int)p.Y), -1)); int c0 = GetChildCount(); Tiles(kd, 60, k == "bush" || k == "shock" ? 75 : 110); for (int i = c0; i < GetChildCount(); i++) propNodes.Add(GetChild(i)); }
+    }
+    static readonly Color Straw = new(0.36f, 0.275f, 0.125f);
+    static void Halm(MeshKit k, Random r, Vector3 p, Vector3 d, float l, float w) { var s = d.Cross(new Vector3((float)r.NextDouble() - 0.5f, (float)r.NextDouble() - 0.5f, (float)r.NextDouble() - 0.5f)).Normalized() * w; k.N0 = null; k.Tri(p - s, p + s, p + d * l, d + Vector3.Up * 0.3f, Straw.Darkened((float)r.NextDouble() * 0.35f).Lightened((float)r.NextDouble() * 0.08f)); }
+    /// <summary>Strohschober: gerundeter Haufen mit Mittelstange, Halme stehen ab</summary>
+    static Mesh Stack(bool lo)
+    {
+        var k = new MeshKit { Weld = true }; var r = new Random(4); int S = lo ? 14 : 34; var pr = new[] { (1.75f, -0.3f), (1.95f, 0.35f), (2.04f, 0.95f), (1.84f, 1.6f), (1.42f, 2.3f), (0.88f, 2.95f), (0.36f, 3.42f), (0.05f, 3.6f) }; var rings = new List<Vector3[]>(); foreach (var (rad, y) in pr) { var q = new Vector3[S]; for (int i = 0; i < S; i++) { float a = Mathf.Tau * i / S, w = rad * (1 + 0.035f * MathF.Sin(a * 5 + y * 3) + 0.025f * MathF.Sin(a * 11 - y * 5)); q[i] = new Vector3(MathF.Cos(a) * w, y, MathF.Sin(a) * w); } rings.Add(q); } k.Skin(rings, Straw, true, new Vector3(0, 1.2f, 0), (i, j) => Straw.Darkened(0.10f + 0.16f * ((i * 7 + j * 5) % 4) / 4f)); k.Rod(new(0, 3.2f, 0), new(0.04f, 4.0f, 0.03f), 0.035, new Color(0.17f, 0.105f, 0.055f), 6);
+        for (int i = 0; i < (lo ? 320 : 3400); i++) { float a = (float)r.NextDouble() * Mathf.Tau, y = MathF.Pow((float)r.NextDouble(), 0.8f) * 3.3f, rad = 2.0f; for (int j = 0; j + 1 < pr.Length; j++) if (y >= pr[j].Item2 && y <= pr[j + 1].Item2) rad = Mathf.Lerp(pr[j].Item1, pr[j + 1].Item1, (y - pr[j].Item2) / (pr[j + 1].Item2 - pr[j].Item2)); var o = new Vector3(MathF.Cos(a), 0, MathF.Sin(a)); Halm(k, r, o * rad * 0.97f + Vector3.Up * y, (o * 0.55f + Vector3.Down * (0.5f + (float)r.NextDouble()) + new Vector3((float)r.NextDouble() - 0.5f, 0, (float)r.NextDouble() - 0.5f) * 0.7f).Normalized(), lo ? 0.5f : 0.42f, lo ? 0.030f : 0.013f); } return k.Build(Mat(0.3f, 0.35f));
+    }
+    /// <summary>Hocke: acht Garben gegeneinandergestellt</summary>
+    static Mesh Shock(bool lo)
+    {
+        var k = new MeshKit { Weld = true }; var r = new Random(8); var st = Straw.Lightened(0.05f); for (int g = 0; g < 10; g++)
+        {
+            int side = g < 8 ? (g % 2 == 0 ? -1 : 1) : 0; float zz = g < 8 ? (g / 2 - 1.5f) * 0.36f : (g == 8 ? -1 : 1) * 0.92f; var foot = new Vector3(side * 0.52f + ((float)r.NextDouble() - 0.5f) * 0.1f, -0.05f, zz); var top = side != 0 ? new Vector3(side * 0.04f, 1.05f, zz * 0.86f) : new Vector3(0, 1.0f, zz * 0.58f); var d = (top - foot).Normalized(); var c = st.Darkened(0.05f + 0.05f * (g % 3));
+            k.Lathe(foot, d, new[] { (0.0, 0.0), (0.20, 0.0), (0.155, 0.4), (0.115, 0.66), (0.17, 0.9), (0.215, 1.08), (0.0, 1.16) }, lo ? 6 : 9, c); k.Rod(foot + d * 0.63f, foot + d * 0.69f, 0.127, st.Darkened(0.4f), lo ? 6 : 9);
+            for (int i = 0; i < (lo ? 16 : 96); i++) { float b = (float)r.NextDouble() * Mathf.Tau, q = (float)r.NextDouble(); var o = new Vector3(MathF.Cos(b), 0, MathF.Sin(b)); int kd = i % 4; if (kd == 0) Halm(k, r, foot + d * 0.3f + o * 0.12f, (-d + o * 0.35f).Normalized(), 0.34f, lo ? 0.020f : 0.009f); else if (kd == 1) Halm(k, r, foot + d * (0.1f + q * 0.5f) + o * 0.165f, (d + o * 0.05f).Normalized(), 0.42f, lo ? 0.016f : 0.007f); else Halm(k, r, foot + d * (0.78f + 0.2f * q) + o * 0.15f, (d + o * (0.45f + 0.55f * q)).Normalized(), 0.36f + 0.16f * q, lo ? 0.026f : 0.012f); }
+        }
+        return k.Build(Mat(0.15f, 0.3f));
+    }
+    static Mesh Logs() { var k = new MeshKit { Weld = true }; var r = new Random(6); for (int row = 0; row < 6; row++) for (int i = 0; i < 9 - row % 2; i++) { double x = -1.32 + i * 0.33 + row % 2 * 0.165, y = 0.12 + row * 0.205, rr = 0.092 + r.NextDouble() * 0.022, z0 = -0.42 - r.NextDouble() * 0.05, z1 = 0.42 + r.NextDouble() * 0.05; Color bark = new Color(0.12f, 0.085f, 0.06f).Darkened((float)r.NextDouble() * 0.3f), cut = new Color(0.36f, 0.25f, 0.14f).Darkened((float)r.NextDouble() * 0.25f); k.Rod(P(x, z0, y), P(x, z1, y), rr, bark, 9); foreach (int s in new[] { -1, 1 }) { double z = s > 0 ? z1 : z0; k.Lathe(P(x, z, y), new Vector3(0, 0, s), new[] { (rr * 0.92, 0.0), (rr * 0.92, 0.004), (0.0, 0.005) }, 9, cut); k.Lathe(P(x, z, y), new Vector3(0, 0, s), new[] { (rr * 0.45, 0.005), (rr * 0.38, 0.007), (0.0, 0.0075) }, 8, cut.Darkened(0.25f)); } } foreach (int s in new[] { -1, 1 }) foreach (double z in new[] { -0.3, 0.3 }) k.Rod(P(s * 1.5, z, -0.3), P(s * 1.47, z, 1.4), 0.04, new Color(0.17f, 0.105f, 0.06f), 6); return k.Build(Mat(0.3f, 0.4f)); }
+    static Mesh Stones() { var k = new MeshKit { Weld = true }; var r = new Random(12); for (int i = 0; i < 34; i++) { double a = r.NextDouble() * 6.28, q = Math.Sqrt(r.NextDouble()) * 1.05, h = Math.Max(0, 0.55 * (1 - q)) + 0.05; float s = 0.14f + (float)r.NextDouble() * 0.17f; int n0 = k.Count; k.Ball(Vector3.Zero, new Vector3(s, s * 0.68f, s * (0.7f + 0.4f * (float)r.NextDouble())), 8, new Color(0.25f, 0.24f, 0.22f).Darkened((float)r.NextDouble() * 0.4f)); k.Transform(n0, new Transform3D(new Basis(new Vector3((float)r.NextDouble() - 0.5f, 1, (float)r.NextDouble() - 0.5f).Normalized(), (float)r.NextDouble() * 6), P(Math.Cos(a) * q, Math.Sin(a) * q, h))); } return k.Build(Mat(0.4f, 0.5f)); }
 }

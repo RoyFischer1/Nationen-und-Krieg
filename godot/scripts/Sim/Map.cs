@@ -8,14 +8,14 @@ namespace NationenUndKrieg.Sim;
 public class Base { public Nation Side; public double Built, Capture; public Nation? CapBy; public double? TakenAt; }
 public class Zone { public string Id = "", Name = ""; public double X, Y, R; public Nation? Owner; public Pt Site = new(0, 0); public Base? Base; public List<Pt> Supply = new(); }
 public struct Hit { public double Lx, Ly, R; public bool Roof; }
-public class House { public double X, Y, W, H, A; public string Kind = "house", Style = ""; public double Hp, MaxHp; public bool Ruin, Burnt; public List<Hit> Hits = new(); public double Fire; public double Side; /** Zähler für das Bild: ändert sich bei Schaden */ public int Rev; }
+public partial class House { public double X, Y, W, H, A; public string Kind = "house", Style = ""; public double Hp, MaxHp; public bool Ruin, Burnt; public List<Hit> Hits = new(); public double Fire; public double Side; /** Zähler für das Bild: ändert sich bei Schaden */ public int Rev; }
 public class Yard { public double X, Y, A, W, H; public string Kind = ""; }
 public struct Tree { public double X, Y, R; public bool Conifer; }
 public class Barrier { public double X0, Y0, X1, Y1; public string Kind = ""; }
 public struct Flat { public double X0, Y0, X1, Y1, A; }
 public class MapOptions { public int Size = 1200; public bool River = true; public int Towns = 3; }
 
-public class GameMap
+public partial class GameMap
 {
     public string Name = "", Code = ""; public int W, H; public double Cell = 25, Width, Height; public byte[] Terrain = null!; public float[] Elev = null!;
     public List<List<Pt>> Roads = new(); public List<Pt> River = new(); public List<House> Houses = new(); public List<Tree> Trees = new(); public List<Barrier> Barriers = new(); public List<Zone> Zones = new(); public List<Yard> Yards = new(); public List<Flat> Flattened = new();
