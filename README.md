@@ -39,3 +39,7 @@ npm run build   # erzeugt dist/index.html
 ```
 
 Grundsatzentscheidungen und offene Fragen: siehe [DESIGN.md](DESIGN.md).
+
+## Godot-Probe
+
+Im Ordner `godot/` liegt eine Testszene für den Umstieg auf Godot 4.8 mit C# (siehe `godot/README.md`).

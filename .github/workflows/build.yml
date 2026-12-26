@@ -3,6 +3,7 @@ name: Build und Veröffentlichung
 on:
   push:
     branches: [main]
+    paths-ignore: ["godot/**", ".github/workflows/godot.yml"]
   pull_request:
   workflow_dispatch:
 
