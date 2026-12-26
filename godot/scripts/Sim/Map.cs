@@ -11,8 +11,8 @@ public struct Hit { public double Lx, Ly, R; public bool Roof; }
 public partial class House { public double X, Y, W, H, A; public string Kind = "house", Style = ""; public double Hp, MaxHp; public bool Ruin, Burnt; public List<Hit> Hits = new(); public double Fire; public double Side; /** Zähler für das Bild: ändert sich bei Schaden */ public int Rev; }
 public class Yard { public double X, Y, A, W, H; public string Kind = ""; }
 public struct Tree { public double X, Y, R; public bool Conifer; }
-public class Barrier { public double X0, Y0, X1, Y1; public string Kind = ""; }
-public struct Flat { public double X0, Y0, X1, Y1, A; }
+public class Barrier { public double X0, Y0, X1, Y1; public string Kind = ""; /** nur Mauerreste ("ruin"): Haus, Wandstück, Höhe in m und Gewicht, das sie umwirft */ public int House = -1, Seg; public double Top = 1.2, Need = 8; }
+public struct Flat { public double X0, Y0, X1, Y1, A; public bool Hedge; }
 public class MapOptions { public int Size = 1200; public bool River = true; public int Towns = 3; }
 
 public partial class GameMap
@@ -264,7 +264,7 @@ public class CoverGrid
         {
             var h = m.Houses[hi]; double ca = Math.Cos(h.A), sa = Math.Sin(h.A); Pt W(double lx, double ly) => new(h.X + lx * ca - ly * sa, h.Y + lx * sa + ly * ca); double hw = h.W / 2, hh = h.H / 2;
             foreach (var (sx, sy) in new[] { (-1, -1), (1, -1), (1, 1), (-1, 1) }) { var p = W(sx * (hw + 1.5), sy * (hh + 1.5)); double ax = h.X - p.X, ay = h.Y - p.Y, l = Hyp(ax, ay); Add(p.X, p.Y, 0.4, 0.6, ax / l, ay / l, "corner"); }
-            bool solid = h.Kind == "church" || h.Style == "brick"; double q = h.Kind == "barn" ? 0.45 : solid ? 0.25 : 0.32, qHe = h.Kind == "barn" ? 0.7 : solid ? 0.45 : 0.55; int n = Math.Max(1, (int)Math.Floor((h.W - 1.5) / 3.2)); double step = h.W / (n + 1);
+            bool solid = h.Kind == "church" || h.Style is "brick" or "beton"; double q = h.Kind == "barn" ? 0.45 : solid ? 0.25 : 0.32, qHe = h.Kind == "barn" ? 0.7 : solid ? 0.45 : 0.55; int n = Math.Max(1, (int)Math.Floor((h.W - 1.5) / 3.2)); double step = h.W / (n + 1);
             void At(double lx, double ly) { var p = W(lx, ly); Add(p.X, p.Y, q, qHe, 0, 0, "house", hi); }
             for (int k = 1; k <= n; k++) { if (h.Kind == "barn" && k % 2 == 0) continue; foreach (int sy in new[] { -1, 1 }) foreach (double d in new[] { -0.55, 0.55 }) At(-hw + k * step + d, sy * (hh - 1)); }
             if (h.Kind != "barn") foreach (int sx in new[] { -1, 1 }) foreach (double d in new[] { -0.55, 0.55 }) At(sx * (hw - 1), d);

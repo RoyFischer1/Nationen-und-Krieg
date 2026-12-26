@@ -325,3 +325,15 @@ tests         automatische Tests inkl. KI-gegen-KI-Stichprobe
 - Nur 3D: Startversorgung beide 820, Männer 150/180 (+12/min), polnische Drużyna 34 statt 30 (der Vergleichslauf rechnet mit 30).
 - 8 Testgefechte (Karten 31–38): Deutschland 2, Polen 2, 4 bis zum Zeitlimit. Prüfregeln in `tools/simtest` (`STAT=1`).
 - Offen: Ton nicht angehört; Bildrate auf echter Grafikkarte nicht gemessen; Gefechte dauern oft bis zum Zeitlimit.
+
+## 0.33 – Hindernisse, Deckung an Wand und Panzer, Ruinen
+
+- **Hindernisse** (`Sim/Obstacles.cs`): Fahrzeuge walzen nach Gewicht. Zaun ab 1,5 t, Garben 0,8 t, Büsche 1,5 t, Hecke 2,5 t (Kette) bzw. 4,5 t (Rad), Schober und Holzstoss 5 t, Mauer 8 t, Ziegelrest 7 t, Betonrest 15 t. Zu leichte Fahrzeuge halten an oder fahren herum; Zaun und Hecke reissen nach 2,5 s auf.
+- **Männer** übersteigen Zäune und Mauern (1,4 bis 1,9 s), zwängen sich durch Hecken, nehmen nahe Lücken; Reiter springen.
+- **Brücke**: Fahrzeuge richten sich vor der Auffahrt aus, das Geländer sperrt.
+- **Karte**: Häuser, Höfe, Zäune und Bäume mindestens 33 bis 39 m von der Flussmitte (`ClearBanks`). Je Ort ein bis drei Massivbauten mit Betonwänden (`Massive`).
+- **Ruinen**: heil, beschädigt, Teileinsturz, Ruine mit Wandresten, weiter zerschossene Reste. Stehende Reste halten Kugeln und Fahrzeuge auf und geben Deckung.
+- **Deckung**: Hauswand, Fahrzeuge (stehend, eigene) und Wracks. **Vorrücken hinter dem Panzer** (`FollowId`): Rechtsklick auf eigenen Panzer; der Panzer fährt Schritt. Die KI bildet solche Paare beim Angriff.
+- **Bild**: umgehängte Gewehre, getragene MG-, Mörser- und Munitionslasten, neues Schieben (Holm, Rad, Seil).
+- **Fahrzeugmodelle** kommen von aussen, Vorgabe in `MODELLE.md`.
+- Nur 3D: Startversorgung 810/860, Männer 145/190 (+12/+13 je Minute), Drużyna 32.

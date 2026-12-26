@@ -49,6 +49,12 @@ public partial class Ai
         }
         if (u.Def.Category == "at" && ne != null && !ne.Armored && en < 70 && u.Path.Count == 0 && u.Tow is { Dead: false } && fire) { Withdraw(u); return true; }
         if (u.Def.Mobility != "foot" || Men.IsCrew(u)) return false;
+        // hinter dem Panzer: dranbleiben, bis das Ziel oder der Feind nah ist oder der Panzer nicht mehr weiterfährt
+        if (u.FollowId > 0)
+        {
+            var t = w.Get(u.FollowId); var fz = ZoneOf(task.Contains(':') ? task.Split(':')[1] : ""); bool stay = t != null && !t.Dead && !(t.Path.Count == 0 && u.FollowStill > 9) && t.State != US.Routed && en > 65 && (fz == null || Hyp(u.X - fz.Site.X, u.Y - fz.Site.Y) > 55) && !t.Ai.Task.StartsWith("withdraw") && u.FollowStill < 25; if (stay) { u.Ai.Until = Math.Max(u.Ai.Until, T + 30); return true; } u.FollowId = 0; u.CoverAt = 0; if (fz != null && fz.Owner != Side) { var p = Spot(u, fz.Site.X, fz.Site.Y, 26, fz.Site.X, fz.Site.Y, false); Go(u, p.X, p.Y); } return true;
+        }
+        if (task.StartsWith("attack") && u.Path.Count > 0 && en > 90 && w.Rng.Next() < 0.35) { var t = own.FirstOrDefault(o => o.Armored && o.V > 0.3 && o.Path.Count > 0 && !o.Reversing && World.Tons(o.Def) > 4 && Hyp(o.X - u.X, o.Y - u.Y) < 40 && Math.Cos(AngleDiff(Math.Atan2(u.Path[^1].Y - u.Y, u.Path[^1].X - u.X), o.Heading)) > 0.6 && (o.Ai.Task.Split(':').Last() == task.Split(':').Last()) && w.Units.Count(q => q.FollowId == o.Id) < 1); if (t != null && w.OrderFollow(new[] { u }, t)) return true; }
         // überschlagend: unter Feuer in Deckung halten und schiessen, dann weiter
         if (resume.TryGetValue(u.Id, out var go)) { if (T < until.GetValueOrDefault(u.Id) || u.State == US.Pinned) return true; resume.Remove(u.Id); until[u.Id] = T + w.Rng.Range(9, 16); if (task.StartsWith("attack")) { Go(u, go.X, go.Y); u.Run = true; return true; } }
         if (task.StartsWith("attack") && u.Path.Count > 0 && fire && ne != null && en < 170 && T > until.GetValueOrDefault(u.Id))
@@ -59,6 +65,11 @@ public partial class Ai
         // am Ziel: Haus mit Blick zum Feind besetzen
         if ((task.StartsWith("garrison") || task.StartsWith("attack")) && u.Path.Count == 0 && w.UnitHouse(u) < 0 && u.Def.Category == "inf" && u.Dig == null && w.Rng.Next() < 0.25) { double hx = u.X, hy = u.Y; int best = -1; double bd = 32; for (int i = 0; i < w.Map.Houses.Count; i++) { var h = w.Map.Houses[i]; double d = Hyp(h.X - hx, h.Y - hy); if (h.Ruin || h.Kind == "barn" || h.Fire > 0 || h.Broken > 0.3 || d > bd || w.HouseCrew(i).Count > 0) continue; bd = d; best = i; } if (best >= 0 && w.OrderGarrison(new List<Unit> { u }, best)) return true; }
         return false;
+    }
+    /// <summary>zum Angriff: jeder Panzer nimmt eine Schützengruppe in seinen Schatten</summary>
+    void PairUp(List<Unit> there)
+    {
+        var tanks = there.Where(t => t.Armored && t.Path.Count > 0 && World.Tons(t.Def) > 2.5).OrderByDescending(t => World.Tons(t.Def)).ToList(); var inf = there.Where(i => i.Def.Category == "inf" && !w.IsEngineer(i)).ToList(); foreach (var t in tanks) { var i = inf.OrderBy(q => Hyp(q.X - t.X, q.Y - t.Y)).FirstOrDefault(); if (i == null || Hyp(i.X - t.X, i.Y - t.Y) > 90) break; if (w.Rng.Next() > 0.8) continue; if (w.OrderFollow(new[] { i }, t)) inf.Remove(i); }
     }
     bool UnitHoused(Unit e) => !e.Armored && w.UnitHouse(e) >= 0;
     /// <summary>Bedrohte eigene Orte stützen: nächste freie Trupps hin</summary>

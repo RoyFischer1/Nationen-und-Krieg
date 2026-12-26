@@ -36,7 +36,7 @@ public class Nav
         foreach (var h in m.Houses) { double R = Hyp(h.W, h.H) / 2 + 6; if (h.X + R < x0 * C || h.X - R > (x1 + 1) * C || h.Y + R < y0 * C || h.Y - R > (y1 + 1) * C) continue; Area(h.X, h.Y, R, (c, x, y) => { double d = Collide.HouseGap(h, x, y, 0).g; for (int k = 0; k < K; k++) { if (h.Ruin) { if (d < 0.5) cost[k][c] *= k == 0 ? 1.8f : k == 3 ? 2.5f : 8; continue; } double r = Clear[k] + (k > 1 ? 0.6 : 0.3); if (d < r) cost[k][c] = 0; else if (d < r + 2.5) cost[k][c] *= k > 1 ? 1.7f : 1.15f; } }); }
         foreach (var b in m.Barriers)
         {
-            double dx = b.X1 - b.X0, dy = b.Y1 - b.Y0, L = Hyp(dx, dy), l2 = Or(L * L, 1), mx = (b.X0 + b.X1) / 2, my = (b.Y0 + b.Y1) / 2; float[] p = b.Kind == "wall" ? new[] { 3f, 9f, 40f, 30f, 45f } : b.Kind == "hedge" ? new[] { 1.8f, 4f, 20f, 3f, 25f } : new[] { 1.6f, 3f, 14f, 1.5f, 18f };
+            double dx = b.X1 - b.X0, dy = b.Y1 - b.Y0, L = Hyp(dx, dy), l2 = Or(L * L, 1), mx = (b.X0 + b.X1) / 2, my = (b.Y0 + b.Y1) / 2; float[] p = b.Kind == "wall" || b.Kind == "ruin" ? new[] { 5f, 10f, 160f, 35f, 160f } : b.Kind == "hedge" ? new[] { 4f, 5f, 90f, 3f, 90f } : new[] { 3.5f, 4f, 16f, 1.6f, 60f };
             Area(mx, my, L / 2 + 4, (c, x, y) => { double t = Math.Clamp(((x - b.X0) * dx + (y - b.Y0) * dy) / l2, 0, 1), d = Hyp(x - b.X0 - dx * t, y - b.Y0 - dy * t); if (d < C * 0.62) for (int k = 0; k < K; k++) cost[k][c] *= p[k]; });
         }
         foreach (var (sx, sy, r) in solid) Area(sx, sy, r + 4, (c, x, y) => { double d = Hyp(x - sx, y - sy) - r; for (int k = 0; k < K; k++) if (d < Clear[k]) cost[k][c] = 0; else if (d < Clear[k] + 2) cost[k][c] *= 1.5f; });
@@ -71,7 +71,7 @@ public class Nav
             }
         }
         if (!ok) return new(); var cells = new List<int>(); for (int c = goal; c != -1; c = came[c]) cells.Add(c); cells.Reverse(); var pts = cells.Select(c => new Pt((c % W + 0.5) * C, (c / W + 0.5) * C)).ToList(); pts[0] = new Pt(sx, sy); if (exact) { if (pts.Count > 1) pts[^1] = new Pt(tx, ty); else pts.Add(new Pt(tx, ty)); }
-        return Pull(k, pts);
+        var res = Pull(k, pts); return k >= 2 && m.Flow != null ? m.Flow.Align(res, sx, sy, (x, y) => Pass(k, x, y)) : res;
     }
     static float Heur(int x, int y, int hx, int hy) { int a = Math.Abs(x - hx), b = Math.Abs(y - hy); return (Math.Max(a, b) + 0.41421f * Math.Min(a, b)) * 1.04f; }
     /// <summary>Kosten der geraden Strecke oder unendlich, wenn sie blockiert ist</summary>

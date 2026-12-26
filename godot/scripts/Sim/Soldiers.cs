@@ -14,7 +14,7 @@ public class Soldier
     public double PX, PY; public object? View; public bool Riding; /** letzter naher Einschlag */ public double Near = -99; public int MountI = -1, Burst, BurstT; public double BurstAt, BurstM, KX, KY;
     public int Id, Cover = -1, Weapon, Rescue, Dig = -1, Gren; public double X, Y, Face; public SS State; public double Bleed, Cool, LastFired = -99, RescueT;
     public bool Prone, Moving, Crawl, Kneel, HasFly; public double FlyX, FlyY, FlyT, FlyDur, Daze, Dive, Reload, ThrowAt = -99; public int? Mag; public double? VCool, GCool;
-    public double Pace = 1, Lag, Nerve = 0.5, OffL, OffB, RushUntil, LieUntil, LookAt, Sp, Stam = 1; public double? LookDir;
+    public double Pace = 1, Lag, Nerve = 0.5, OffL, OffB, RushUntil, LieUntil, LookAt, Sp, Stam = 1; public double? LookDir; /** Übersteigen eines Hindernisses */ public string ClimbK = ""; public double ClimbT, ClimbDur, ClX0, ClY0, ClX1, ClY1; public bool Climbing => ClimbDur > 0; /** Platz hinter einem Fahrzeug */ public int LeeId, LeeI;
 }
 
 /// <summary>Erdarbeit: Schützenloch oder ein 3-m-Stück Graben</summary>
@@ -76,7 +76,13 @@ public static class Men
     static readonly (double f, double s)[] SGun = { (-0.95, -0.62), (-1.15, 0.62), (-2.1, 1.15), (-2.7, -1.3), (-3.9, 1.7), (-4.6, -1.9), (-5.6, 0.8) }, SMg = { (-0.78, 0), (-0.5, 0.85), (-2.2, -1.2), (-2.6, 1.6), (-4.4, -2.4), (-4.9, 2.6), (-6, 0) }, SMor = { (-0.35, -0.75), (0.1, 0.85), (-1.3, 1.1), (-2.4, -1), (-3.6, 1.6), (-4.4, -1.6), (-5.2, 0.4) }, SPush = { (-1.1, -0.75), (-1.1, 0.75), (-2.1, -0.5), (-2.1, 0.5), (-3.3, -1.0), (-3.6, 1.0), (-4.8, 0) };
     static (double x, double y) Loc(double x, double y, double a, (double f, double s) q) => (x + Math.Cos(a) * q.f - Math.Sin(a) * q.s, y + Math.Sin(a) * q.f + Math.Cos(a) * q.s);
     /// <summary>Platz beim Schieben eines Geschützes: Räder und Holme</summary>
-    public static (double x, double y) PushSlot(Unit u, int i) => Loc(u.X, u.Y, u.Heading, SPush[Math.Min(i, 6)]);
+    public static (double x, double y) PushSlot(Unit u, int i)
+    {
+        // 0/1 am Holmende, 2/3 an den Rädern, 4/5 am Zugseil vorn, Rest geht hinterher
+        bool at = u.Def.Category == "at"; double tl = u.Def.Look.Kind switch { "howitzer" => 3.9, "fieldgun" => 2.95, _ => 2.35 }, wy = at ? 0.92 : 1.12; return Loc(u.X, u.Y, u.Heading, i switch { 0 => (-tl - 0.42, at ? -0.32 : -0.38), 1 => (-tl - 0.42, at ? 0.32 : 0.38), 2 => (-0.62, -wy), 3 => (-0.62, wy), 4 => (at ? 2.3 : 3.2, -0.95), 5 => (at ? 2.6 : 3.5, 0.95), _ => (-tl - 2.0, i % 2 == 0 ? -0.9 : 0.9) });
+    }
+    /// <summary>0 Holm, 1 Rad links vom Geschütz (Rad zur Rechten), 2 Rad rechts, 3 Seil</summary>
+    public static int PushRole(Unit u, int i) => i < 2 ? 0 : i == 2 ? 1 : i == 3 ? 2 : 3;
     /// <summary>Platz des i-ten Mannes; files = Männer je Glied (0 = Vorgabe), beim Aufziehen einer Formation gewählt</summary>
     public static (double x, double y) HaltSlot(Unit u, int i, int n, double ux, double uy, double a, int files)
     {
@@ -109,7 +115,7 @@ public static class Men
     {
         var s = u.Men[i]; int row = (i + 1) / 2; double side = i == 0 ? 0 : i % 2 == 1 ? 1 : -1, back = 1.5 + row * (3.0 - 1.1 * Math.Min(1, u.Spread)) + s.OffB * 0.8, lat = side * (0.9 + row * 2.1 * u.Spread) + s.OffL * 0.7 * Math.Min(1, u.Spread + 0.3) + Math.Sin(t * 0.35 + i * 1.9) * 0.5, acc = 0, px = u.X, py = u.Y, h = u.Heading;
         for (int k = u.Trail.Count - 1; k >= 0; k--) { var p = u.Trail[k]; double d = Hyp(p.X - px, p.Y - py); if (d < 1e-3) continue; h = Math.Atan2(py - p.Y, px - p.X); if (acc + d >= back) { double q = (back - acc) / d; px += (p.X - px) * q; py += (p.Y - py) * q; acc = back; break; } acc += d; px = p.X; py = p.Y; } if (acc < back) { px -= Math.Cos(h) * (back - acc); py -= Math.Sin(h) * (back - acc); }
-        double x = px - Math.Sin(h) * lat, y = py + Math.Cos(h) * lat; if (w.Nav is { } nav && !nav.Pass(0, x, y)) { x = px - Math.Sin(h) * lat * 0.2; y = py + Math.Cos(h) * lat * 0.2; } return (x, y);
+        double x = px - Math.Sin(h) * lat, y = py + Math.Cos(h) * lat; if (w.Nav is { } nav && (!nav.Pass(0, x, y) || w.BarrierAcross(px, py, x, y, out _, out _) != null)) { x = px - Math.Sin(h) * lat * 0.2; y = py + Math.Cos(h) * lat * 0.2; } return (x, y);
     }
     public static void Update(World w, Unit u, double dt)
     {
@@ -120,7 +126,7 @@ public static class Men
         var alive = u.Men.Where(s => s.State != SS.Dead && s.State != SS.Gone).ToList(); var fit = alive.Where(Able).ToList(); bool pinned = u.State == US.Pinned, routed = u.State == US.Routed, crew = IsCrew(u);
         if (!u.Moving && t >= u.CoverAt && !routed) { u.CoverAt = t + 3; FindCover(w, u, fit); }
         bool loose = u.Real && mob == "foot" && !crew; u.Arriving = false; if (loose && u.Moving && !routed && u.Path.Count == 1 && Hyp(u.Path[0].X - u.X, u.Path[0].Y - u.Y) < 13) { u.Arriving = true; if (t >= u.CoverAt) { u.CoverAt = t + 1.2; double ox = u.X, oy = u.Y; u.X = u.Path[0].X; u.Y = u.Path[0].Y; FindCover(w, u, fit); u.X = ox; u.Y = oy; } }
-        if (u.Moving && !u.Arriving) foreach (var s in fit) { Release(w, s); if (s.Dig >= 0) { var wk = w.Works[s.Dig]; if (wk.Digger == s.Id) wk.Digger = 0; s.Dig = -1; } }
+        if (u.Moving && !u.Arriving) foreach (var s in fit) { Release(w, s); if (s.Dig >= 0) { var wk = w.Works[s.Dig]; if (wk.Digger == s.Id) wk.Digger = 0; s.Dig = -1; } if (s.LeeId > 0) s.LeeId = 0; }
         if (u.Dig != null && !u.Moving && !routed) AssignDigs(w, u, fit);
         if (t >= u.RescueAt)
         {
@@ -141,8 +147,10 @@ public static class Men
             if (s.State == SS.Wounded) { if (!w.MedicNear(u.Side, s.X, s.Y)) s.Bleed -= dt; s.Prone = true; s.Moving = false; if (s.Bleed <= 0) w.SoldierDies(u, s); continue; }
             if (w.Realistic && w.Seated(u, s, i, dt)) continue;
             if (s.State == SS.Stable) { s.Prone = true; if (Hyp(s.X - u.X, s.Y - u.Y) > 60) s.State = SS.Gone; continue; }
-            if (s.Daze > w.Time || s.Dive > w.Time) { s.Moving = false; continue; }
-            double tx, ty;
+            if (s.Daze > w.Time || s.Dive > w.Time) { s.Moving = false; s.ClimbDur = 0; continue; }
+            if (s.Climbing) { s.ClimbT += dt; double q = Math.Min(1, s.ClimbT / s.ClimbDur); q = s.ClimbK == "jump" ? q : q * q * (3 - 2 * q); s.X = s.ClX0 + (s.ClX1 - s.ClX0) * q; s.Y = s.ClY0 + (s.ClY1 - s.ClY0) * q; s.Moving = true; s.Prone = s.Kneel = false; if (s.ClimbT >= s.ClimbDur) { s.ClimbDur = 0; s.Sp = s.ClimbK == "jump" ? s.Sp : 0.8; } continue; }
+            if (s.LeeId > 0) { var lv = w.Get(s.LeeId); if (lv == null || lv.Dead || lv.V > 0.5 || u.Moving || s.Cover >= 0) s.LeeId = 0; }
+            double tx, ty; var lead = u.FollowId > 0 && u.Path.Count == 0 ? w.Get(u.FollowId) : null;
             if (w.Realistic && w.MountGoal(u, s, i, out tx, out ty)) { }
             else if (s.Dig >= 0 && !u.Moving && s.Rescue == 0)
             {
@@ -161,6 +169,7 @@ public static class Men
                 if (Hyp(s.X - tx, s.Y - ty) < 1.5) { s.Moving = false; s.Prone = true; s.RescueT += dt; if (s.RescueT >= (w.MedicNear(u.Side, s.X, s.Y) ? 6 : 11.5)) { v.State = SS.Stable; s.Rescue = 0; } continue; }
             }
             else if (u.Pushing) { (tx, ty) = PushSlot(u, i); }
+            else if (lead != null && u.Moving) (tx, ty) = w.FollowSlot(u, lead, i);
             else if (u.Moving)
             {
                 if (t - u.MoveStart < s.Lag && !routed) { s.Moving = false; continue; }
@@ -177,26 +186,32 @@ public static class Men
                 if (u.Arriving) { if (s.Cover >= 0) { var c = w.Cover.Points[s.Cover]; tx = c.X; ty = c.Y; } else (tx, ty) = HaltSlot(u, i, u.Men.Count, u.Path[0].X, u.Path[0].Y, u.Threat, u.Files); } else (tx, ty) = loose ? LooseSlot(w, u, i, t) : MarchSlot(u, i, t);
             }
             else if (s.Cover >= 0) { var c = w.Cover.Points[s.Cover]; tx = c.X; ty = c.Y; }
-            else (tx, ty) = HaltSlot(u, i, u.Men.Count);
+            else if (s.LeeId > 0) (tx, ty) = w.LeeAt(w.Get(s.LeeId)!, s.LeeI);
+            else (tx, ty) = lead != null ? w.FollowSlot(u, lead, i) : HaltSlot(u, i, u.Men.Count);
             // beschossen: erst hinwerfen, dann weiter
-            if (w.Realistic && !crew && mob != "horse" && !routed && t - s.Near < 0.35 + 1.6 * (1.2 - s.Nerve) && t - s.Near > 0.18 * s.Nerve && !(s.Cover >= 0 && !s.Moving && w.Cover.Points[s.Cover].Kind is "trench" or "house" or "wall" or "stones" or "wood")) { s.Moving = false; s.Sp = 0; s.Prone = true; s.Kneel = false; if (!u.Moving && s.Cover < 0) s.Face = u.Threat; continue; }
+            if (w.Realistic && !crew && mob != "horse" && !routed && lead == null && s.LeeId == 0 && t - s.Near < 0.35 + 1.6 * (1.2 - s.Nerve) && t - s.Near > 0.18 * s.Nerve && !(s.Cover >= 0 && !s.Moving && w.Cover.Points[s.Cover].Kind is "trench" or "house" or "wall" or "stones" or "wood" or "hauswand" or "ruin" or "wreck")) { s.Moving = false; s.Sp = 0; s.Prone = true; s.Kneel = false; if (!u.Moving && s.Cover < 0) s.Face = u.Threat; continue; }
             double dx = tx - s.X, dy = ty - s.Y, d = Hyp(dx, dy);
             if (d < 0.4)
             {
-                s.Moving = false; s.Sp = 0; s.Stam = Math.Min(1, s.Stam + 0.05 * dt); string? ck = s.Cover >= 0 ? w.Cover.Points[s.Cover].Kind : null; bool hard = ck is "house" or "wall" or "corner" or "rubble" || w.Realistic && ck is "trench" or "stones" or "wood" or "stack";
+                s.Moving = false; s.Sp = 0; s.Stam = Math.Min(1, s.Stam + 0.05 * dt); string? ck = s.Cover >= 0 ? w.Cover.Points[s.Cover].Kind : null; bool hard = ck is "house" or "wall" or "corner" or "rubble" || w.Realistic && (ck is "trench" or "stones" or "wood" or "stack" or "hauswand" or "ruin" or "wreck" || s.LeeId > 0 || lead != null);
                 if (crew)
                 {
                     var k = u.Def.Look.Kind;
                     if (k is "mg" or "atrifle") { s.Prone = pinned || s.Weapon >= 0 || u.Alert; s.Kneel = !s.Prone; s.Face = u.Aim; if (s.Weapon >= 0 || u.Alert) s.Face = u.Threat; } else s.Prone = pinned;
                 }
                 else if (u.Alert) { s.Prone = !hard && (underFire || u.Supp > 15 + s.Nerve * 25 || s.Nerve < 0.6); s.Kneel = !s.Prone && !hard; }
-                else { s.Prone = false; s.Kneel = s.Nerve > 0.55; }
+                else { s.Prone = false; s.Kneel = s.Nerve > 0.55; } if (hard && w.Realistic && u.Alert) s.Kneel = ck is not ("trench" or "house" or "hauswand") || ck == "hauswand" && s.Nerve < 0.5;
                 if (s.LookAt < t) { s.LookAt = t + 2 + rng.Next() * 6; s.LookDir = u.Threat + (rng.Next() - 0.5) * (u.Alert ? 1.2 : 2.6); }
                 s.Face = s.LookDir ?? u.Threat; continue;
+            }
+            if (w.Realistic && !u.Pushing && w.Nav != null && w.Vault(u, s, dx, dy, d, mob == "horse" && s.Riding ? 3.2 : 0.75, out double vx, out double vy))
+            {
+                if (s.Climbing) { if (pinned && !routed && !s.Riding) { s.ClimbDur = 0; s.Moving = false; s.Prone = true; s.Sp = 0; continue; } if (mob == "wheel" && s.Riding) { s.ClimbDur = 0; w.TearFence(s); } else { s.Moving = true; continue; } } else { dx = vx - s.X; dy = vy - s.Y; d = Math.Max(0.05, Hyp(dx, dy)); }
             }
             s.Kneel = false; s.Moving = true; int terr = m.TerrainAt(s.X, s.Y); double spd = (w.Realistic && !s.Riding && (mob == "horse" || mob == "wheel") ? 2.3 : u.Def.Speed) * u.RunK, vv = spd * Math.Max(0.3, GameMap.Speed[0][terr]);
             if (mob is "horse" or "wheel" && (s.Riding || !w.Realistic)) vv = spd * Math.Max(0.2, GameMap.Speed[u.Def.Mob][terr]);
             s.Crawl = pinned && !crew && mob == "foot"; if (pinned) vv *= s.Crawl ? 0.3 : 0.4; vv *= s.Pace;
+            if (lead != null && u.Moving) vv *= d > 4 ? 1.9 : d > 1.2 ? 1.35 : 1;
             if (d > 25 && !s.Crawl) vv *= 1.5; else if (underFire && u.Moving && d > 6 && !s.Crawl) vv *= 1.3;
             s.Prone = (pinned && !u.Moving) || s.Crawl; vv *= 0.62 + 0.38 * s.Stam; bool run = vv > u.Def.Speed * 1.15 && mob == "foot"; s.Stam = Math.Max(0, Math.Min(1, s.Stam + (run ? -0.07 : 0.015) * dt));
             double vt = Math.Min(vv, Math.Sqrt(2 * 3 * Math.Max(0, d - 0.3)) + 0.3), accM = mob == "horse" ? 1.6 : mob == "wheel" ? 1.8 : 3.2; s.Sp = vt > s.Sp ? Math.Min(vt, s.Sp + accM * dt) : Math.Max(vt, s.Sp - 5 * dt);
@@ -204,7 +219,7 @@ public static class Men
             if (GameMap.Speed[0][m.TerrainAt(nx, ny)] > 0) { s.X = nx; s.Y = ny; } else { double ax = u.X - s.X, ay = u.Y - s.Y, al = Or(Hyp(ax, ay), 1); s.X += ax / al * step; s.Y += ay / al * step; }
             double fd = AngleDiff(Math.Atan2(dy, dx), s.Face), fr = (mob == "horse" ? 1.8 : 5) * dt; s.Face += Math.Max(-fr, Math.Min(fr, fd));
         }
-        int n = 0, inC = 0; foreach (var s in u.Men) if (Able(s)) { n++; if (s.Cover >= 0 && !s.Moving) inC++; } u.Strength = n; u.CoverRatio = n > 0 ? (double)inC / n : 0;
+        int n = 0, inC = 0; foreach (var s in u.Men) if (Able(s)) { n++; if ((s.Cover >= 0 || s.LeeId > 0) && !s.Moving) inC++; } u.Strength = n; u.CoverRatio = n > 0 ? (double)inC / n : 0;
     }
 
     static void AssignDigs(World w, Unit u, List<Soldier> fit)
@@ -231,14 +246,16 @@ public static class Men
 
     static void FindCover(World w, Unit u, List<Soldier> fit)
     {
+        bool target = u.Real && !u.HoldFire && u.Supp < 38 && u.Weapons.Any(q => q.Target >= 0), hide = u.Real && u.Alert && !target;
         if (IsCrew(u) && !(u.Real && u.Def.Look.Kind == "atrifle")) return; var g = w.Cover; double sx = u.X + Math.Cos(u.Threat) * 300, sy = u.Y + Math.Sin(u.Threat) * 300; var hs = w.Map.Houses;
         int house = hs.FindIndex(h => !h.Ruin && Hyp(h.X - u.X, h.Y - u.Y) < Math.Max(h.W, h.H) / 2 + 6 && h.Kind != "barn"); if (u.Def.Mobility == "horse" && w.Realistic) house = -1;
         for (int i = 0; i < fit.Count; i++)
         {
             var s = fit[i]; if (s.Rescue != 0 || s.Dig >= 0) continue; var (lx, ly) = HaltSlot(u, i, u.Men.Count);
-            if (s.Cover >= 0) { if (g.Protection(s.Cover, sx, sy) < 0.8) continue; Release(w, s); }
+            if (s.Cover >= 0) { if (g.Protection(s.Cover, sx, sy) < 0.8 && !(target && g.Points[s.Cover].Kind == "hauswand" && s.Nerve > 0.35)) continue; Release(w, s); } if (s.LeeId > 0) { if (w.LeeGood(u, s)) continue; s.LeeId = 0; }
             int best = -1; double bs = 0.85; var cands = g.Near(lx, ly, w.Realistic ? u.Alert ? 22 : 17 : 16); if (house >= 0) { var c0 = g.Near(hs[house].X, hs[house].Y, 18); c0.AddRange(cands); cands = c0; }
-            foreach (int ci in cands) { var c = g.Points[ci]; if (c.Occ != 0 || (c.Kind == "house" && house >= 0 && c.House != house)) continue; if (c.Kind == "house" && u.Def.Mobility == "horse" && w.Realistic) continue; double sc = g.Protection(ci, sx, sy) + Hyp(c.X - lx, c.Y - ly) * 0.012; if (house >= 0 && c.House == house) sc -= 0.2; if (sc < bs) { bs = sc; best = ci; } }
+            foreach (int ci in cands) { var c = g.Points[ci]; if (c.Occ != 0 || (c.Kind == "house" && house >= 0 && c.House != house)) continue; if (c.Kind == "house" && u.Def.Mobility == "horse" && w.Realistic) continue; double sc = g.Protection(ci, sx, sy) + Hyp(c.X - lx, c.Y - ly) * 0.012; if (house >= 0 && c.House == house) sc -= 0.2; if (u.Real) { if (c.Kind == "hauswand") sc += hide ? 0.02 : target ? 0.5 : 0.22; else if (c.Kind is "corner" or "ruin" && target) sc -= 0.08; if (c.Kind != "house" && sc < bs && w.BarrierAcross(lx, ly, c.X, c.Y, out _, out _) is { } ob && ob.Kind != "hedge") sc += c.Kind == ob.Kind ? 0.12 : 0.25; } if (sc < bs) { bs = sc; best = ci; } }
+            if (u.Real && u.Alert && u.Def.Mobility != "horse") { var lee = w.FindLee(u, lx, ly, 20, u.Threat); if (lee.id > 0 && lee.score < bs) { s.LeeId = lee.id; s.LeeI = lee.slot; continue; } }
             if (best >= 0) { g.Points[best].Occ = s.Id; s.Cover = best; }
         }
     }

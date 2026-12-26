@@ -100,6 +100,12 @@ public partial class World
     void FurnishCover()
     {
         foreach (var p in Map.Props) { var (q, he) = p.Kind switch { "stack" => (0.4, 0.5), "stones" => (0.3, 0.4), "wood" => (0.35, 0.45), "shock" => (0.8, 0.9), _ => (0.75, 0.9) }; int n = p.Kind == "stack" ? 8 : p.Kind is "stones" or "wood" ? 4 : 2; for (int i = 0; i < n; i++) { double a = p.A + Math.PI * 2 * i / n, rr = p.R + 0.55; Cover.Add(p.X + Math.Cos(a) * rr, p.Y + Math.Sin(a) * rr, q, he, -Math.Cos(a), -Math.Sin(a), p.Kind); } }
+        // aussen an der Hauswand: an die Mauer gedrückt, geschützt gegen alles von der anderen Seite
+        for (int hi = 0; hi < Map.Houses.Count; hi++)
+        {
+            var h = Map.Houses[hi]; double ca = Math.Cos(h.A), sa = Math.Sin(h.A), hw = h.W / 2, hh = h.H / 2; void Side(double ax, double ay, double bx, double by, double nx, double ny) { double L = Hyp(bx - ax, by - ay); int n = Math.Max(1, (int)(L / 1.9)); for (int i = 0; i < n; i++) { double t = (i + 0.5) / n, lx = ax + (bx - ax) * t - nx * 0.8, ly = ay + (by - ay) * t - ny * 0.8, x = h.X + lx * ca - ly * sa, y = h.Y + lx * sa + ly * ca; if (x < 3 || y < 3 || x > Map.Width - 3 || y > Map.Height - 3 || GameMap.Speed[0][Map.TerrainAt(x, y)] <= 0 || Collide.HousesNear(Map, x, y, 1.5).Any(k => k != hi && Collide.HouseGap(Map.Houses[k], x, y, 0.3).g < 0)) continue; Cover.Add(x, y, 0.15, 0.3, nx * ca - ny * sa, nx * sa + ny * ca, "hauswand"); } }
+            Side(-hw, -hh, hw, -hh, 0, 1); Side(-hw, hh, hw, hh, 0, -1); Side(-hw, -hh, -hw, hh, 1, 0); Side(hw, -hh, hw, hh, -1, 0);
+        }
         foreach (var d in Map.Dents) if (d.Kind == DK.Ditch) foreach (double o in new[] { -1.5, 1.5 }) Cover.Add(d.X + Math.Cos(d.A) * o, d.Y + Math.Sin(d.A) * o, 0.38, 0.45, 0, 0, "ditch");
     }
     /// <summary>Bodendeckung eines Mannes: wie tief er unter dem umgebenden Gelände steht</summary>
@@ -122,6 +128,6 @@ public partial class World
     /// <summary>Splitterschutz: im Loch fast sicher, ausser die Granate fällt hinein; liegen hilft; Mauer dazwischen hilft</summary>
     public double HeShield(Soldier s, double x, double y)
     {
-        double f = s.Prone ? 0.5 : s.Kneel ? 0.8 : 1, sk = Sunk(s); if (sk > 0.2) { var a = Map.DentUnder(s.X, s.Y, -0.15); var b = Map.DentUnder(x, y, -0.15); if (a != null && a == b) return 1.3; f *= sk > 0.8 ? 0.07 : 0.55 - 0.45 * sk; } else if (s.Cover >= 0 && !s.Moving) f *= Cover.Points[s.Cover].QHe; if (Map.TerrainAt(s.X, s.Y) == GameMap.FOREST) f *= 0.85; return f;
+        double f = s.Prone ? 0.5 : s.Kneel ? 0.8 : 1, sk = Sunk(s); if (sk > 0.2) { var a = Map.DentUnder(s.X, s.Y, -0.15); var b = Map.DentUnder(x, y, -0.15); if (a != null && a == b) return 1.3; f *= sk > 0.8 ? 0.07 : 0.55 - 0.45 * sk; } else if (s.Cover >= 0 && !s.Moving) f *= Cover.Points[s.Cover].QHe; if (Map.TerrainAt(s.X, s.Y) == GameMap.FOREST) f *= 0.85; if (Hulled(x, y, s.X, s.Y)) f *= 0.2; return f;
     }
 }

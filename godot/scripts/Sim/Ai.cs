@@ -54,13 +54,13 @@ public partial class Ai
             var there = group.Where(u => Hyp(u.X - wave.At.X, u.Y - wave.At.Y) < 70 && u.Path.Count == 0).ToList(); if (there.Count > 0 && wave.Since < 0) wave.Since = w.Time; double waited = wave.Since >= 0 ? w.Time - wave.Since : 0;
             if (there.Count >= 4 || (there.Count >= 2 && waited > 75) || (there.Count > 0 && waited > 140))
             {
-                int nr = w.Realistic ? w.Rng.Next() < 0.5 ? 0 : 1 : 0; foreach (var u in there) { u.Ai.Until = w.Time + (w.Realistic ? w.Rng.Range(260, 340) : w.Rng.Range(60, 90)); u.Ai.Task = (u.Armored ? "escort:" : "attack:") + zid; if (w.Realistic) { Assault(u, z, nr++); continue; } double a = w.Rng.Range(0, Math.PI * 2), d = w.Rng.Range(0, 25); Go(u, z.Site.X + Math.Cos(a) * d, z.Site.Y + Math.Sin(a) * d); } wave.Since = -1;
+                int nr = w.Realistic ? w.Rng.Next() < 0.5 ? 0 : 1 : 0; foreach (var u in there) { u.Ai.Until = w.Time + (w.Realistic ? w.Rng.Range(260, 340) : w.Rng.Range(60, 90)); u.Ai.Task = (u.Armored ? "escort:" : "attack:") + zid; if (w.Realistic) { Assault(u, z, nr++); continue; } double a = w.Rng.Range(0, Math.PI * 2), d = w.Rng.Range(0, 25); Go(u, z.Site.X + Math.Cos(a) * d, z.Site.Y + Math.Sin(a) * d); } wave.Since = -1; if (w.Realistic) PairUp(there);
             }
         }
     }
     void Escort(Unit u, List<Unit> own)
     {
-        string zid = u.Ai.Task.Split(':')[1]; var z = ZoneOf(zid); if (z == null) return; var inf = own.Where(o => !o.Armored && o.Def.Category == "inf" && o.Ai.Task == "attack:" + zid).ToList(); if (inf.Count == 0) return; double Dz(Unit p) => Hyp(p.X - z.Site.X, p.Y - z.Site.Y); double lead = inf.Min(Dz), me = Dz(u);
+        string zid = u.Ai.Task.Split(':')[1]; var z = ZoneOf(zid); if (z == null) return; if (w.Time - u.FollowAt < 1) return; var inf = own.Where(o => !o.Armored && o.Def.Category == "inf" && o.Ai.Task == "attack:" + zid).ToList(); if (inf.Count == 0) return; double Dz(Unit p) => Hyp(p.X - z.Site.X, p.Y - z.Site.Y); double lead = inf.Min(Dz), me = Dz(u);
         if (me < lead - 30 && u.Path.Count > 0) { u.Path = new(); u.Ai.Dest = null; } else if (me > lead + 80 && u.Path.Count == 0) { double a = w.Rng.Range(0, Math.PI * 2); Go(u, z.Site.X + Math.Cos(a) * 20, z.Site.Y + Math.Sin(a) * 20); }
     }
     Zone? ZoneOf(string id) => w.Map.Zones.Find(z => z.Id == id);

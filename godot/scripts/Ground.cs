@@ -67,7 +67,7 @@ public partial class Ground : Node3D
     /// <summary>Höhe für Truppen: auf der Brücke die Fahrbahn</summary>
     public float Stand(float x, float z)
     {
-        if (M.River.Count > 0 && Flow.Near(x, z) && Flow.On(x, z, 0.4) is { Ford: false } c) { float dx = x - (float)c.A.X, dz = z - (float)c.A.Y, s = dx * (float)c.Ux + dz * (float)c.Uy; if (s > 0.5f && s < c.Len - 0.5f) return (float)Flow.Level(z) + DeckH + 0.05f; } return H(x, z);
+        if (M.River.Count > 0 && Flow.Near(x, z) && Flow.On(x, z, 0.4) is { Ford: false } c) { float dx = x - (float)c.A.X, dz = z - (float)c.A.Y, s = dx * (float)c.Ux + dz * (float)c.Uy; float deck = (float)Flow.Level(z) + DeckH + 0.05f, L = (float)c.Len; if (s >= 0 && s <= L) return deck; if (s > -1 && s < L + 1) return Mathf.Lerp(deck, H(x, z), Mathf.Clamp(s < 0 ? -s : s - L, 0, 1)); } return H(x, z);
     }
     /// <summary>Boden für Räder und Ketten: Trichter und Gräben spürbar, Schützenlöcher kaum</summary>
     public float Roll(float x, float z) => M.Dents.Count == 0 ? Stand(x, z) : Stand(x, z) - (float)M.DentAt(x, z) + (float)M.RollAt(x, z);
@@ -173,6 +173,7 @@ public partial class Ground : Node3D
             for (double x = 0; x < L; x += 0.27) k.Box(x, x + 0.255, -W2 - g.NextDouble() * 0.1, W2 + g.NextDouble() * 0.1, -0.08, 0.02 + g.NextDouble() * 0.012, plank.Darkened((float)g.NextDouble() * 0.35f), 0.004);
             foreach (double y in new[] { -2.8, -1.4, 0.0, 1.4, 2.8 }) k.Box(0, L, y - 0.13, y + 0.13, -0.45, -0.08, beam, 0.01);
             for (double x = 1; x < L; x += 6.5) { k.Box(x - 0.16, x + 0.16, -W2 - 0.1, W2 + 0.1, -0.75, -0.45, beam, 0.01); foreach (double y in new[] { -3.0, -1.0, 1.0, 3.0 }) k.Rod(MeshKit.P(x, y * 1.07, -4.2), MeshKit.P(x, y, -0.7), 0.15, beam, 8); k.Rod(MeshKit.P(x, -3.1, -2.3), MeshKit.P(x, 3.1, -0.8), 0.07, beam, 6); }
+            foreach (int e in new[] { 0, 1 }) { float gx = (float)(e == 0 ? c.A.X - c.Ux * 1.05 : c.B.X + c.Ux * 1.05), gz = (float)(e == 0 ? c.A.Y - c.Uy * 1.05 : c.B.Y + c.Uy * 1.05); float dy = H(gx, gz) - (float)Flow.Level(gz) - DeckH; double x0 = e == 0 ? 0.02 : L - 0.02, x1 = e == 0 ? -1.1 : L + 1.1; for (double q = -W2 + 0.1; q < W2 - 0.1; q += 0.3) { k.Quad(P(x0, q, 0.02), P(x0, q + 0.28, 0.02), P(x1, q + 0.28, dy + 0.03), P(x1, q, dy + 0.03), Vector3.Up, plank.Darkened(0.1f + (float)g.NextDouble() * 0.3f)); } }
             foreach (int s in new[] { -1, 1 }) { for (double x = 0.2; x < L; x += 2.6) { k.Box(x - 0.07, x + 0.07, s * W2 - 0.07, s * W2 + 0.07, -0.2, 1.05, wood, 0.01); } k.Box(0, L, s * W2 - 0.06, s * W2 + 0.06, 1.0, 1.1, wood, 0.01); k.Box(0, L, s * W2 - 0.03, s * W2 + 0.03, 0.5, 0.6, wood, 0.01); k.Box(0, L, s * (W2 - 0.3) - 0.09, s * (W2 - 0.3) + 0.09, 0.02, 0.18, beam, 0.01); }
             float a = MathF.Atan2((float)c.Uy, (float)c.Ux), ya = (float)Flow.Level(c.A.Y) + DeckH, yb = (float)Flow.Level(c.B.Y) + DeckH; var d = new Vector3((float)c.B.X, yb, (float)c.B.Y) - new Vector3((float)c.A.X, ya, (float)c.A.Y); var f = d.Normalized(); var r = f.Cross(Vector3.Up).Normalized(); AddChild(new MeshInstance3D { Mesh = k.Build(Mat(0.05f, 0.4f)), Transform = new Transform3D(f, r.Cross(f), r, new Vector3((float)c.A.X, ya + 0.02f, (float)c.A.Y)) });
         }
@@ -251,17 +252,23 @@ public partial class Ground : Node3D
         k.Box(-0.06, 0.06, -0.06, 0.06, -0.4, 1.2, wood.Darkened(0.2f), 0.01); foreach (double q in new[] { 0.35, 0.9 }) k.Box(-0.05, 2.55, 0.05, 0.09, q, q + 0.08, wood, 0.006); for (double x = 0.05; x < 2.45; x += 0.165) { double t = 1.12 + 0.05 * Math.Sin(x * 40); k.Extrude(new Vector2[] { new((float)x, 0.05f), new((float)x + 0.1f, 0.05f), new((float)x + 0.1f, (float)t), new((float)x + 0.05f, (float)t + 0.07f), new((float)x, (float)t) }, -0.012, 0.012, wood.Lightened((float)Math.Sin(x * 91) * 0.06f + 0.05f), 0.004); }
         fenceMesh = k.Build(Mat(0.25f, 0.5f)); AddChild(fences); AddChild(planks);
         var w = new MeshKit(); var g = new Random(4); for (int row = 0; row < 5; row++) for (double x = row % 2 * -0.2; x < 2; x += 0.42) w.Box(x + 0.01, x + 0.41, -0.22 + g.NextDouble() * 0.04, 0.22 - g.NextDouble() * 0.04, -0.25 + row * 0.27, -0.25 + row * 0.27 + 0.262, stone.Darkened((float)g.NextDouble() * 0.35f), 0.03); w.Box(-0.05, 2.05, -0.27, 0.27, 1.1, 1.2, stone.Lightened(0.05f), 0.03);
-        wallMesh = w.Build(Mat(0.4f, 0.4f)); AddChild(walls); var hedge = new Kind { Hi = Bush(21, new(0.95f, 1.45f, 0.75f), 620, false, new(0.05f, 0.085f, 0.03f), new(0.13f, 0.155f, 0.05f)), Lo = Bush(21, new(0.95f, 1.45f, 0.75f), 620, true, new(0.05f, 0.085f, 0.03f), new(0.13f, 0.155f, 0.05f)) };
-        foreach (var b in M.Barriers) { if (b.Kind == "hedge") { double L = M_.Hyp(b.X1 - b.X0, b.Y1 - b.Y0); float a = MathF.Atan2((float)(b.Y1 - b.Y0), (float)(b.X1 - b.X0)); for (double d = 0.5; d < L; d += 1.15) { double f = d / L; hedge.List.Add((At(b.X0 + (b.X1 - b.X0) * f, b.Y0 + (b.Y1 - b.Y0) * f) + Vector3.Down * 0.1f, -a + (r.Randf() < 0.5f ? 0 : Mathf.Pi) + r.Randfn(0, 0.15f), r.RandfRange(0.82f, 1.15f), -1)); } } }
-        Tiles(hedge, 60, 110);
+        wallMesh = w.Build(Mat(0.4f, 0.4f)); AddChild(walls); AddChild(flatHedge); hedge = new Kind { Hi = Bush(21, new(0.95f, 1.45f, 0.75f), 620, false, new(0.05f, 0.085f, 0.03f), new(0.13f, 0.155f, 0.05f)), Lo = Bush(21, new(0.95f, 1.45f, 0.75f), 620, true, new(0.05f, 0.085f, 0.03f), new(0.13f, 0.155f, 0.05f)) };
+    }
+    Kind hedge = null!; readonly List<Node> hedgeNodes = new(); double hedgeKey = -1; readonly MultiMeshInstance3D flatHedge = new();
+    void Hedges()
+    {
+        double key = 0; foreach (var b in M.Barriers) if (b.Kind == "hedge") key += b.X0 * 3 + b.Y1 * 7 + b.X1; if (key == hedgeKey) return; hedgeKey = key; foreach (var n in hedgeNodes) n.QueueFree(); hedgeNodes.Clear(); hedge.List.Clear(); float Rn(double x, double y, int s) => Hash((int)(x * 4) + s * 131, (int)(y * 4) - s * 57);
+        foreach (var b in M.Barriers) { if (b.Kind == "hedge") { double L = M_.Hyp(b.X1 - b.X0, b.Y1 - b.Y0); float a = MathF.Atan2((float)(b.Y1 - b.Y0), (float)(b.X1 - b.X0)); for (double d = 0.5; d < L; d += 1.15) { double f = d / L; double hx = b.X0 + (b.X1 - b.X0) * f, hy = b.Y0 + (b.Y1 - b.Y0) * f; hedge.List.Add((At(hx, hy) + Vector3.Down * 0.1f, -a + (Rn(hx, hy, 1) < 0.5f ? 0 : Mathf.Pi) + Rn(hx, hy, 2) * 0.4f - 0.2f, 0.82f + 0.33f * Rn(hx, hy, 3), -1)); } } }
+        int c0 = GetChildCount(); Tiles(hedge, 60, 110); for (int i = c0; i < GetChildCount(); i++) hedgeNodes.Add(GetChild(i));
+        flatHedge.Multimesh = MM(hedge.Hi, M.Flattened.Where(q => q.Hedge).SelectMany(q => Along(new Barrier { X0 = q.X0, Y0 = q.Y0, X1 = q.X1, Y1 = q.Y1 }, 1.15).Select(t => new Transform3D(new Basis(Vector3.Up, -(float)q.A).Scaled(new Vector3(1.25f, 0.20f, 0.95f)), t.Origin))).ToList());
     }
     static class M_ { public static double Hyp(double a, double b) => Math.Sqrt(a * a + b * b); }
     static MultiMesh MM(Mesh m, List<Transform3D> t) { var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = m, InstanceCount = t.Count }; for (int i = 0; i < t.Count; i++) mm.SetInstanceTransform(i, t[i]); return mm; }
     IEnumerable<Transform3D> Along(Barrier b, double seg) { double L = M_.Hyp(b.X1 - b.X0, b.Y1 - b.Y0); int n = Math.Max(1, (int)Math.Round(L / seg)); for (int i = 0; i < n; i++) { var p = At(b.X0 + (b.X1 - b.X0) * i / n, b.Y0 + (b.Y1 - b.Y0) * i / n); var q = At(b.X0 + (b.X1 - b.X0) * (i + 1) / n, b.Y0 + (b.Y1 - b.Y0) * (i + 1) / n); var f = (q - p) / (float)seg; var z = f.Cross(Vector3.Up).Normalized(); yield return new Transform3D(f, Vector3.Up, z, p); } }
     void Fences()
     {
-        if (fenceRev == M.BarrierRev) return; fenceRev = M.BarrierRev; walls.Multimesh = MM(wallMesh, M.Barriers.Where(b => b.Kind == "wall").SelectMany(b => Along(b, 2)).ToList()); fences.Multimesh = MM(fenceMesh, M.Barriers.Where(b => b.Kind == "fence").SelectMany(b => Along(b, 2.5)).ToList());
-        planks.Multimesh = MM(fenceMesh, M.Flattened.SelectMany(f => Along(new Barrier { X0 = f.X0, Y0 = f.Y0, X1 = f.X1, Y1 = f.Y1 }, 2.5).Select(t => { var fw = t.Basis.X; var up = new Vector3(MathF.Cos((float)f.A), 0, MathF.Sin((float)f.A)); up = (up - fw * up.Dot(fw) / fw.LengthSquared()).Normalized(); return new Transform3D(fw, up, fw.Normalized().Cross(up), t.Origin + Vector3.Up * 0.1f); })).ToList());
+        if (fenceRev == M.BarrierRev) return; fenceRev = M.BarrierRev; Hedges(); walls.Multimesh = MM(wallMesh, M.Barriers.Where(b => b.Kind == "wall").SelectMany(b => Along(b, 2)).ToList()); fences.Multimesh = MM(fenceMesh, M.Barriers.Where(b => b.Kind == "fence").SelectMany(b => Along(b, 2.5)).ToList());
+        planks.Multimesh = MM(fenceMesh, M.Flattened.Where(q => !q.Hedge).SelectMany(f => Along(new Barrier { X0 = f.X0, Y0 = f.Y0, X1 = f.X1, Y1 = f.Y1 }, 2.5).Select(t => { var fw = t.Basis.X; var up = new Vector3(MathF.Cos((float)f.A), 0, MathF.Sin((float)f.A)); up = (up - fw * up.Dot(fw) / fw.LengthSquared()).Normalized(); return new Transform3D(fw, up, fw.Normalized().Cross(up), t.Origin + Vector3.Up * 0.1f); })).ToList());
     }
 
     // ------------------------------------------------------------ Gras rund um die Kamera
@@ -275,7 +282,7 @@ public partial class Ground : Node3D
     }
     public void Update(Vector3 cam, float dt, int budget = 2)
     {
-        if (splatDirty) { splatDirty = false; splatB = Image.CreateFromData(sw, sh, false, Image.Format.Rgba8, bB); texB.Update(splatB); } Fences(); Dents(); PropMeshes();
+        if (splatDirty) { splatDirty = false; splatB = Image.CreateFromData(sw, sh, false, Image.Format.Rgba8, bB); texB.Update(splatB); } Fences(); Dents(); PropMeshes(); Squashes();
         for (int i = falling.Count - 1; i >= 0; i--) { var (n, ax, a, v) = falling[i]; v += MathF.Sin(a + 0.06f) * 1.6f * dt; float na = Math.Min(1.46f, a + v * dt); n.Rotate(ax, na - a); if (na >= 1.46f) falling.RemoveAt(i); else falling[i] = (n, ax, na, v); }
         const float R = 74; if (!GrassOn || cam.Y - H(cam.X, cam.Z) > R) { foreach (var t in tiles.Values) t.Visible = false; return; }
         foreach (var (key, t) in tiles.ToList()) { float dx = (key.Item1 + 0.5f) * GT - cam.X, dz = (key.Item2 + 0.5f) * GT - cam.Z; t.Visible = true; if (dx * dx + dz * dz > (R + 30) * (R + 30)) { t.Visible = false; freeTiles.Push(t); tiles.Remove(key); } }
@@ -307,6 +314,23 @@ public partial class Ground : Node3D
         int gone = M.Props.Count(p => p.Gone); if (gone == propGone) return; propGone = gone; foreach (var n in propNodes) n.QueueFree(); propNodes.Clear(); Color b0 = new(0.07f, 0.11f, 0.035f), b1 = new(0.17f, 0.19f, 0.06f);
         propKinds ??= new() { ["bush"] = new Kind { Hi = Bush(9, new(1.05f, 1.45f, 1.05f), 900, false, b0, b1), Lo = Bush(9, new(1.05f, 1.45f, 1.05f), 900, true, b0, b1) }, ["stack"] = new Kind { Hi = Stack(false), Lo = Stack(true) }, ["shock"] = new Kind { Hi = Shock(false), Lo = Shock(true) }, ["wood"] = new Kind { Hi = Logs(), Lo = Logs() }, ["stones"] = new Kind { Hi = Stones(), Lo = Stones() } };
         foreach (var (k, kd) in propKinds) { kd.List.Clear(); foreach (var p in M.Props) if (p.Kind == k && !p.Gone) kd.List.Add((At(p.X, p.Y) - Vector3.Up * 0.05f, -(float)p.A, k == "bush" ? (float)(p.H / 1.5) : k == "stack" ? 1 : 0.92f + 0.16f * Hash((int)p.X, (int)p.Y), -1)); int c0 = GetChildCount(); Tiles(kd, 60, k == "bush" || k == "shock" ? 75 : 110); for (int i = c0; i < GetChildCount(); i++) propNodes.Add(GetChild(i)); }
+    }
+    Mesh? flatStraw;
+    /// <summary>niedergewalztes Stroh: Halme kreuz und quer, dazwischen platte Garben</summary>
+    static Mesh FlatStraw()
+    {
+        var k = new MeshKit { Weld = true }; var r = new Random(15); for (int i = 0; i < 7; i++) { double a = r.NextDouble() * 1.4 - 0.7; int n0 = k.Count; k.Ball(Vector3.Zero, new Vector3(0.55f, 0.055f, 0.17f), 9, Straw.Darkened(0.1f + 0.2f * (float)r.NextDouble())); k.Transform(n0, new Transform3D(new Basis(Vector3.Up, (float)a), new Vector3((float)r.NextDouble() * 1.5f - 0.75f, 0.03f, (float)r.NextDouble() * 1.2f - 0.6f))); }
+        for (int i = 0; i < 900; i++) { double q = Math.Sqrt(r.NextDouble()), w = r.NextDouble() * 6.28, a = r.NextDouble() * 2.2 - 1.1 + (r.Next(5) == 0 ? 1.5 : 0); Halm(k, r, new Vector3((float)(Math.Cos(w) * q * 1.35), 0.02f + 0.08f * (float)r.NextDouble() * (1.1f - (float)q), (float)(Math.Sin(w) * q * 0.95)), new Vector3((float)Math.Cos(a), 0.05f * (float)r.NextDouble(), (float)Math.Sin(a)).Normalized(), 0.45f, 0.010f); } return k.Build(Mat(0.2f, 0.3f));
+    }
+    int squashRev = -1; readonly Dictionary<string, MultiMeshInstance3D> squash = new();
+    /// <summary>von Fahrzeugen überrollt: platt, breit und in Fahrtrichtung gezogen</summary>
+    void Squashes()
+    {
+        if (squashRev == M.SquashRev || propKinds == null) return; squashRev = M.SquashRev; foreach (var gr in M.Squash.GroupBy(q => q.Kind))
+        {
+            if (!squash.TryGetValue(gr.Key, out var n)) AddChild(squash[gr.Key] = n = new MultiMeshInstance3D { VisibilityRangeEnd = 260 }); var (sy, sx, sz) = gr.Key switch { "shock" => (1f, 1f, 1f), "stack" => (1f, 2.0f, 2.1f), "bush" => (0.2f, 1.35f, 1.1f), "wood" => (0.35f, 1.2f, 2.2f), _ => (0.45f, 1.3f, 1.4f) };
+            n.Multimesh = MM(gr.Key is "shock" or "stack" ? flatStraw ??= FlatStraw() : propKinds[gr.Key].Hi, gr.Select(q => { var nn = Normal((float)q.X, (float)q.Y); var f = new Vector3(MathF.Cos((float)q.A), 0, MathF.Sin((float)q.A)); f = (f - nn * nn.Dot(f)).Normalized(); float s = (float)q.S; return new Transform3D(f * sx * s, nn * sy * s, f.Cross(nn) * sz * s, At(q.X, q.Y)); }).ToList());
+        }
     }
     static readonly Color Straw = new(0.36f, 0.275f, 0.125f);
     static void Halm(MeshKit k, Random r, Vector3 p, Vector3 d, float l, float w) { var s = d.Cross(new Vector3((float)r.NextDouble() - 0.5f, (float)r.NextDouble() - 0.5f, (float)r.NextDouble() - 0.5f)).Normalized() * w; k.N0 = null; k.Tri(p - s, p + s, p + d * l, d + Vector3.Up * 0.3f, Straw.Darkened((float)r.NextDouble() * 0.35f).Lightened((float)r.NextDouble() * 0.08f)); }

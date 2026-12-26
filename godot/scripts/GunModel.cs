@@ -20,11 +20,11 @@ public partial class GunModel : Node3D
         if (p.Wheel != null) foreach (int s in new[] { -1, 1 }) { var n = new MeshInstance3D { Mesh = p.Wheel, Position = P(0, s * p.Wy, p.Wr) }; AddChild(n); wheels.Add(n); } Set(0, 0.05f, 0, 1, 0);
     }
     /// <summary>yaw = Seite gegen die Lafette, el = Erhöhung, spread = Holme 0 zu, 1 gespreizt, rec = Rücklauf in m</summary>
-    public void Set(float yaw, float el, float rec, float spread, float dist)
+    public void Set(float yaw, float el, float rec, float spread, float dist, float lift = 0)
     {
         Mount.Rotation = new Vector3(0, -yaw, 0); Barrel.Rotation = new Vector3(0, 0, el); Slide.Position = new Vector3(-rec, 0, 0); open = spread; roll += dist; foreach (var w in wheels) w.Rotation = new Vector3(0, 0, -roll / (float)p.Wr);
         // Holme liegen mit dem Sporn am Boden (abgeprotzt) oder waagrecht am Haken
-        foreach (var t in trails) { int s = (int)t.GetMeta("s"); float a = s * (float)Math.Asin(Math.Min(0.9, p.Spread / Math.Max(1, p.TrailLen))) * open, d = (float)Math.Asin(Math.Min(0.6, (p.Wr - 0.1) / Math.Max(1, p.TrailLen))) * (open > 0.02f ? 1 : 0.15f); t.Rotation = new Vector3(0, a, d); }
+        foreach (var t in trails) { int s = (int)t.GetMeta("s"); float a = s * (float)Math.Asin(Math.Min(0.9, p.Spread / Math.Max(1, p.TrailLen))) * open, d = (float)Math.Asin(Math.Min(0.6, (p.Wr - 0.1) / Math.Max(1, p.TrailLen))) * (open > 0.02f ? 1 : 0.15f); if (lift > 0) d = Mathf.Lerp(d, -(float)Math.Asin(Math.Clamp((0.60 - p.Wr) / Math.Max(1, p.TrailLen), -0.5, 0.5)), lift); t.Rotation = new Vector3(0, a, d); }
     }
 
     static double D(JsonElement e, string k, double def = 0) => e.TryGetProperty(k, out var q) && q.ValueKind == JsonValueKind.Number ? q.GetDouble() : def;

@@ -595,7 +595,7 @@
    "category": "inf",
    "fn": "UCI---",
    "echelon": "-B",
-   "cost": 34,
+   "cost": 32,
    "strength": 18,
    "armor": {
     "front": 0,
