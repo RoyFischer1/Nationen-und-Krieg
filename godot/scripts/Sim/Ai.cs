@@ -45,6 +45,7 @@ public partial class Ai
     {
         if (w.Time < nextBuy) return; if (w.Realistic && (saving == null || w.Time > saveTill || w.CannotBuy(Side, saving) is { } no && no != "zu wenig Versorgung")) { saving = Plan(); saveTill = w.Time + 100; } var d = w.Realistic ? saving : PickDef(); if (d == null || w.S(Side).Points < d.Cost + (w.Realistic ? 5 : 20)) return; saving = null; var e = w.Hq(En); w.Train(Side, d.Id, w.Producers(Side, d).OrderBy(a => Hyp(a.X - e.X, a.Y - e.Y)).First().Key); nextBuy = w.Time + w.Rng.Range(6, 15);
     }
+    readonly HashSet<string> entrenched = new();
     static bool Battered(Unit u) => u.Def.Category != "art" && (u.Armored ? u.Ratio < 0.4 : u.Men.Count > 3 && (double)u.Men.Count(Men.Able) / u.Men.Count < (u.Real ? 0.5 : 0.4));
     void Withdraw(Unit u)
     {
@@ -86,6 +87,7 @@ public partial class Ai
             var open = w.Buildings.Find(b => b.Side == Side && b.Built < 1); if (open != null) { u.Ai.Task = "construct:" + open.Id; Go(u, open.X + 10, open.Y + 10); return; } var want = WantBuilding();
             if (want != null) { var e = w.Hq(En); var c = held.OrderBy(a => Hyp(a.X - e.X, a.Y - e.Y)).FirstOrDefault()?.Site ?? hq; for (int t = 0; t < 30; t++) { double a = rng.Range(0, Math.PI * 2), d = rng.Range(40, 110), x = c.X + Math.Cos(a) * d, y = c.Y + Math.Sin(a) * d; if (w.CannotPlace(Side, want, x, y) == null && w.OrderBuilding(new[] { u }, want, x, y)) { u.Ai.Task = "construct:" + w.Buildings[^1].Id; return; } } }
         }
+        if (w.Realistic && w.IsEngineer(u)) { if (u.Dig is { Trench: true }) { u.Ai.Until = w.Time + 30; return; } var e = w.Hq(En); foreach (var z in held.OrderBy(z => Hyp(z.X - e.X, z.Y - e.Y))) { if (entrenched.Contains(z.Id)) continue; double ta = Math.Atan2(e.Y - z.Site.Y, e.X - z.Site.X), cx = z.Site.X + Math.Cos(ta) * 42, cy = z.Site.Y + Math.Sin(ta) * 42; entrenched.Add(z.Id); if (w.Units.Any(o => o.Side == En && o.Visible[(int)Side] && Hyp(o.X - cx, o.Y - cy) < 200)) continue; if (w.OrderTrenchSystem(new[] { u }, cx - Math.Sin(ta) * 20, cy + Math.Cos(ta) * 20, cx + Math.Sin(ta) * 20, cy - Math.Cos(ta) * 20)) { u.Ai.Task = "dig:" + z.Id; u.Ai.Until = w.Time + 200; return; } } }
         if (!u.Armored && cat != "recon") foreach (var z in held) if (own.Count(o => o.Ai.Task == "garrison:" + z.Id) < 2) { u.Ai.Task = "garrison:" + z.Id; if (w.Realistic) { var e = w.Hq(En); var p = Spot(u, z.Site.X, z.Site.Y, Men.IsCrew(u) ? 70 : 42, z.Site.X + (e.X - z.Site.X) * 0.25, z.Site.Y + (e.Y - z.Site.Y) * 0.25, Men.IsCrew(u) && !u.Indirect, 6); Go(u, p.X, p.Y); return; } double a = rng.Range(0, Math.PI * 2), d = rng.Range(8, 35); Go(u, z.Site.X + Math.Cos(a) * d, z.Site.Y + Math.Sin(a) * d); return; }
         var tz = m.Zones.Where(z => z.Base?.Side == En).OrderBy(Front).FirstOrDefault(); var tgt = tz != null ? tz.Site : w.Hq(En); u.Ai.Task = tz != null ? "attack:" + tz.Id : "attack-hq"; double dx = hq.X - tgt.X, dy = hq.Y - tgt.Y, l = Or(Hyp(dx, dy), 1);
         Pt Back(double d) { double rx = rng.Range(-40, 40), ry = rng.Range(-40, 40); return new(tgt.X + dx / l * d + rx, tgt.Y + dy / l * d + ry); } void GoP(Pt p) => Go(u, p.X, p.Y);

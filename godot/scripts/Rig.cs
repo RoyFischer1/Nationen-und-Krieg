@@ -1,6 +1,7 @@
 using Godot;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using static NationenUndKrieg.MeshKit;
 
 namespace NationenUndKrieg;
@@ -92,6 +93,15 @@ public class ManRig : Rig
         Add("climb", 24, 1, t => { var p = new P0(); float e = t * t * (3 - 2 * t), xf = 0.66f - 1.30f * e; p.Pel = Key(t, (0, V(0, 0.90f, 0)), (0.22f, V(0.02f, 0.86f, 0)), (0.42f, V(0.05f, 1.17f, 0.03f)), (0.60f, V(0.02f, 1.20f, -0.02f)), (0.82f, V(-0.02f, 0.80f, 0)), (1, V(0, 0.90f, 0))); float lean = Key(t, (0, V(5, 0, 0)), (0.25f, V(28, 0, 0)), (0.5f, V(50, 0, 0)), (0.75f, V(30, 0, 0)), (1, V(6, 0, 0))).X; p.PB = RZ(-lean * 0.7f); p.CB = RY(10 * MathF.Sin(t * Mathf.Pi)) * RZ(-lean); p.HB = RZ(-lean * 0.35f);
             float ground0 = -1.30f * e; p.FR = Key(t, (0, V(0, 0.07f, 0.11f)), (0.20f, V(-0.05f, 0.10f, 0.12f)), (0.42f, V(0.16f, 1.26f, 0.24f)), (0.55f, V(0.28f, 1.05f, 0.20f)), (0.74f, V(0.62f - 1.30f * (e - 0.5f) * 0.6f, 0.07f, 0.13f)), (1, V(0.02f, 0.07f, 0.11f))); p.FL = Key(t, (0, V(0.04f, 0.07f, -0.11f)), (0.34f, V(ground0 * 0.8f, 0.09f, -0.12f)), (0.52f, V(-0.46f, 0.72f, -0.16f)), (0.68f, V(-0.16f, 1.24f, -0.26f)), (0.80f, V(0.10f, 0.80f, -0.18f)), (0.92f, V(0.22f, 0.10f, -0.12f)), (1, V(0.10f, 0.07f, -0.11f))); p.KL = V(1, 0.3f, -0.5f); p.KR = V(1, 0.3f, 0.5f);
             float hand = t < 0.12f ? t / 0.12f : t > 0.80f ? Math.Max(0, 1 - (t - 0.80f) / 0.12f) : 1; p.HL = V(0.20f, 0.95f, -0.24f).Lerp(V(xf, 1.17f, -0.27f), hand); p.HR = V(0.20f, 0.95f, 0.24f).Lerp(V(xf, 1.17f, 0.20f), hand); p.EL = V(-0.6f, 0.2f, -1); p.ER = V(-0.6f, 0.2f, 1); var ch = p.Pel + p.CB * V(-0.24f, 0.18f, -0.10f); p.W = ch; p.WD = p.CB * V(-0.1f, 1, 0.42f); p.WU = p.CB * V(-1, 0, 0); return Solve(p); });
+        // ---- Hinlegen und Aufstehen: in die Hocke, Hand auf den Boden, Beine nach hinten strecken; zurück über Liegestütz und Knie
+        P0 Drop(float q)
+        {
+            // q = 0 stehend, 1 liegend
+            float F(params (float t, float v)[] k) => Key(q, k.Select(e => (e.t, V(e.v, 0, 0))).ToArray()).X; var p = new P0(); p.Pel = Key(q, (0, V(0, 0.92f, 0)), (0.30f, V(-0.12f, 0.56f, 0)), (0.55f, V(-0.22f, 0.36f, 0)), (0.80f, V(-0.36f, 0.20f, 0)), (1, V(-0.40f, 0.13f, 0))); p.PB = RZ(F((0, -4), (0.30f, -30), (0.55f, -58), (0.80f, -78), (1, -86))); p.CB = RY(F((0, 0), (0.4f, 14), (0.75f, 8), (1, 0))) * RZ(F((0, -6), (0.30f, -46), (0.55f, -62), (0.80f, -68), (1, -73))); p.HB = RZ(F((0, 0), (0.5f, 10), (1, -6)));
+            p.FL = Key(q, (0, V(0.04f, 0.07f, -0.11f)), (0.30f, V(0.12f, 0.07f, -0.14f)), (0.52f, V(-0.05f, 0.09f, -0.17f)), (0.78f, V(-0.95f, 0.10f, -0.24f)), (1, V(-1.22f, 0.07f, -0.26f))); p.FR = Key(q, (0, V(-0.05f, 0.07f, 0.11f)), (0.28f, V(-0.42f, 0.08f, 0.13f)), (0.50f, V(-0.80f, 0.08f, 0.18f)), (0.75f, V(-1.12f, 0.07f, 0.21f)), (1, V(-1.22f, 0.07f, 0.22f))); p.KL = Key(q, (0, V(1, 0, -0.1f)), (0.5f, V(0.7f, 0.2f, -0.7f)), (1, V(0, -0.3f, -1))); p.KR = Key(q, (0, V(1, 0, 0.1f)), (0.5f, V(0.6f, -0.4f, 0.4f)), (1, V(0, -0.3f, 1)));
+            p.W = Key(q, (0, V(0.18f, 1.06f, 0.11f)), (0.30f, V(0.34f, 0.72f, 0.18f)), (0.55f, V(0.42f, 0.40f, 0.20f)), (0.80f, V(0.40f, 0.26f, 0.12f)), (1, V(0.33f, 0.28f, 0.09f))); p.WD = Key(q, (0, V(0.55f, 0.45f, -0.62f)), (0.35f, V(0.9f, 0.25f, -0.25f)), (1, V(1, 0, 0))); float h = q < 0.22f ? 0 : q > 0.86f ? 1 - (q - 0.86f) / 0.14f : Math.Min(1, (q - 0.22f) / 0.14f); if (h > 0) { var gw = p.W + p.WD.Normalized() * 0.33f; p.HL = gw.Lerp(V(0.34f, 0.05f, -0.24f), h); } p.EL = V(-0.3f, -0.6f, -1); p.ER = V(-0.3f, -0.8f, 0.9f); return p;
+        }
+        Add("nieder", 14, 1, t => Solve(Drop(Math.Min(1, t * 14 / 13)))); Add("auf", 18, 1, t => Solve(Drop(1 - Math.Min(1, t * 18 / 17))));
         // ---- an die Hauswand gedrückt: Rücken zur Mauer, Gewehr vor der Brust
         Add("wand", 8, 5, t => { var p = Stand(t); p.PB = RZ(5); p.CB = RZ(7); p.FL = V(0.20f, 0.07f, -0.13f); p.FR = V(0.12f, 0.07f, 0.12f); p.Pel = V(-0.03f, 0.88f, 0); p.W = V(0.20f, 0.96f, 0.09f); p.WD = V(0.12f, 1, -0.28f); p.WU = V(-1, 0, 0); p.HB = RY(46 * MathF.Sin(t * T)); return Solve(p); });
         Add("dig", 12, 1.6f, t => { float s = MathF.Sin(t * T); var p = new P0 { FL = V(0.2f, 0.07f, -0.13f), FR = V(-0.15f, 0.07f, 0.13f), Pel = V(-0.1f, 0.78f, 0), PB = RZ(-20), CB = RY(18 * s) * RZ(-48 + 10 * MathF.Cos(t * T)), W = V(0.34f, 0.72f + 0.12f * s, 0.10f + 0.1f * s) }; p.WD = V(0.7f, -0.75f + 0.5f * Math.Max(0, s), -0.2f + 0.5f * s); return Solve(p); });

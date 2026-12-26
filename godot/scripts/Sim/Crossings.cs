@@ -6,7 +6,7 @@ using static NationenUndKrieg.Sim.M;
 namespace NationenUndKrieg.Sim;
 
 /// <summary>Brücke oder Furt: von Ufer A nach Ufer B, begehbar auf Breite W</summary>
-public class Crossing { public Pt A = null!, B = null!, Mid = null!; public bool Ford; public double W, Ux, Uy, Len; }
+public class Crossing { public Pt A = null!, B = null!, Mid = null!; public bool Ford; public double W, Ux, Uy, Len; /** Vorfahrt: befahrene Richtung, seit wann, letzte Nutzung, letzte Anfrage der Gegenrichtung */ public int Dir; public double Since, Used = -99, Other = -99; }
 
 /// <summary>
 /// Nur 3D-Fassung: Im 2D-Prototyp war der ganze Kartenbereich um eine Brücke begehbar. Hier führt der Weg

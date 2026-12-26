@@ -280,7 +280,13 @@ public partial class World
             // Steigung: bergauf fehlt Leistung, bergab rollt es etwas schneller
             double h2 = u.Reversing ? u.Heading + Math.PI : u.Heading, grade = (GH(u.X + Math.Cos(h2) * 4, u.Y + Math.Sin(h2) * 4) - GH(u.X - Math.Cos(h2) * 2, u.Y - Math.Sin(h2) * 2)) / 6; vt *= Clamp(1 - grade * 2.6, 0.35, 1.12);
         }
-        double accel = dr.Acc * (0.45 + 0.55 * tf), v0 = u.V; if (Realistic && u.Def.Speed > 3) { if (u.GearT > 0) { u.GearT -= dt; if (vt > u.V) vt = Math.Max(0, u.V - 0.25 * dt); } else foreach (double gs in Gears) if (u.V >= gs && u.V < gs + accel * dt * 1.01 && vt > gs + 0.6) { u.GearT = 0.45; break; } } if (vt > u.V) u.V = Math.Min(vt, u.V + accel * dt); else u.V = Math.Max(vt, u.V - dr.Brake * dt); double a = (u.V - v0) / Math.Max(dt, 1e-3), rate = 0;
+        if (Realistic && u.Path.Count > 0)
+        {
+            // Gegenverkehr auf der Brücke: neben der Auffahrt warten, damit die anderen herunterkommen
+            Pt? aside = null; double bw = Time < u.BridgeSkip ? 1e9 : BridgeWait(u.X, u.Y, u.Path, out aside); if (bw < 1e8) { u.BridgeT += dt; if (u.BridgeT > 50) { u.BridgeSkip = Time + 25; u.BridgeT = 0; } if (!u.Aside && aside != null && bw < 14) { u.Aside = true; u.Path.Insert(0, aside); u.AsideP = aside; } if (u.Path.Count == 0 || u.Path[0] != u.AsideP) { vt = Math.Min(vt, Math.Sqrt(2 * dr.Brake * 0.7 * bw)); u.HouseT = 0; u.BlockedT = 0; } } else if (u.Aside) { u.Aside = false; u.BridgeT = 0; if (u.Path.Count > 1 && u.Path[0] == u.AsideP) u.Path.RemoveAt(0); }
+        }
+        if (Realistic) { if (Time < u.Ram.Slow) vt = Math.Min(vt, 2.1); if (u.Ram.Kick > 0) { u.PitchV += 0.55 * (u.Reversing ? -1 : 1); u.Ram.Kick = 0; } }
+        double accel = dr.Acc * (0.45 + 0.55 * tf), v0 = u.V; if (Realistic && u.Def.Speed > 3) { if (u.GearT > 0) { u.GearT -= dt; if (vt > u.V) vt = Math.Max(0, u.V - 0.25 * dt); } else { while (u.Gear > 0 && u.V < Gears[u.Gear - 1] - 0.7) u.Gear--; if (u.Gear < Gears.Length && u.V >= Gears[u.Gear] && vt > Gears[u.Gear] + 0.6) { u.Gear++; u.GearT = 0.45; } } } if (vt > u.V) u.V = Math.Min(vt, u.V + accel * dt); else u.V = Math.Max(vt, u.V - dr.Brake * dt); double a = (u.V - v0) / Math.Max(dt, 1e-3), rate = 0;
         if (turnWant is double tw)
         {
             double diff = AngleDiff(tw, u.Heading); rate = tracked ? dr.Pivot * (u.V < 1 ? 1 : 0.7) * (u.Def.Speed > 0 ? Math.Max(0.5, 1 - u.V / (u.Def.Speed * 2.5)) : 1) : u.V / Math.Max(2, dr.Radius); if (tracked && u.Path.Count == 0 && u.V >= 0.3) rate = 0; if (immob) rate = 0; double turn = Math.Max(-rate * dt, Math.Min(rate * dt, diff)); u.Heading += turn; rate = turn / Math.Max(dt, 1e-3);
@@ -288,11 +294,11 @@ public partial class World
         double step = u.V * dt; int sgn = u.Reversing ? -1 : 1; if (u.Path.Count == 0 && u.V < 0.05) { u.Reversing = false; if (Realistic && u.Side == Player && !S(u.Side).Ai) u.Reverse = false; }
         if (step > 0)
         {
-            double nx = u.X + Math.Cos(u.Heading) * step * sgn, ny = u.Y + Math.Sin(u.Heading) * step * sgn, ox = u.X, oy = u.Y; if (sp[Map.TerrainAt(nx, ny)] > 0) { u.X = nx; u.Y = ny; if (Realistic) { double hl = (u.Def.Look.Len ?? 4.5) / 2, hw = (u.Def.Look.Wid ?? 2.2) / 2; if (!Meet(ref u.X, ref u.Y, ox, oy, u.Heading, hl, hl, hw, Tons(u.Def), tracked, u.Reversing, ref u.V, ref u.Jam, dt)) { step = 0; if (u.Jam > 1.5 && u.HouseT < 4) u.HouseT = 4.1; } } }
+            double nx = u.X + Math.Cos(u.Heading) * step * sgn, ny = u.Y + Math.Sin(u.Heading) * step * sgn, ox = u.X, oy = u.Y; if (sp[Map.TerrainAt(nx, ny)] > 0) { u.X = nx; u.Y = ny; if (Realistic) { double hl = (u.Def.Look.Len ?? 4.5) / 2, hw = (u.Def.Look.Wid ?? 2.2) / 2; if (!Meet(ref u.X, ref u.Y, ox, oy, u.Heading, hl, hl, hw, Tons(u.Def), tracked, u.Reversing, ref u.V, ref u.Jam, u.Ram, dt)) { step = 0; if (u.Ram.On) { u.HouseT = 0; u.PitchV += 0.05 * sgn; } if (u.Jam > 1.5 && u.HouseT < 4) u.HouseT = 4.1; } } }
             else { u.V = 0; if (u.Path.Count > 0 && !tracked) { var p = u.Path[0]; double dd = Or(Hyp(p.X - u.X, p.Y - u.Y), 1); u.X += (p.X - u.X) / dd * 0.8 * dt; u.Y += (p.Y - u.Y) / dd * 0.8 * dt; u.Heading += AngleDiff(Math.Atan2(p.Y - u.Y, p.X - u.X), u.Heading) * Math.Min(1, dt * 0.6); } }
             u.Odo += step * sgn;
         }
-        if (Realistic && step <= 0 && Math.Abs(rate) > 0.01) { double hl = (u.Def.Look.Len ?? 4.5) / 2, zv = 0, zj = 0; if (!Meet(ref u.X, ref u.Y, u.X, u.Y, u.Heading, hl, hl, (u.Def.Look.Wid ?? 2.2) / 2, Tons(u.Def), tracked, false, ref zv, ref zj, dt)) u.Heading -= rate * dt; }
+        if (Realistic && step <= 0 && Math.Abs(rate) > 0.01) { double hl = (u.Def.Look.Len ?? 4.5) / 2, zv = 0, zj = 0; if (!Meet(ref u.X, ref u.Y, u.X, u.Y, u.Heading, hl, hl, (u.Def.Look.Wid ?? 2.2) / 2, Tons(u.Def), tracked, false, ref zv, ref zj, u.Ram, dt)) u.Heading -= rate * dt; }
         if (Realistic) Map.Flow?.Rails(ref u.X, ref u.Y, ref u.Heading, (u.Def.Look.Len ?? 4.5) / 2, (u.Def.Look.Len ?? 4.5) / 2, (u.Def.Look.Wid ?? 2.2) / 2);
         u.Acc = a; u.Moving = (u.Path.Count > 0 && !immob) || u.V > 0.3; if (u.Moving) u.SetupLeft = u.Def.Setup; if (tracked && !Realistic && u.V > 0.5 && (u.CrushAt -= dt) <= 0) { u.CrushAt = 0.3; CrushFences(u); }
         double rough = terr == 0 ? 1 : terr == 1 ? 1.6 : 0.3, bump = u.V > 0.5 ? Math.Sin(u.Odo * 1.3 + u.Id) * Math.Sin(u.Odo * 0.37) * 0.012 * rough : 0; Spring(u, a * sgn * 0.03 * dr.Sway + bump * dr.Sway, u.V * sgn * rate * 0.035 * dr.Sway, dt);

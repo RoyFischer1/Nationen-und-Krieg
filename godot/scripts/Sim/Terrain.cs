@@ -113,7 +113,7 @@ public partial class World
     /// <summary>Feldgegenstand getroffen: Stroh brennt, Büsche und Garben werden zerfetzt</summary>
     void HitProps(double x, double y, double r, double dmg) { foreach (var p in Map.PropsNear(x, y, r).ToList()) { double d = Hyp(p.X - x, p.Y - y); p.Hp -= dmg * (1 - Math.Max(0, d - p.R) / (r + 0.01)); if (p.Hp <= 0) RemoveProp(p, dmg > 20); } }
     public void RemoveProp(Prop p, bool blast) { if (p.Gone) return; p.Gone = true; PropRev++; Nav?.RemoveSolid(p.X, p.Y); foreach (int ci in Cover.Near(p.X, p.Y, p.R + 0.8)) { var c = Cover.Points[ci]; if (c.Kind == p.Kind) { c.Q = c.QHe = 1; } } Ev(new Fx { Kind = "prop", X0 = p.X, Y0 = p.Y, T0 = Time, R = p.R, Mat = p.Kind, Hit = blast }); if (p.Kind == "stack" && blast) AddSmoke(p.X, p.Y, "fire", 5); }
-    public int PropRev;
+    public int PropRev, ShelterRev;
 }
 
 public partial class World
@@ -124,6 +124,7 @@ public partial class World
         {
             var pit = k.Dent ?? Map.Dents.Find(q => q.Kind == DK.Pit && Hyp(q.X - gu.X, q.Y - gu.Y) < 1.2); double D = 0.55 * step, R = gu.Def.Category == "at" ? 2.7 : 3.4; if (pit == null) pit = Map.AddDent(DK.Pit, gu.X, gu.Y, gu.Heading, 0, R, D, 0.5 * step); else if (pit.Kind == DK.Pit && D > pit.D + 0.02) { pit.D = D; pit.Rim = 0.5 * step; Map.Touch(pit); } k.Dent = pit; return;
         }
+        if (k.Kind != TW.Trench) { double nd = (k.Kind == TW.Nest ? 1.15 : 1.55) * step; if (k.Dent == null) k.Dent = Map.AddDent(DK.Trench, k.X, k.Y, k.A, k.Kind == TW.Nest ? 0.55 : 1.5, k.Kind == TW.Nest ? 1.0 : 0.95, nd, 0.42 * step); else if (Math.Abs(k.Dent.D - nd) > 0.02) { k.Dent.D = nd; k.Dent.Rim = 0.42 * step; Map.Touch(k.Dent); } return; }
         if (k.Dent == null) k.Dent = k.Trench ? Map.AddDent(DK.Trench, k.X, k.Y, k.A, 1.55, 0.46, 1.3 * step, 0.34 * step) : Map.AddDent(DK.Hole, k.X, k.Y, k.A + Math.PI / 2, 0.28, 0.46, 1.2 * step, 0.30 * step); else { double d = (k.Trench ? 1.3 : 1.2) * step; if (Math.Abs(k.Dent.D - d) < 0.02) return; k.Dent.D = d; k.Dent.Rim = (k.Trench ? 0.34 : 0.30) * step; Map.Touch(k.Dent); } }
     /// <summary>Splitterschutz: im Loch fast sicher, ausser die Granate fällt hinein; liegen hilft; Mauer dazwischen hilft</summary>
     public double HeShield(Soldier s, double x, double y)

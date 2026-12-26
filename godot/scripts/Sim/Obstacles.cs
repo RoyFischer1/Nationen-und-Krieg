@@ -10,7 +10,7 @@ public struct Squashed { public double X, Y, A, S; public string Kind; }
 
 public partial class GameMap
 {
-    public readonly List<Squashed> Squash = new(); public int SquashRev;
+    public readonly List<Squashed> Squash = new(); /** umgefahrene Bäume (Index in Trees) */ public readonly HashSet<int> Felled = new(); public int SquashRev;
 
     /// <summary>Alles, was in der Flussaue stünde, weg vom Wasser: Häuser rücken ans Ufer oder fallen weg, samt Hof, Zaun und Bäumen</summary>
     public void ClearBanks()
@@ -79,6 +79,9 @@ public partial class GameMapRiver
     }
 }
 
+/// <summary>Zustand beim Anstemmen gegen ein Hindernis</summary>
+public class Ram { public object? Key; public double E, At = -99, Since, Fx, Slow = -9, Bump = -9, Kick; public bool On; }
+
 public partial class World
 {
     // ------------------------------------------------------------ Gewicht gegen Hindernis
@@ -86,42 +89,63 @@ public partial class World
     /// <summary>Gefechtsgewicht in Tonnen</summary>
     public static double Tons(UnitDef d) => d.Tons > 0 ? d.Tons : d.Look.Kind == "truck" ? 3.6 : d.Mobility == "towed" ? 0.4 : 0.6;
     /// <summary>ab welchem Gewicht ein Fahrzeug das Hindernis niederwalzt</summary>
-    static double Need(Barrier b, bool track) => b.Kind switch { "fence" => 1.5, "hedge" => track ? 2.5 : 4.5, "ruin" => b.Need, _ => 8 }; static double Need(Prop p) => p.Kind switch { "shock" => 0.8, "bush" => 1.5, "stack" => 5, "wood" => 5, _ => 8 };
+    static double Need(Barrier b, bool track) => b.Kind switch { "fence" => 1.5, "hedge" => track ? 2.5 : 4.5, "ruin" => b.Need, _ => track ? 5.5 : 9 }; static double Need(Prop p) => p.Kind switch { "shock" => 0.8, "bush" => 1.5, "stack" => 5, "wood" => 5, _ => 8 };
     static bool Cross(double ax, double ay, double bx, double by, Barrier b, out double t, out double v) { double dx = bx - ax, dy = by - ay, rx = b.X1 - b.X0, ry = b.Y1 - b.Y0, den = dx * ry - dy * rx; t = v = 0; if (Math.Abs(den) < 1e-9) return false; t = ((b.X0 - ax) * ry - (b.Y0 - ay) * rx) / den; v = ((b.X0 - ax) * dy - (b.Y0 - ay) * dx) / den; return t >= 0 && t <= 1 && v >= 0 && v <= 1; }
     readonly List<Barrier> nearBar = new();
     List<Barrier> BarriersNear(double x, double y, double r) { Grids(); nearBar.Clear(); for (int i = (int)Math.Floor((x - r) / 20); i <= (int)Math.Floor((x + r) / 20); i++) for (int j = (int)Math.Floor((y - r) / 20); j <= (int)Math.Floor((y + r) / 20); j++) if (barGrid.TryGetValue(i * 4096 + j, out var l)) foreach (var b in l) if (!nearBar.Contains(b)) nearBar.Add(b); return nearBar; }
 
+    /// <summary>Arbeit in kJ, um 1 m Hindernis umzulegen, bzw. ein ganzes Feldding</summary>
+    static double Work1(Barrier b) => b.Kind switch { "fence" => 3.5, "hedge" => 13, "ruin" => (b.Need > 10 ? 120 : 62) * Math.Min(1.6, b.Top / 1.2), _ => 62 };
+    static double WorkOf(Prop p) => p.Kind switch { "shock" => 1, "bush" => 7, "stack" => 85, "wood" => 95, _ => 150 };
     /// <summary>
-    /// Fahrzeug nach seinem Schritt gegen Zäune, Hecken, Mauern und Feldgegenstände prüfen. Schwer genug: legt sie flach und verliert Fahrt.
+    /// Durchstossen ist eine Frage der Energie: Schwung (halbe Masse mal Tempo im Quadrat) zuerst, dann schiebt die Kette mit voller Kraft weiter.
+    /// Reicht beides noch nicht, steht das Fahrzeug an und drückt; true = Hindernis bricht.
+    /// </summary>
+    readonly object?[] treeKey = new object?[512];
+    bool Ramming(Ram r, object key, double need, double tons, ref double v, double dt, double x, double y, string kind)
+    {
+        if (r.Key != key || Time - r.At > 1.5) { r.E = 0; r.Key = key; r.Since = Time; } r.At = Time; double ke = 0.5 * tons * v * v, left = need - r.E; if (ke >= left) { double k1 = Math.Max(0, ke - Math.Max(0, left)); v = Math.Max(0.6, Math.Sqrt(2 * k1 / tons)); r.E = 0; r.Key = null; return true; }
+        r.E += ke + 1.9 * tons * dt; v = 0; if (Time - r.Fx > 0.3) { r.Fx = Time; Ev(new Fx { Kind = "strain", X0 = x, Y0 = y, T0 = Time, R = Math.Min(1, r.E / need), Mat = kind }); } return false;
+    }
+
+    /// <summary>
+    /// Fahrzeug nach seinem Schritt gegen Zäune, Hecken, Mauern und Feldgegenstände prüfen. Schwer genug: bricht genau auf seiner Breite durch und verliert dabei Schwung.
     /// Zu leicht: bleibt davor stehen; Zaun und Hecke werden nach ein paar Sekunden aufgerissen, Mauern nicht.
     /// </summary>
-    bool Meet(ref double x, ref double y, double ox, double oy, double h, double front, double rear, double hw, double tons, bool track, bool reverse, ref double v, ref double jam, double dt)
+    bool Meet(ref double x, ref double y, double ox, double oy, double h, double front, double rear, double hw, double tons, bool track, bool reverse, ref double v, ref double jam, Ram ram, double dt)
     {
-        double c = Math.Cos(h), s = Math.Sin(h); (double, double) P(double f, double l, double px, double py) => (px + c * f - s * l, py + s * f + c * l); double lead = reverse ? -rear : front; bool blocked = false, touched = false; double cx = x + c * (front - rear) / 2, cy = y + s * (front - rear) / 2, R = (front + rear) / 2 + hw + 1;
-        for (int guard = 0; guard < 4; guard++)
+        double c = Math.Cos(h), s = Math.Sin(h); bool blocked = false, touched = false, pushing = false; double cx = x + c * (front - rear) / 2, cy = y + s * (front - rear) / 2, R = (front + rear) / 2 + hw + 1, side = hw + 0.07;
+        for (int guard = 0; guard < 8; guard++)
         {
-            var (l0x, l0y) = P(lead, -hw, x, y); var (l1x, l1y) = P(lead, hw, x, y); var (r0x, r0y) = P(reverse ? front : -rear, -hw, x, y); var (r1x, r1y) = P(reverse ? front : -rear, hw, x, y); Barrier? hit = null; bool nose = false; double qx = 0, qy = 0;
-            foreach (var b in BarriersNear(cx, cy, R))
+            // Teil des Hindernisses, der unter dem Fahrzeug liegt (Strecke gegen Rechteck)
+            Barrier? hit = null; double ha = 0, he = 0, hl = 0; foreach (var b in BarriersNear(cx, cy, R))
             {
-                double t, u; if (Cross(l0x, l0y, l1x, l1y, b, out t, out u)) nose = true; else if (Cross(l0x, l0y, r0x, r0y, b, out t, out u) && t < 0.5 || Cross(l1x, l1y, r1x, r1y, b, out t, out u) && t < 0.5) nose = true; else if (!Cross(l0x, l0y, r0x, r0y, b, out t, out u) && !Cross(l1x, l1y, r1x, r1y, b, out t, out u)) continue; hit = b; qx = b.X0 + (b.X1 - b.X0) * u; qy = b.Y0 + (b.Y1 - b.Y0) * u; break;
+                double rx = b.X0 - x, ry = b.Y0 - y, dx = b.X1 - b.X0, dy = b.Y1 - b.Y0, L = Hyp(dx, dy); if (L < 1e-6) continue; double p0 = rx * c + ry * s, q0 = -rx * s + ry * c, dp = dx * c + dy * s, dq = -dx * s + dy * c, t0 = 0, t1 = 1; bool ok = true; void Slab(double p, double d, double lo, double hi) { if (Math.Abs(d) < 1e-9) { if (p < lo || p > hi) ok = false; return; } double a = (lo - p) / d, e = (hi - p) / d; if (a > e) (a, e) = (e, a); t0 = Math.Max(t0, a); t1 = Math.Min(t1, e); if (t0 >= t1) ok = false; } Slab(p0, dp, -rear, front); if (ok) Slab(q0, dq, -side, side); if (!ok || (t1 - t0) * L < Math.Min(0.22, L * 0.9)) continue; hit = b; ha = t0 * L; he = t1 * L; hl = L; break;
             }
-            if (hit == null) break; touched = true; double bl = Or(Hyp(hit.X1 - hit.X0, hit.Y1 - hit.Y0), 1), bx = (hit.X1 - hit.X0) / bl, by = (hit.Y1 - hit.Y0) / bl, across = Math.Abs(c * by - s * bx), half = hw / Math.Max(0.35, across) + 0.45; if (Cross(x - c * 9, y - s * 9, x + c * 9, y + s * 9, hit, out _, out double um)) { qx = hit.X0 + (hit.X1 - hit.X0) * um; qy = hit.Y0 + (hit.Y1 - hit.Y0) * um; }
-            if (tons >= Need(hit, track) || hit.Kind is "fence" or "hedge" && jam > 2.5 || jam > 14) { double heavy = Math.Min(1, tons / (Need(hit, track) * 4)); v *= hit.Kind switch { "fence" => 0.90 + 0.09 * heavy, "hedge" => 0.72 + 0.24 * heavy, _ => 0.35 + 0.35 * heavy }; Flatten(hit, qx, qy, half, reverse ? h + Math.PI : h); jam = 0; continue; }
-            if (nose) blocked = true; break;
+            if (hit == null) break; touched = true; double mid = (ha + he) / 2, ux = (hit.X1 - hit.X0) / hl, uy = (hit.Y1 - hit.Y0) / hl, qx = hit.X0 + ux * mid, qy = hit.Y0 + uy * mid; bool soft = hit.Kind is "fence" or "hedge";
+            if (tons >= Need(hit, track) || soft && jam > 2.5 || jam > 14)
+            {
+                double w = he - ha; if (Ramming(ram, hit, Work1(hit) * w, tons, ref v, dt, qx, qy, hit.Kind)) { if (!soft) { ram.Slow = Time + 1.5; if (ram.Bump < Time) { ram.Bump = Time + 2; ram.Kick = 1; } } Flatten(hit, ha, he, reverse ? h + Math.PI : h, Math.Max(v, 0.5)); jam = 0; continue; }
+                pushing = true; blocked = true; break;
+            }
+            double fw = (qx - x) * c + (qy - y) * s; if (reverse ? fw < 0.2 : fw > -0.2) blocked = true; break;
         }
         foreach (var p in Map.PropsNear(cx, cy, R).ToList())
         {
-            double dx = p.X - x, dy = p.Y - y, f = dx * c + dy * s, l = -dx * s + dy * c, r = p.R * (p.Kind == "bush" ? 0.55 : 0.85); if (f > front + r || f < -rear - r || Math.Abs(l) > hw + r) continue; touched = true;
-            if (tons >= Need(p) || p.Kind is "shock" or "bush" && jam > 1.5) { v *= p.Kind switch { "shock" => 0.97, "bush" => 0.94, "stones" => 0.55, _ => tons > 12 ? 0.75 : 0.6 }; Crush(p, h); continue; }
+            if (pushing) break; double dx = p.X - x, dy = p.Y - y, f = dx * c + dy * s, l = -dx * s + dy * c, r = p.R * (p.Kind == "bush" ? 0.55 : 0.85); if (f > front + r || f < -rear - r || Math.Abs(l) > hw + r) continue; touched = true;
+            if (tons >= Need(p) || p.Kind is "shock" or "bush" && jam > 1.5) { if (Ramming(ram, p, WorkOf(p), tons, ref v, dt, p.X, p.Y, p.Kind)) { if (p.Kind is "stones" or "wood" or "stack") { ram.Slow = Time + 1.2; ram.Kick = 1; } Crush(p, h); continue; } pushing = blocked = true; break; }
             // zu schwer für dieses Fahrzeug: seitlich daran entlang oder stehen bleiben
-            double over = hw + r - Math.Abs(l), side = l >= 0 ? -1 : 1, st = Math.Min(over, 1.4 * dt); x += -s * side * st; y += c * side * st; bool ahead = reverse ? f < 0 : f > 0; if (ahead && over > 0.5) blocked = true;
+            double over = hw + r - Math.Abs(l), sd = l >= 0 ? -1 : 1, st = Math.Min(over, 1.4 * dt); x += -s * sd * st; y += c * sd * st; bool ahead = reverse ? f < 0 : f > 0; if (ahead && over > 0.5) blocked = true;
         }
-        if (!touched) { jam = Math.Max(0, jam - dt); return true; } if (!blocked) return true; double bx0 = x - c * (reverse ? -1 : 1) * 0.02, by0 = y - s * (reverse ? -1 : 1) * 0.02; x = ox == x ? bx0 : ox; y = oy == y ? by0 : oy; v = 0; jam += dt; return false;
+        // Bäume: junge Stämme knicken, kosten aber Schwung
+        if (!pushing && tons > 2) for (int gx = (int)Math.Floor((cx - R) / 10); gx <= (int)Math.Floor((cx + R) / 10) && !pushing; gx++) for (int gy = (int)Math.Floor((cy - R) / 10); gy <= (int)Math.Floor((cy + R) / 10) && !pushing; gy++) if (treeGrid.TryGetValue(gx * 4096 + gy, out var tl)) foreach (int ti in tl)
+        {
+            if (Map.Felled.Contains(ti)) continue; var tr = Map.Trees[ti]; double dx = tr.X - x, dy = tr.Y - y, f = dx * c + dy * s, l = -dx * s + dy * c; if (f > front || f < -rear || Math.Abs(l) > hw) continue; double e = Math.Clamp(tr.R * tr.R * 0.9, 3, 26); if (Ramming(ram, treeKey[ti % 512] ??= new object(), e, tons, ref v, dt, tr.X, tr.Y, "tree")) Map.Felled.Add(ti); else { pushing = blocked = true; touched = true; break; }
+        }
+        ram.On = pushing; if (!touched) { jam = Math.Max(0, jam - dt); return true; } if (!blocked) return true; double bx0 = x - c * (reverse ? -1 : 1) * 0.02, by0 = y - s * (reverse ? -1 : 1) * 0.02; x = ox == x ? bx0 : ox; y = oy == y ? by0 : oy; v = 0; if (!pushing) jam += dt; return false;
     }
-    void Flatten(Barrier b, double x, double y, double half, double dir)
-    {
-        double dx = b.X1 - b.X0, dy = b.Y1 - b.Y0, L = Or(Hyp(dx, dy), 1); dx /= L; dy /= L; double t = Clamp((x - b.X0) * dx + (y - b.Y0) * dy, 0, L), a = Math.Max(0, t - half), e = Math.Min(L, t + half); if (b.Kind is "fence" or "hedge") Map.Flattened.Add(new Flat { X0 = b.X0 + dx * a, Y0 = b.Y0 + dy * a, X1 = b.X0 + dx * e, Y1 = b.Y0 + dy * e, A = dir, Hedge = b.Kind == "hedge" }); BreakBarrier(b, x, y, half);
-    }
+    /// <summary>Abschnitt a bis e (in m ab Anfang) umlegen; dir = Fahrtrichtung, v = Tempo dabei</summary>
+    void Flatten(Barrier b, double a, double e, double dir, double v) => CutBarrier(b, a, e, dir, v);
     void Crush(Prop p, double dir) { Map.Squash.Add(new Squashed { X = p.X, Y = p.Y, A = dir, S = p.Kind == "bush" ? p.H / 1.5 : 1, Kind = p.Kind }); Map.SquashRev++; RemoveProp(p, false); }
 
     // ------------------------------------------------------------ Männer am Zaun
@@ -150,7 +174,7 @@ public partial class World
     }
     public bool LeeGood(Unit u, Soldier s) => Get(s.LeeId) is { Dead: false } v && v.V < 0.5 && LeeOf(HullOf(v.Def), v.Heading, s.LeeI, u.Threat) > 0.2;
     /// <summary>Kradfahrer reissen den Zaun auf, statt hinüberzufahren</summary>
-    public void TearFence(Soldier s) { double h = Math.Atan2(s.ClY1 - s.ClY0, s.ClX1 - s.ClX0); if (BarrierAcross(s.X, s.Y, s.ClX1, s.ClY1, out double qx, out double qy) is { } b && b.Kind is "fence" or "hedge") Flatten(b, qx, qy, 1.3, h); s.Sp *= 0.3; }
+    public void TearFence(Soldier s) { double h = Math.Atan2(s.ClY1 - s.ClY0, s.ClX1 - s.ClX0); if (BarrierAcross(s.X, s.Y, s.ClX1, s.ClY1, out double qx, out double qy) is { } b && b.Kind is "fence" or "hedge") { double at = Hyp(qx - b.X0, qy - b.Y0); Flatten(b, at - 0.75, at + 0.75, h, 1.5); } s.Sp *= 0.3; }
     /// <summary>Splitter und Kugeln, die ein Panzer oder Wrack abhält</summary>
     bool Hulled(double x, double y, double tx, double ty) { double d = Hyp(tx - x, ty - y); if (d < 1.5) return false; foreach (var v in Units) if (v.Armored && !v.Dead && Hyp(v.X - tx, v.Y - ty) < 7) { var b = HullOf(v.Def); if (Box(x, y, 0.7, tx - x, ty - y, 0, v.X, v.Y, v.Heading, b.Len / 2, b.Wid / 2, 0, 2, out double t, out _) && t > 0.02) return true; } foreach (var h in Hulks) if (Hyp(h.X - tx, h.Y - ty) < 7 && Box(x, y, 0.7, tx - x, ty - y, 0, h.X, h.Y, h.A, h.B.Len / 2, h.B.Wid / 2, 0, 2, out double t2, out _) && t2 > 0.02) return true; return false; }
 

@@ -245,30 +245,64 @@ public partial class Ground : Node3D
         }
     }
 
-    MultiMeshInstance3D walls = new(); Mesh wallMesh = null!; MultiMeshInstance3D fences = new(), planks = new(); int fenceRev = -1; Mesh fenceMesh = null!;
+    readonly List<(Vector3 p, Vector3 s, Color c, int row)> stones = new(); Batch loose = null!, boards = null!; MultiMeshInstance3D walls = new(); Mesh wallMesh = null!; MultiMeshInstance3D fences = new(); int fenceRev = -1; Mesh fenceMesh = null!;
     void Barriers()
     {
         Color wood = new(0.20f, 0.15f, 0.10f), stone = new(0.23f, 0.22f, 0.20f); var r = new RandomNumberGenerator { Seed = 3 }; var k = new MeshKit();
         k.Box(-0.06, 0.06, -0.06, 0.06, -0.4, 1.2, wood.Darkened(0.2f), 0.01); foreach (double q in new[] { 0.35, 0.9 }) k.Box(-0.05, 2.55, 0.05, 0.09, q, q + 0.08, wood, 0.006); for (double x = 0.05; x < 2.45; x += 0.165) { double t = 1.12 + 0.05 * Math.Sin(x * 40); k.Extrude(new Vector2[] { new((float)x, 0.05f), new((float)x + 0.1f, 0.05f), new((float)x + 0.1f, (float)t), new((float)x + 0.05f, (float)t + 0.07f), new((float)x, (float)t) }, -0.012, 0.012, wood.Lightened((float)Math.Sin(x * 91) * 0.06f + 0.05f), 0.004); }
-        fenceMesh = k.Build(Mat(0.25f, 0.5f)); AddChild(fences); AddChild(planks);
-        var w = new MeshKit(); var g = new Random(4); for (int row = 0; row < 5; row++) for (double x = row % 2 * -0.2; x < 2; x += 0.42) w.Box(x + 0.01, x + 0.41, -0.22 + g.NextDouble() * 0.04, 0.22 - g.NextDouble() * 0.04, -0.25 + row * 0.27, -0.25 + row * 0.27 + 0.262, stone.Darkened((float)g.NextDouble() * 0.35f), 0.03); w.Box(-0.05, 2.05, -0.27, 0.27, 1.1, 1.2, stone.Lightened(0.05f), 0.03);
+        fenceMesh = k.Build(Mat(0.25f, 0.5f)); AddChild(fences);
+        var w = new MeshKit(); var g = new Random(4); for (int row = 0; row < 5; row++) for (double x = row % 2 * -0.2; x < 2; x += 0.42) { var q = (x + 0.01, x + 0.41, -0.22 + g.NextDouble() * 0.04, 0.22 - g.NextDouble() * 0.04, -0.25 + row * 0.27, -0.25 + row * 0.27 + 0.262, stone.Darkened((float)g.NextDouble() * 0.35f)); w.Box(q.Item1, q.Item2, q.Item3, q.Item4, q.Item5, q.Item6, q.Item7, 0.03); stones.Add((new Vector3((float)(q.Item1 + q.Item2) / 2, (float)(q.Item5 + q.Item6) / 2, (float)(q.Item3 + q.Item4) / 2), new Vector3(0.40f, 0.262f, (float)(q.Item4 - q.Item3)), q.Item7, row)); }
+        for (double x = 0; x < 2; x += 0.5) stones.Add((new Vector3((float)x + 0.25f, 1.15f, 0), new Vector3(0.49f, 0.10f, 0.54f), stone.Lightened(0.05f), 5)); w.Box(-0.05, 2.05, -0.27, 0.27, 1.1, 1.2, stone.Lightened(0.05f), 0.03);
+        { var u = new MeshKit(); u.Box(-0.5, 0.5, -0.5, 0.5, -0.5, 0.5, Colors.White, 0.07); var sm = u.Build(Mat(0.4f, 0.4f)); var u2 = new MeshKit(); u2.Box(-0.5, 0.5, -0.5, 0.5, -0.5, 0.5, Colors.White, 0.03); var wm = u2.Build(Mat(0.25f, 0.5f)); AddChild(loose = new Batch(sm, true, false, true, 256)); AddChild(boards = new Batch(wm, true, false, true, 256)); }
         wallMesh = w.Build(Mat(0.4f, 0.4f)); AddChild(walls); AddChild(flatHedge); hedge = new Kind { Hi = Bush(21, new(0.95f, 1.45f, 0.75f), 620, false, new(0.05f, 0.085f, 0.03f), new(0.13f, 0.155f, 0.05f)), Lo = Bush(21, new(0.95f, 1.45f, 0.75f), 620, true, new(0.05f, 0.085f, 0.03f), new(0.13f, 0.155f, 0.05f)) };
     }
     Kind hedge = null!; readonly List<Node> hedgeNodes = new(); double hedgeKey = -1; readonly MultiMeshInstance3D flatHedge = new();
     void Hedges()
     {
         double key = 0; foreach (var b in M.Barriers) if (b.Kind == "hedge") key += b.X0 * 3 + b.Y1 * 7 + b.X1; if (key == hedgeKey) return; hedgeKey = key; foreach (var n in hedgeNodes) n.QueueFree(); hedgeNodes.Clear(); hedge.List.Clear(); float Rn(double x, double y, int s) => Hash((int)(x * 4) + s * 131, (int)(y * 4) - s * 57);
-        foreach (var b in M.Barriers) { if (b.Kind == "hedge") { double L = M_.Hyp(b.X1 - b.X0, b.Y1 - b.Y0); float a = MathF.Atan2((float)(b.Y1 - b.Y0), (float)(b.X1 - b.X0)); for (double d = 0.5; d < L; d += 1.15) { double f = d / L; double hx = b.X0 + (b.X1 - b.X0) * f, hy = b.Y0 + (b.Y1 - b.Y0) * f; hedge.List.Add((At(hx, hy) + Vector3.Down * 0.1f, -a + (Rn(hx, hy, 1) < 0.5f ? 0 : Mathf.Pi) + Rn(hx, hy, 2) * 0.4f - 0.2f, 0.82f + 0.33f * Rn(hx, hy, 3), -1)); } } }
+        foreach (var b in M.Barriers) { if (b.Kind == "hedge") { var ln = On(b); float a = MathF.Atan2((float)ln.uy, (float)ln.ux); for (double d = 0.5; d < ln.L; d += 1.15) { if (d < ln.a - 0.05 || d > ln.b + 0.05) continue; double hx = ln.x + ln.ux * d, hy = ln.y + ln.uy * d; hedge.List.Add((At(hx, hy) + Vector3.Down * 0.1f, -a + (Rn(hx, hy, 1) < 0.5f ? 0 : Mathf.Pi) + Rn(hx, hy, 2) * 0.4f - 0.2f, 0.82f + 0.33f * Rn(hx, hy, 3), -1)); } } }
         int c0 = GetChildCount(); Tiles(hedge, 60, 110); for (int i = c0; i < GetChildCount(); i++) hedgeNodes.Add(GetChild(i));
-        flatHedge.Multimesh = MM(hedge.Hi, M.Flattened.Where(q => q.Hedge).SelectMany(q => Along(new Barrier { X0 = q.X0, Y0 = q.Y0, X1 = q.X1, Y1 = q.Y1 }, 1.15).Select(t => new Transform3D(new Basis(Vector3.Up, -(float)q.A).Scaled(new Vector3(1.25f, 0.20f, 0.95f)), t.Origin))).ToList());
+        flatHedge.Multimesh = MM(hedge.Hi, M.Flattened.Where(q => q.Hedge).SelectMany(q => { var ln = On(Line(q)); var l = new List<Transform3D>(); for (double d = 0.5; d < ln.L; d += 1.15) if (d > ln.a - 0.3 && d < ln.b + 0.3) l.Add(new Transform3D(new Basis(Vector3.Up, -(float)q.A).Scaled(new Vector3(1.25f, 0.20f, 0.95f)), At(ln.x + ln.ux * d + Math.Cos(q.A) * 0.35, ln.y + ln.uy * d + Math.Sin(q.A) * 0.35))); return l; }).ToList());
     }
     static class M_ { public static double Hyp(double a, double b) => Math.Sqrt(a * a + b * b); }
     static MultiMesh MM(Mesh m, List<Transform3D> t) { var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = m, InstanceCount = t.Count }; for (int i = 0; i < t.Count; i++) mm.SetInstanceTransform(i, t[i]); return mm; }
     IEnumerable<Transform3D> Along(Barrier b, double seg) { double L = M_.Hyp(b.X1 - b.X0, b.Y1 - b.Y0); int n = Math.Max(1, (int)Math.Round(L / seg)); for (int i = 0; i < n; i++) { var p = At(b.X0 + (b.X1 - b.X0) * i / n, b.Y0 + (b.Y1 - b.Y0) * i / n); var q = At(b.X0 + (b.X1 - b.X0) * (i + 1) / n, b.Y0 + (b.Y1 - b.Y0) * (i + 1) / n); var f = (q - p) / (float)seg; var z = f.Cross(Vector3.Up).Normalized(); yield return new Transform3D(f, Vector3.Up, z, p); } }
     void Fences()
     {
-        if (fenceRev == M.BarrierRev) return; fenceRev = M.BarrierRev; Hedges(); walls.Multimesh = MM(wallMesh, M.Barriers.Where(b => b.Kind == "wall").SelectMany(b => Along(b, 2)).ToList()); fences.Multimesh = MM(fenceMesh, M.Barriers.Where(b => b.Kind == "fence").SelectMany(b => Along(b, 2.5)).ToList());
-        planks.Multimesh = MM(fenceMesh, M.Flattened.Where(q => !q.Hedge).SelectMany(f => Along(new Barrier { X0 = f.X0, Y0 = f.Y0, X1 = f.X1, Y1 = f.Y1 }, 2.5).Select(t => { var fw = t.Basis.X; var up = new Vector3(MathF.Cos((float)f.A), 0, MathF.Sin((float)f.A)); up = (up - fw * up.Dot(fw) / fw.LengthSquared()).Normalized(); return new Transform3D(fw, up, fw.Normalized().Cross(up), t.Origin + Vector3.Up * 0.1f); })).ToList());
+        if (fenceRev == M.BarrierRev) return; fenceRev = M.BarrierRev; Hedges(); loose.Clear(); boards.Clear(); var full = new List<Transform3D>(); var ff = new List<Transform3D>();
+        foreach (var b in M.Barriers) { if (b.Kind == "wall") Parts(b, 2, full, true); else if (b.Kind == "fence") Parts(b, 2.5, ff, false); } walls.Multimesh = MM(wallMesh, full); fences.Multimesh = MM(fenceMesh, ff); foreach (var f in M.Flattened) if (f.Kind == "wall") Rubble(f); else if (f.Kind == "fence") Splinters(f); loose.Push(); boards.Push();
+    }
+    static Barrier Line(Flat f) => new() { X0 = f.X0, Y0 = f.Y0, X1 = f.X1, Y1 = f.Y1, OX = f.OX, OY = f.OY, OL = f.OL <= 0 ? -1 : f.OL };
+    /// <summary>Lage eines Stücks auf seiner ursprünglichen Linie: a bis b in Metern ab Anfang</summary>
+    static (double x, double y, double ux, double uy, double L, double a, double b) On(Barrier q) { double l = Math.Max(1e-6, M_.Hyp(q.X1 - q.X0, q.Y1 - q.Y0)), ux = (q.X1 - q.X0) / l, uy = (q.Y1 - q.Y0) / l; if (q.OL < 0) return (q.X0, q.Y0, ux, uy, l, 0, l); double a = (q.X0 - q.OX) * ux + (q.Y0 - q.OY) * uy; return (q.OX, q.OY, ux, uy, q.OL, a, a + l); }
+    static uint Rn(double x, double y, int i) { uint q = unchecked((uint)((int)(x * 20) * 374761393 + (int)(y * 20) * 668265263 + i * 1274126177)); q = (q ^ (q >> 13)) * 1274126177; return q ^ (q >> 16); } static float R1(double x, double y, int i) => (Rn(x, y, i) & 0xffff) / 65536f;
+    /// <summary>ganze Felder als fertiges Netz; am Bruch einzelne Steine oder Latten, sodass nur das wirklich Getroffene fehlt</summary>
+    void Parts(Barrier b, double seg, List<Transform3D> full, bool wall)
+    {
+        var l = On(b); int n = Math.Max(1, (int)Math.Round(l.L / seg)); double m = l.L / n; for (int k = Math.Max(0, (int)Math.Floor(l.a / m)); k < n && k * m < l.b; k++)
+        {
+            double s0 = k * m, s1 = s0 + m; var p = At(l.x + l.ux * s0, l.y + l.uy * s0); var q = At(l.x + l.ux * s1, l.y + l.uy * s1); var f = (q - p) / (float)seg; var z = f.Cross(Vector3.Up).Normalized(); var t = new Transform3D(f, Vector3.Up, z, p); double ca = l.a > 0.01 ? l.a : -9, cb = l.b < l.L - 0.01 ? l.b : 1e9; if (s0 >= ca + (ca > 0 ? 0.55 : 0) && s1 <= cb - (cb < 1e8 ? 0.55 : 0)) { full.Add(t); continue; }
+            if (wall) { int i = 0; foreach (var st in stones) { i++; double at = s0 + st.p.X / seg * m; float j = R1(l.x + s0, l.y, i), back = st.row * 0.085f * (0.5f + j) + (j - 0.5f) * 0.16f; if (at < ca + back || at > cb - back) continue; loose.Add(t * new Transform3D(Basis.FromScale(st.s), st.p), st.c); } }
+            else
+            {
+                void Bo(double x0, double x1, double y0, double y1, double z0, double z1, float dark, float tilt = 0) { double a0 = Math.Max(x0, (ca - s0) / m * seg), a1 = Math.Min(x1, (cb - s0) / m * seg); if (a1 - a0 < Math.Min(0.05, (x1 - x0) * 0.6)) return; boards.Add(t * new Transform3D(new Basis(Vector3.Back, tilt) * Basis.FromScale(new Vector3((float)(a1 - a0), (float)(y1 - y0), (float)(z1 - z0))), new Vector3((float)(a0 + a1) / 2, (float)(y0 + y1) / 2, (float)(z0 + z1) / 2)), Wood.Darkened(dark)); }
+                Bo(-0.06, 0.06, -0.4, 1.2, -0.06, 0.06, 0.2f); foreach (double y in new[] { 0.35, 0.9 }) Bo(-0.05, 2.5, y, y + 0.08, 0.05, 0.09, 0.05f); int i = 0; for (double x = 0.05; x < 2.45; x += 0.165) { i++; Bo(x, x + 0.1, 0.05, 1.15 + 0.05 * Math.Sin(x * 40), -0.012, 0.012, 0.1f * R1(l.x + s0, l.y, i), (R1(l.y + s0, l.x, i) - 0.5f) * 0.02f); }
+            }
+        }
+    }
+    static readonly Color Wood = new(0.24f, 0.18f, 0.12f);
+    /// <summary>die herausgebrochenen Steine liegen in Fahrtrichtung verstreut, als flacher Haufen</summary>
+    void Rubble(Flat f)
+    {
+        var l = On(Line(f)); int n = Math.Max(1, (int)Math.Round(l.L / 2)); double m = l.L / n; float cx = MathF.Cos((float)f.A), cz = MathF.Sin((float)f.A); for (int k = Math.Max(0, (int)Math.Floor(l.a / m)); k < n && k * m < l.b; k++) { int i = 0; foreach (var st in stones) { i++; double at = k * m + st.p.X / 2 * m; if (at < l.a - 0.05 || at > l.b + 0.05) continue; double sx = l.x + l.ux * at, sy = l.y + l.uy * at; float r0 = R1(sx, sy, i), r1 = R1(sy, sx, i + 7), r2 = R1(sx + sy, sx, i + 13), r3 = R1(sy, sx - sy, i + 29); if (st.row == 0 && r3 < 0.35f) { loose.Add(new Transform3D(new Basis(Vector3.Up, -MathF.Atan2((float)l.uy, (float)l.ux) + (r0 - 0.5f) * 0.3f).Scaled(st.s), At(sx, sy) + Vector3.Down * 0.12f), st.c); continue; }
+            float go = 0.1f + r0 * r0 * (1.5f + st.row * 0.35f) * (0.7f + Math.Min(1.2f, (float)f.V * 0.2f)), side = (r1 - 0.5f) * 0.8f; var g0 = At(sx + cx * go - cz * side, sy + cz * go + cx * side); float size = r2 < 0.4f ? 1 : r2 < 0.75f ? 0.72f : 0.5f, pile = Math.Max(0, 0.20f - go * 0.10f) * r3; loose.Add(new Transform3D(Basis.FromEuler(new Vector3((r1 - 0.5f) * 1.6f, r0 * 6.28f, (r2 - 0.5f) * 1.4f)) * Basis.FromScale(st.s * size), g0 + Vector3.Up * (0.05f + pile)), st.c.Darkened(0.08f * r3)); if (size < 0.9f) { float q = go * 1.4f + 0.2f; loose.Add(new Transform3D(Basis.FromEuler(new Vector3(r2 * 3, r1 * 6, r0 * 3)) * Basis.FromScale(st.s * (0.25f + 0.2f * r3)), At(sx + cx * q + cz * side, sy + cz * q - cx * side) + Vector3.Up * 0.03f), st.c); } } }
+    }
+    /// <summary>umgefahrene Latten: flach in Fahrtrichtung, manche geknickt, Riegel und Pfosten gebrochen</summary>
+    void Splinters(Flat f)
+    {
+        var l = On(Line(f)); float yaw = -(float)f.A; float cx = MathF.Cos((float)f.A), cz = MathF.Sin((float)f.A); int i = 0; void Lay(double at, float len, float wd, float hi, float go, float ang, float dark) { double x = l.x + l.ux * at + cx * go, y = l.y + l.uy * at + cz * go; var n = Normal((float)x, (float)y); var fw = new Vector3(MathF.Cos((float)f.A + ang), 0, MathF.Sin((float)f.A + ang)); fw = (fw - n * n.Dot(fw)).Normalized(); boards.Add(new Transform3D(new Basis(fw * len, n * hi, fw.Cross(n) * wd), At(x, y) + n * 0.035f), Wood.Darkened(dark)); } _ = yaw;
+        for (double d = Math.Ceiling(l.a / 0.165) * 0.165; d < l.b; d += 0.165) { i++; float r0 = R1(l.x + d, l.y, i), r1 = R1(l.y, l.x + d, i), r2 = R1(l.x - d, l.y + d, i); if (r2 < 0.3f) { Lay(d, 0.5f + r0 * 0.2f, 0.1f, 0.024f, 0.25f + r1 * 0.5f, (r0 - 0.5f) * 1.6f, 0.1f * r1); Lay(d, 0.42f, 0.1f, 0.024f, 0.8f + r0 * 0.7f, (r1 - 0.5f) * 2.4f, 0.15f * r0); } else Lay(d, 1.08f, 0.1f, 0.024f, 0.45f + r0 * 0.35f, (r1 - 0.5f) * 0.7f, 0.12f * r2); }
+        for (double d = l.a; d < l.b - 0.3; d += 1.25) foreach (float g0 in new[] { 0.35f, 0.85f }) { i++; float r0 = R1(l.x + d, l.y, i); Lay(Math.Min(l.b - 0.3, d + 0.6), 0.9f + 0.3f * r0, 0.08f, 0.04f, g0 + 0.15f * r0, 1.571f + (r0 - 0.5f) * 0.8f, 0.05f); } for (double d = Math.Ceiling(l.a / 2.5) * 2.5; d < l.b; d += 2.5) Lay(d, 1.1f, 0.12f, 0.12f, 0.5f, 0.15f, 0.2f);
     }
 
     // ------------------------------------------------------------ Gras rund um die Kamera

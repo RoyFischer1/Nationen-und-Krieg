@@ -7,7 +7,7 @@ using NationenUndKrieg.Sim;
 namespace NationenUndKrieg;
 
 public class GameConfig { public Nation? Player = Nation.DE; public long Seed = 1939; public MapOptions Map = new(); }
-public enum Mode { None, Fire, Trench, Base, Build }
+public enum Mode { None, Fire, Trench, Base, Build, System }
 
 /// <summary>Eine laufende Partie: Spielschleife, Auswahl, Befehle</summary>
 public partial class Game : Node3D
@@ -56,6 +56,7 @@ public partial class Game : Node3D
         {
             if (rFrom != null && rWorld is Vector3 a && l.Count > 0 && a.DistanceTo(p) > 4) { var g = new List<(double, double, double)>(); rg.Clear(); foreach (var (u, x, y, face, files) in W.PlanFormation(l, a.X, a.Z, p.X, p.Z)) { rg.Add((u, x, y, face)); int n = u.Men.Count(Men.Able); if (n == 0 || Collide.IsVehicle(u)) g.Add((x, y, face)); else for (int i = 0; i < n; i++) { var s = Men.HaltSlot(u, i, n, x, y, face, files); g.Add((s.x, s.y, face)); } } View.Ghosts = g; }
             if (rFrom == null && Mode == Mode.None && W.Phase == "setup" && ShowRange && l.Count == 1 && l[0].Side == W.Player && Input.IsKeyPressed(Key.Alt)) { rg.Clear(); rg.Add((l[0], p.X, p.Z, W.Player == Nation.PL ? Math.PI : 0)); } if (Mode == Mode.Fire) View.MarkAt(p.X, p.Z, 9, 0, new Color(1, 0.35f, 0.2f, 0.9f)); if (Mode == Mode.Trench && lWorld is Vector3 t) { float L = t.DistanceTo(p); for (float d = 0; d < L; d += 3) { var q = t.Lerp(p, d / L); View.MarkAt(q.X, q.Z, 0.9f, 2, new Color(1, 0.85f, 0.4f, 0.9f)); } }
+            if (Mode == Mode.System && lWorld is Vector3 t2) { int gn = l.Count(W.IsEngineer); foreach (var q in W.PlanTrenches(l.FirstOrDefault()?.Side ?? Nation.DE, t2.X, t2.Z, p.X, p.Z, gn)) View.MarkAt((float)q.X, (float)q.Y, q.Kind == World.TW.Trench ? 1.5f : q.Kind == World.TW.Nest ? 1.6f : 2.2f, q.Kind == World.TW.Trench ? 4 : 0, q.Kind == World.TW.Shelter ? new Color(0.5f, 0.85f, 1, 0.9f) : new Color(1, 0.85f, 0.4f, 0.9f), (float)q.A, q.Kind == World.TW.Trench ? 0.5f : 0); }
             if (Mode == Mode.Build) { var s = World.Buildable[BuildKind]; var hq = W.Hq(W.Player ?? Nation.DE); View.MarkAt(p.X, p.Z, (float)s.W / 2, 4, W.CannotPlace(W.Player ?? Nation.DE, BuildKind, p.X, p.Z) == null ? new Color(0.4f, 1, 0.4f, 0.9f) : new Color(1, 0.25f, 0.2f, 0.9f), MathF.Atan2(p.Z - (float)hq.Y, p.X - (float)hq.X) + 1.571f, (float)s.H / 2); }
             if (Mode == Mode.Base) { var z = ZoneAt(p); View.MarkAt(p.X, p.Z, 4, 0, z != null && W.CannotPlaceBase(W.Player ?? Nation.DE, z, p.X, p.Z) == null ? new Color(0.4f, 1, 0.4f, 0.9f) : new Color(1, 0.25f, 0.2f, 0.9f)); }
         }
@@ -73,7 +74,7 @@ public partial class Game : Node3D
             if (b.ButtonIndex == MouseButton.Left)
             {
                 if (b.Pressed) { boxFrom = m; lWorld = Pick(m); return; } if (boxFrom is not Vector2 f) return; boxFrom = null; var bx = Box; Box = null; var p = Pick(m);
-                if (Mode == Mode.Trench) { if (lWorld is Vector3 a && p is Vector3 q) W.OrderTrench(Selected(), a.X, a.Z, q.X, q.Z); Mode = Mode.None; lWorld = null; return; } lWorld = null; if (Mode != Mode.None && p is Vector3 w) { ModeClick(w, shift); return; }
+                if (Mode == Mode.Trench) { if (lWorld is Vector3 a && p is Vector3 q) W.OrderTrench(Selected(), a.X, a.Z, q.X, q.Z); Mode = Mode.None; lWorld = null; return; } if (Mode == Mode.System) { if (lWorld is Vector3 a2 && p is Vector3 q2) { if (W.OrderTrenchSystem(Orderable(), a2.X, a2.Z, q2.X, q2.Z)) Ui.Say("Grabensystem abgesteckt"); else Ui.Say("Linie länger ziehen, mindestens 8 m auf freiem Boden"); } Mode = Mode.None; lWorld = null; return; } lWorld = null; if (Mode != Mode.None && p is Vector3 w) { ModeClick(w, shift); return; }
                 if (bx is Rect2 r) { if (!shift && !ctrl) Sel.Clear(); foreach (var u in W.Units) if (Own(u) && View.Visible_(u) && InRect(u, r)) Sel.Add(u.Id); return; }
                 var hit = UnitAt(m, Own); bool dbl = Time.GetTicksMsec() - lastClick < 330; lastClick = Time.GetTicksMsec(); if (hit == null) { if (!shift && !ctrl) Sel.Clear(); return; } if (dbl) { var full = GetViewport().GetVisibleRect(); foreach (var u in W.Units) if (Own(u) && u.Side == hit.Side && u.Def.Id == hit.Def.Id && InRect(u, full)) Sel.Add(u.Id); return; } if (!shift && !ctrl) Sel.Clear(); if ((shift || ctrl) && Sel.Contains(hit.Id)) Sel.Remove(hit.Id); else Sel.Add(hit.Id); Snd.Click();
             }
@@ -83,7 +84,7 @@ public partial class Game : Node3D
                 if (f.DistanceTo(m) > 9 && a.DistanceTo(q) > 4) { W.OrderFormation(l, a.X, a.Z, q.X, q.Z, shift); return; } bool dbl = Time.GetTicksMsec() - lastR < 380; lastR = Time.GetTicksMsec(); Command(l, m, q, shift, dbl);
             }
         }
-        if (e is InputEventMouseMotion mm && boxFrom is Vector2 s && Mode != Mode.Trench && s.DistanceTo(mm.Position) > 6) Box = new Rect2(s, mm.Position - s).Abs();
+        if (e is InputEventMouseMotion mm && boxFrom is Vector2 s && Mode != Mode.Trench && Mode != Mode.System && s.DistanceTo(mm.Position) > 6) Box = new Rect2(s, mm.Position - s).Abs();
         if (e is InputEventKey { Pressed: true, Echo: false } k) KeyDown(k);
     }
     bool InRect(Unit u, Rect2 r) { bool T(double x, double y) { var p = new Vector3((float)x, G.H((float)x, (float)y) + 0.8f, (float)y); return !Cam.IsPositionBehind(p) && r.HasPoint(Cam.UnprojectPosition(p)); } return T(u.X, u.Y) || u.Men.Any(s => s.State == SS.Ok && T(s.X, s.Y)); }
@@ -109,7 +110,7 @@ public partial class Game : Node3D
         var key = k.PhysicalKeycode; if (key is >= Key.Key0 and <= Key.Key9) { Group((int)(key - Key.Key0), k.CtrlPressed, k.ShiftPressed); return; } if (k.CtrlPressed) { if (key == Key.A) foreach (var u in W.Units) if (Own(u) && u.Def.Category != "log") Sel.Add(u.Id); return; }
         switch (k.Keycode) { case Key.Plus: case Key.KpAdd: Faster(1); return; case Key.Minus: case Key.KpSubtract: Faster(-1); return; }
         switch (key) { case Key.Space: Paused = !Paused; break; case Key.Escape: if (Ui.Data.Visible) Ui.Data.Toggle(); else if (Mode != Mode.None) Mode = Mode.None; else if (Sel.Count > 0) Sel.Clear(); else Ui.ToggleMenu(); break; case Key.F1: Ui.ToggleHelp(); break; case Key.Tab: Ui.ToggleBuy(); break; case Key.M: Snd.Muted = !Snd.Muted; Ui.Say(Snd.Muted ? "Ton aus" : "Ton an"); break; case Key.C: Follow = !Follow; break; case Key.Home: Center(); break; case Key.F10: Ui.Visible = !Ui.Visible; break; case Key.F11: DisplayServer.WindowSetMode(DisplayServer.WindowGetMode() is DisplayServer.WindowMode.Fullscreen ? DisplayServer.WindowMode.Maximized : DisplayServer.WindowMode.Fullscreen); break; case Key.Delete: foreach (int id in Sel.ToList()) W.Sell(id); break; case Key.I: Ui.Data.Toggle(); break; case Key.K: ShowRange = !ShowRange; Ui.Say(ShowRange ? "Schussbereiche an" : "Schussbereiche aus"); break; case Key.J: View.GrassToggle(G); break;
-            case Key.X: case Key.Backspace: Do("stop"); break; case Key.H: Do("hold"); break; case Key.R: Do("run"); break; case Key.G: Do("dig"); break; case Key.T: Do("trench"); break; case Key.F: Do("fire"); break; case Key.B: Do("base"); break; case Key.N: Do("smoke"); break; case Key.V: Do("reverse"); break; case Key.L: Do("leave"); break; case Key.U: Do("unload"); break; }
+            case Key.X: case Key.Backspace: Do("stop"); break; case Key.H: Do("hold"); break; case Key.R: Do("run"); break; case Key.G: Do("dig"); break; case Key.T: Do("trench"); break; case Key.F: Do("fire"); break; case Key.B: Do("base"); break; case Key.N: Do("smoke"); break; case Key.V: Do("reverse"); break; case Key.L: Do("leave"); break; case Key.U: Do("unload"); break; case Key.P: Do("system"); break; }
     }
     static readonly double[] Speeds = { 0.5, 1, 2, 4, 8, 16 }; public void Faster(int d) { int i = Array.IndexOf(Speeds, Speed); Speed = Speeds[Math.Clamp(i + d, 0, Speeds.Length - 1)]; }
     public void Center() { var l = Selected(); if (l.Count == 0) return; Cam.Pivot = new Vector3((float)l.Average(u => u.X), 0, (float)l.Average(u => u.Y)); }
@@ -117,6 +118,6 @@ public partial class Game : Node3D
     public void Do(string a)
     {
         if (a.StartsWith("kind:")) { if (Orderable().Any(W.IsEngineer)) { BuildKind = a[5..]; Mode = Mode.Build; } return; } var l = Orderable(); if (l.Count == 0) return; Snd.Click();
-        switch (a) { case "stop": W.OrderStop(l); break; case "hold": W.SetHoldFire(l, !l.All(u => u.HoldFire)); break; case "run": W.SetRun(l, !l.All(u => u.Run)); break; case "dig": W.OrderDig(l); break; case "trench": if (l.Any(u => !u.Armored)) Mode = Mode.Trench; break; case "fire": if (l.Any(u => u.Indirect)) Mode = Mode.Fire; break; case "base": if (l.Any(W.IsEngineer)) Mode = Mode.Base; break; case "smoke": if (W.OrderSmoke(l) == 0) Ui.Say("keine Nebelhandgranaten"); break; case "leave": W.OrderLeaveHouse(l); break; case "unload": if (W.OrderUnload(l) == 0) Ui.Say("niemand an Bord"); break; case "reverse": foreach (var u in l.Where(u => u.Armored)) { double bx = u.X - Math.Cos(u.Heading) * 60, by = u.Y - Math.Sin(u.Heading) * 60; W.OrderMove(new[] { u }, bx, by); u.Reverse = true; } break; }
+        switch (a) { case "stop": W.OrderStop(l); break; case "hold": W.SetHoldFire(l, !l.All(u => u.HoldFire)); break; case "run": W.SetRun(l, !l.All(u => u.Run)); break; case "dig": W.OrderDig(l); break; case "trench": if (l.Any(u => !u.Armored)) Mode = Mode.Trench; break; case "system": if (l.Any(W.IsEngineer)) Mode = Mode.System; else Ui.Say("braucht Pioniere"); break; case "fire": if (l.Any(u => u.Indirect)) Mode = Mode.Fire; break; case "base": if (l.Any(W.IsEngineer)) Mode = Mode.Base; break; case "smoke": if (W.OrderSmoke(l) == 0) Ui.Say("keine Nebelhandgranaten"); break; case "leave": W.OrderLeaveHouse(l); break; case "unload": if (W.OrderUnload(l) == 0) Ui.Say("niemand an Bord"); break; case "reverse": foreach (var u in l.Where(u => u.Armored)) { double bx = u.X - Math.Cos(u.Heading) * 60, by = u.Y - Math.Sin(u.Heading) * 60; W.OrderMove(new[] { u }, bx, by); u.Reverse = true; } break; }
     }
 }

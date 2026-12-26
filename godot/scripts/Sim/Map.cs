@@ -11,8 +11,12 @@ public struct Hit { public double Lx, Ly, R; public bool Roof; }
 public partial class House { public double X, Y, W, H, A; public string Kind = "house", Style = ""; public double Hp, MaxHp; public bool Ruin, Burnt; public List<Hit> Hits = new(); public double Fire; public double Side; /** Zähler für das Bild: ändert sich bei Schaden */ public int Rev; }
 public class Yard { public double X, Y, A, W, H; public string Kind = ""; }
 public struct Tree { public double X, Y, R; public bool Conifer; }
-public class Barrier { public double X0, Y0, X1, Y1; public string Kind = ""; /** nur Mauerreste ("ruin"): Haus, Wandstück, Höhe in m und Gewicht, das sie umwirft */ public int House = -1, Seg; public double Top = 1.2, Need = 8; }
-public struct Flat { public double X0, Y0, X1, Y1, A; public bool Hedge; }
+public class Barrier
+{
+    public double X0, Y0, X1, Y1; public string Kind = ""; /** Anfang und Länge der ursprünglichen Linie: Steine, Latten und Büsche behalten ihren Platz, wenn ein Stück herausbricht */ public double OX, OY, OL = -1;
+    public Barrier Piece(double a, double b) { double L = Math.Max(1e-6, Math.Sqrt((X1 - X0) * (X1 - X0) + (Y1 - Y0) * (Y1 - Y0))), ux = (X1 - X0) / L, uy = (Y1 - Y0) / L; return new Barrier { X0 = X0 + ux * a, Y0 = Y0 + uy * a, X1 = X0 + ux * b, Y1 = Y0 + uy * b, Kind = Kind, OX = OL < 0 ? X0 : OX, OY = OL < 0 ? Y0 : OY, OL = OL < 0 ? L : OL, House = House, Seg = Seg, Top = Top, Need = Need }; }
+    /** nur Mauerreste ("ruin"): Haus, Wandstück, Höhe in m und Gewicht, das sie umwirft */ public int House = -1, Seg; public double Top = 1.2, Need = 8; }
+public struct Flat { public double X0, Y0, X1, Y1, A; public bool Hedge; /** Trümmer: Art und zugehörige Linie, damit genau die herausgebrochenen Steine und Latten daliegen */ public string? Kind; public double OX, OY, OL, V; }
 public class MapOptions { public int Size = 1200; public bool River = true; public int Towns = 3; /** Zeitraum 1939, 1940 oder 1941; ändert die Karte nicht */ public int Year = 1939; }
 
 public partial class GameMap
