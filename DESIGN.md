@@ -337,3 +337,4 @@ tests         automatische Tests inkl. KI-gegen-KI-Stichprobe
 - **Bild**: umgehängte Gewehre, getragene MG-, Mörser- und Munitionslasten, neues Schieben (Holm, Rad, Seil).
 - **Fahrzeugmodelle** kommen von aussen, Vorgabe in `MODELLE.md`.
 - Nur 3D: Startversorgung 810/860, Männer 145/190 (+12/+13 je Minute), Drużyna 32.
+- Zäune und Mauern enden an der Hauswand (`CutBarriers`). Zwölf Testgefechte mit der Endabstimmung (Karten 41–48, vier davon wiederholt): leichter Vorteil Deutschland.

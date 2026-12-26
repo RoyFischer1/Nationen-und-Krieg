@@ -27,7 +27,7 @@ public partial class World
 
     public World(long seed, Nation? player, MapOptions map, bool realistic = true)
     {
-        Realistic = realistic; Rng = new Rng(seed); Map = GameMap.Generate(seed, map); if (realistic) { Map.Flow = new GameMapRiver(Map); Map.ClearBanks(); Map.Massive(seed); Map.MakeFine(); Map.Furnish(seed); foreach (var h in Map.Houses) h.Split(); Nav = new Nav(this); foreach (var p in Map.Props) if (p.Kind is "stack" or "stones" or "wood") Nav.AddSolid(p.X, p.Y, p.R * 0.9); } Cover = new CoverGrid(Map); if (realistic) FurnishCover(); Player = player;
+        Realistic = realistic; Rng = new Rng(seed); Map = GameMap.Generate(seed, map); if (realistic) { Map.Flow = new GameMapRiver(Map); Map.ClearBanks(); Map.CutBarriers(); Map.Massive(seed); Map.MakeFine(); Map.Furnish(seed); foreach (var h in Map.Houses) h.Split(); Nav = new Nav(this); foreach (var p in Map.Props) if (p.Kind is "stack" or "stones" or "wood") Nav.AddSolid(p.X, p.Y, p.R * 0.9); } Cover = new CoverGrid(Map); if (realistic) FurnishCover(); Player = player;
         Sides = Both.Select(n => new SideState { Points = realistic ? (n == Nation.DE ? 810 : 860) : Rules.StartSupply[(int)n], Men = realistic ? (n == Nation.DE ? 145 : 190) : Rules.StartMen[(int)n], Ai = player != n }).ToArray();
         Map.Zones[0].Base = new Base { Side = Nation.DE, Built = 1 }; Map.Zones[2].Base = new Base { Side = Nation.PL, Built = 1 }; foreach (var z in Map.Zones) RefreshOwner(z); if (Nav != null) foreach (var z in Map.Zones) if (z.Base != null) Nav.AddSolid(z.Site.X, z.Site.Y, 3.8); UpdateFront();
     }

@@ -36,6 +36,15 @@ public partial class GameMap
         }
         HouseGrid = null;
     }
+    /// <summary>Zäune, Hecken und Mauern enden an der Hauswand, statt durch das Haus zu laufen</summary>
+    public void CutBarriers()
+    {
+        HouseGrid = null; for (int i = Barriers.Count - 1; i >= 0; i--)
+        {
+            var b = Barriers[i]; double L = Hyp(b.X1 - b.X0, b.Y1 - b.Y0); int n = Math.Max(2, (int)(L / 0.4)); Pt At(int k) => new(b.X0 + (b.X1 - b.X0) * k / n, b.Y0 + (b.Y1 - b.Y0) * k / n); bool Free(Pt q) => !Collide.HousesNear(this, q.X, q.Y, 1).Any(h => Collide.HouseGap(Houses[h], q.X, q.Y, 0).g < (b.Kind == "hedge" ? 0.5 : 0)); var parts = new List<Barrier>(); int from = -1; bool cut = false;
+            for (int k = 0; k <= n + 1; k++) { bool f = k <= n && Free(At(k)); if (k <= n && !f) cut = true; if (f && from < 0) from = k; if (!f && from >= 0) { if ((k - 1 - from) * L / n > 1) { var a = At(from); var e = At(k - 1); parts.Add(new Barrier { X0 = a.X, Y0 = a.Y, X1 = e.X, Y1 = e.Y, Kind = b.Kind }); } from = -1; } } if (!cut) continue; Barriers.RemoveAt(i); Barriers.InsertRange(i, parts);
+        }
+    }
     /// <summary>einige massive Bauten je Ort: Molkerei, Spritzenhaus, Schule mit Betonwänden</summary>
     public void Massive(long seed) { var r = new Rng(seed * 17 + 5); foreach (var z in Zones) { int n = 0; foreach (var h in Houses.Where(h => h.Kind == "house" && Hyp(h.X - z.X, h.Y - z.Y) < z.R).OrderBy(h => Hyp(h.X - z.X, h.Y - z.Y)).ToList()) if (h.Style == "brick" && n < 3 && (n == 0 || r.Next() < 0.3)) { h.Style = "beton"; h.Hp = h.MaxHp = 230; n++; } } }
 }
