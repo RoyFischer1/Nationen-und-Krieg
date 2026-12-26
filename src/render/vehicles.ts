@@ -121,15 +121,26 @@ function circle(cx: number, cy: number, r: number, n = 10): P3[] {
   return Array.from({ length: n }, (_, i) => ({ x: cx + Math.cos((i / n) * Math.PI * 2) * r, y: cy + Math.sin((i / n) * Math.PI * 2) * r }));
 }
 
-function cross(ctx: CanvasRenderingContext2D, c: { x: number; y: number }, s: number) {
-  // Balkenkreuz 1939: weisses Kreuz (oft nur weisse Balken)
-  ctx.strokeStyle = "#f2f2ee";
-  ctx.lineWidth = Math.max(1.2, s * 0.32);
+/** Weisses Kreuz 1939 in der Ebene der Panzerplatte: map(a, b) bildet a (längs, m) und b (Höhe, m) auf den Bildschirm ab,
+ *  damit das Kreuz mit der Platte verkürzt und geneigt wird. Balken gleich breit, etwa ein Fünftel der Spannweite. */
+function cross(ctx: CanvasRenderingContext2D, map: (a: number, b: number) => { x: number; y: number }, r: number, z: number) {
+  const t = r * 0.2;
+  const P2: [number, number][] = [[-t, r], [t, r], [t, t], [r, t], [r, -t], [t, -t], [t, -r], [-t, -r], [-t, -t], [-r, -t], [-r, t], [-t, t]];
+  const pts = P2.map(([a, b]) => map(a, b));
+  // fast von der Kante gesehen: nicht zeichnen
+  let ar = 0;
+  for (let i = 0; i < pts.length; i++) {
+    const p = pts[i], q = pts[(i + 1) % pts.length];
+    ar += p.x * q.y - q.x * p.y;
+  }
+  if (Math.abs(ar) < 1.5) return;
+  ctx.fillStyle = "rgba(236,234,226,0.92)";
+  ctx.strokeStyle = "rgba(0,0,0,0.25)";
+  ctx.lineWidth = Math.max(0.4, 0.012 * z);
   ctx.beginPath();
-  ctx.moveTo(c.x - s, c.y);
-  ctx.lineTo(c.x + s, c.y);
-  ctx.moveTo(c.x, c.y - s);
-  ctx.lineTo(c.x, c.y + s);
+  pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+  ctx.closePath();
+  ctx.fill();
   ctx.stroke();
 }
 
@@ -802,7 +813,8 @@ function drawTracked(ctx: CanvasRenderingContext2D, cam: Camera, u: VehState, F:
     // Balkenkreuz 1939 an der Aufbauseite
     if (!burnt && u.side === "DE") {
       const ch = (Math.min(...supB.prof.map((p) => p[1])) + supTop) / 2;
-      cross(ctx, P((su.x0 + su.x1) / 2 - 0.15, sd * su.hw * 1.01, ch), 0.12 * z);
+      const cx = (su.x0 + su.x1) / 2 - 0.15, cy = sd * su.hw * 1.01;
+      cross(ctx, (a, b) => P(cx + a, cy, ch + b), Math.min(0.28, (supTop - ch) * 0.8), z);
     }
   }
   // ---- Tankette: zwei Kuppeln, Waffe rechts vorn
@@ -1044,7 +1056,16 @@ function drawTurret(ctx: CanvasRenderingContext2D, cam: Camera, u: VehState, F: 
         ctx.fillRect(c.x - 0.6, c.y - 0.6, Math.max(1, 0.035 * z), Math.max(1, 0.035 * z));
       }
     }
-    if (!burnt && u.side === "DE") cross(ctx, cam.toScreen(TW(cx0 - 0.25, ss * sw * 1.02).x, TW(cx0 - 0.25, ss * sw * 1.02).y, tb + T0.h * 0.45 * E), 0.13 * z);
+    if (!burnt && u.side === "DE") {
+      // auf der Turmseite: die Seite neigt sich mit dem Dachfaktor nach innen
+      const hc0 = tb + T0.h * 0.48 * E;
+      const r = Math.min(0.24, T0.h * 0.34);
+      cross(ctx, (a, b) => {
+        const yw = ss * sideW * (1 - (1 - T0.top) * (0.48 + b / T0.h)) * 1.02;
+        const q = TW(cx0 - 0.25 + a, yw);
+        return cam.toScreen(q.x, q.y, hc0 + b * E);
+      }, r, z);
+    }
   }
   // Antenne an der Wanne
   if (S.antenna && !burnt && z > 5) {
@@ -1191,7 +1212,8 @@ function drawWheeled(ctx: CanvasRenderingContext2D, cam: Camera, u: VehState, F:
   if (near && !burnt && u.side === "DE" && G.turret) {
     const b = G.blocks[G.blocks.length - 1];
     const hh = (Math.min(...b.prof.map((p) => p[1])) + Math.max(...b.prof.map((p) => p[1]))) / 2;
-    cross(ctx, T.P(-1.3, sd * ((b.hw + (b.top ?? b.hw)) / 2 + 0.02), hh), 0.1 * z);
+    const yy = sd * ((b.hw + (b.top ?? b.hw)) / 2 + 0.02);
+    cross(ctx, (a, c) => T.P(-1.3 + a, yy, hh + c), 0.22, z);
   }
   if (G.turret) drawTurret(ctx, cam, u, F, G.turret, E, aim, firing, burnt, near, z, base, dark, G.turret.z, { antenna: G.antenna });
   else if (G.antenna && !burnt && z > 5) {
