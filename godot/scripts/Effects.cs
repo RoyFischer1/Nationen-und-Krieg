@@ -76,13 +76,13 @@ public partial class Effects : Node3D
     void Round(Fx f)
     {
         var kind = (WK)(int)f.R; if (!units.Shown(f)) { if (kind == WK.Rifle || kind is WK.Gun or WK.Howitzer or WK.Mortar) snd.At(kind switch { WK.Rifle => "shot", WK.Mortar => "mortar", _ => "gun" }, V3(f.X0, f.Y0, f.Z0)); return; }
-        var p = V3(f.X0, f.Y0, f.Z0); var d = new Vector3((float)(f.X1 - f.X0), 0, (float)(f.Y1 - f.Y0)).Normalized(); bool big = kind is WK.Gun or WK.Howitzer or WK.Mortar or WK.Auto; if ((f.Hit || kind is WK.Gun or WK.Auto or WK.HeavyMg) && units.Muzzle(f.UnitId, big) is { } m && m.p.DistanceTo(p) < 7) { p = m.p; if (big) d = m.d; }
+        var p = V3(f.X0, f.Y0, f.Z0); var d = new Vector3((float)(f.X1 - f.X0), 0, (float)(f.Y1 - f.Y0)).Normalized(); bool big = kind is WK.Gun or WK.Howitzer or WK.Mortar or WK.Auto; if ((f.Hit || kind is WK.Gun or WK.Auto or WK.HeavyMg) && units.Muzzle(f.UnitId, f.Slot, f.Nr) is { } m && m.p.DistanceTo(p) < 7) { p = m.p; if (big || f.Hit) d = m.d; }
         switch (kind)
         {
             case WK.Rifle: Small(p, d, 1, false); snd.At("shot", p); break; case WK.AtRifle: Small(p, d, 2.1f, false); for (int i = 0; i < 6; i++) Add(g.At(p.X, p.Z) + d * R(0, 1) + RV(0.4f) + Vector3.Up * 0.1f, d + RV(1) + Vector3.Up * 0.5f, R(0.8f, 1.6f), 0.2f, 0.8f, Dust, 0, 2, 0.1f); snd.At("cannon", p); break;
-            case WK.Mg: case WK.HeavyMg: Small(p, d, 1.45f, true); if (r.NextDouble() < 0.7) shells.Add((p - d * 0.6f, d.Cross(Vector3.Up) * R(1, 2.4f) + Vector3.Up * R(1, 2.2f), 0)); if (r.NextDouble() < 0.25) Add(g.At(p.X, p.Z) + d * R(0.2f, 1.2f) + Vector3.Up * 0.08f, d * 1.5f + RV(0.4f), R(0.8f, 1.6f), 0.15f, 0.7f, new Color(Dust, 0.25f), 0, 2, 0.1f); break;
-            case WK.Auto: Muzzle(p, d, 0.38f); units.Kick(f.UnitId, 0.12f); break; case WK.Mortar: Jet(p, d, 1.1f, 0.3f, 0.06f, Fire); Light(p, 5, 14); for (int i = 0; i < 9; i++) Add(p, d * R(2, 7) + RV(0.6f), R(1, 2.6f), 0.2f, R(0.7f, 1.5f), SmokeC, i < 2 ? 1 : 0, 2.6f, 0.2f); snd.At("mortar", p); break;
-            case WK.Howitzer: Muzzle(p, d, 1.6f); units.Kick(f.UnitId, 1); snd.At("gun", p); break; case WK.Gun: Muzzle(p, d, units.Heavy(f.UnitId) ? 1.25f : 0.85f); units.Kick(f.UnitId, 0.6f); snd.At("gun", p); break;
+            case WK.Mg: case WK.HeavyMg: Small(p, d, 1.45f, true); if (f.Hit) units.Kick(f.UnitId, 0, f.Slot, f.Nr); if (r.NextDouble() < 0.7) shells.Add((p - d * 0.6f, d.Cross(Vector3.Up) * R(1, 2.4f) + Vector3.Up * R(1, 2.2f), 0)); if (r.NextDouble() < 0.25) Add(g.At(p.X, p.Z) + d * R(0.2f, 1.2f) + Vector3.Up * 0.08f, d * 1.5f + RV(0.4f), R(0.8f, 1.6f), 0.15f, 0.7f, new Color(Dust, 0.25f), 0, 2, 0.1f); break;
+            case WK.Auto: Muzzle(p, d, 0.38f); units.Kick(f.UnitId, 0.12f, f.Slot, f.Nr); break; case WK.Mortar: Jet(p, d, 1.1f, 0.3f, 0.06f, Fire); Light(p, 5, 14); for (int i = 0; i < 9; i++) Add(p, d * R(2, 7) + RV(0.6f), R(1, 2.6f), 0.2f, R(0.7f, 1.5f), SmokeC, i < 2 ? 1 : 0, 2.6f, 0.2f); snd.At("mortar", p); break;
+            case WK.Howitzer: Muzzle(p, d, 1.6f); units.Kick(f.UnitId, 1, f.Slot, f.Nr); snd.At("gun", p); break; case WK.Gun: Muzzle(p, d, units.Heavy(f.UnitId) ? 1.25f : 0.85f); units.Kick(f.UnitId, 0.6f, f.Slot, f.Nr); snd.At("gun", p); break;
         }
     }
     readonly List<(Vector3 p, Vector3 v, float t)> shells = new();
@@ -106,7 +106,7 @@ public partial class Effects : Node3D
     /// <summary>Flugweg eines Zeitschritts: Leuchtspur hell, übrige Geschosse nur als Hauch</summary>
     void Seg(Fx f)
     {
-        var kind = (WK)(int)f.R; var a = V3(f.X0, f.Y0, f.Z0); var b = V3(f.X1, f.Y1, f.Z1); if (a.DistanceSquaredTo(b) < 0.3f) return; if (f.UnitId != 0) { if (w.Get(f.UnitId) is { } u && !units.Visible_(u)) return; if (kind is WK.Gun or WK.Auto or WK.HeavyMg && units.Muzzle(f.UnitId, kind != WK.HeavyMg) is { } m && m.p.DistanceTo(a) < 7) a = m.p; } bool gun = kind == WK.Gun, mid = kind is WK.Auto or WK.AtRifle, tr = f.Hit; bool de = f.Side == Nation.DE;
+        var kind = (WK)(int)f.R; var a = V3(f.X0, f.Y0, f.Z0); var b = V3(f.X1, f.Y1, f.Z1); if (a.DistanceSquaredTo(b) < 0.3f) return; if (f.UnitId != 0) { if (w.Get(f.UnitId) is { } u && !units.Visible_(u)) return; if (w.Get(f.UnitId) is { } u2 && (u2.Armored || kind is WK.Gun or WK.Auto or WK.HeavyMg) && units.Muzzle(f.UnitId, f.Slot, f.Nr) is { } m && m.p.DistanceTo(a) < 7) a = m.p; } bool gun = kind == WK.Gun, mid = kind is WK.Auto or WK.AtRifle, tr = f.Hit; bool de = f.Side == Nation.DE;
         var c = gun || mid ? new Color(5.5f, 1.7f, 0.2f, 1) : de ? new Color(4.5f, 2.0f, 0.15f, 1) : new Color(5, 1.0f, 0.12f, 1); streaks.Add(new Streak { A = a, B = b, Dur = 0.05f, W = gun ? 0.085f : mid ? 0.05f : tr ? 0.034f : 0.011f, Len = gun ? 13 : mid ? 11 : tr ? 12 : 9, C = tr ? c : new Color(1.6f, 1.35f, 0.95f, kind == WK.Rifle ? 0.30f : 0.16f), Cont = f.UnitId == 0, Last = f.DefId != null });
         if (gun) { float L = a.DistanceTo(b); var d = (b - a) / L; for (float q = 0; q < L; q += 3.5f) Add(a + d * q, RV(0.2f), R(0.25f, 0.5f), 0.06f, 0.24f, new Color(SmokeC, 0.13f), 0, 1); }
     }

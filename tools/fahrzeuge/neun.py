@@ -30,14 +30,21 @@ def modell(id, info=False):
         if info: print('  Glieder', len(pl), n, 'offen', round(float(np.linalg.norm(loop[0] - loop[-1])), 3), 'Teilung', round(step, 3), 'Teile je Glied', len(gg), len(links))
     if 'Turret' in M: f.turm = kit(M['Turret'], M['paint']); f.meta['turret'] = P['Turret'].tolist()
     else: f.turm = Kit(M['paint'])
-    f.rohr = kit(M['Gun'], M['paint']); f.meta['gun'] = P['Gun'].tolist(); f.meta['muzzle'] = P['Muzzle'].tolist()
+    # Maschinengewehre (Turm und Bug) als eigene Teile ausbauen
+    lauf = [e for e in M['Gun'] if e.n in (28, 36) and .30 < e.d[0] < .50 and .035 < e.d[1] < .05 and abs(e.c[1]) > .05] if id not in ('de_pz1',) else []; bug = [e for e in fest if id == 'de_pz38t' and e.n == 44 and .3 < e.d[0] < .45 and abs(e.c[1] + .38) < .03 and e.c[0] > 1.8]
+    f.rohr = kit([e for e in M['Gun'] if id_(e) not in {id_(q) for q in lauf}], M['paint']); f.rohr.mgs = []; f.rohr.fertig = True
+    for e in lauf: a = (e.lo()[0], e.c[1], e.c[2]); q = kit([e], M['paint'], (-a[0], -a[1], -a[2])); q.fertig = True; f.rohr.mgs.append((q, a, float(e.d[0]), 0.0))
+    if bug:
+        e = bug[0]; ids |= {id_(e)}; f.rumpf = kit([e_ for e_ in fest if id_(e_) not in ids], M['paint'], (0, 0, z0)); a = (e.lo()[0], e.c[1], e.c[2]); q = kit([e], M['paint'], (-a[0], -a[1], -a[2])); q.fertig = True; f.rumpf.mgs = [(q, (a[0], a[1], a[2] + z0), float(e.d[0]), 0.0)]
+    f.meta['gun'] = P['Gun'].tolist(); f.meta['muzzle'] = P['Muzzle'].tolist()
     if 'Muzzle2' in P: f.meta['muzzle2'] = P['Muzzle2'].tolist()
     if 'Antenna' in M: f.rumpf.merge(kit(M['Antenna'], M['paint']), None, P['Antenna']); f.rumpf.fertig = True
     f.meta['tracked'] = kette; return f
+LUKE_R = {'de_pz1': .22, 'de_pz2': .24, 'de_pz38t': .26, 'de_pz4': .25, 'pl_7tp': .25, 'pl_wz34': .20, 'pl_tks': .20, 'pl_tks20': .20}
 id_ = __builtins__.id if not isinstance(__builtins__, dict) else __builtins__['id']
 LUKE = {'de_pz1': (-.18, .12, .52), 'de_pz2': (-.28, 0, .53), 'de_pz38t': (-.22, -.30, .70), 'de_pz4': (-.80, 0, 1.0), 'pl_7tp': (-.35, .0, .82), 'de_sdkfz222': (-.25, .1, .30), 'pl_wz34': (-.05, 0, .47), 'pl_tks': (.38, -.30, 1.35), 'pl_tks20': (.38, -.30, 1.35)}
 if __name__ == '__main__':
     os.makedirs(ORT, exist_ok=True); ims = []
     for id in SPEC:
-        f = modell(id, True); f.meta['hatch'] = LUKE[id]; n = f.schreiben(ORT); print(id, 'Dreiecke', n, 'Räder', len(f.parts), [(round(p[2][0], 2), round(p[2][2], 2), round(p[3], 2), len(p[1]) // 3) for p in f.parts if p[4] > 0], os.path.getsize(os.path.join(ORT, id + '.mdl')) // 1000, 'kB'); ims.append(f.bild(None, dist=8.5 if 'pz4' in id else 7.5))
+        f = modell(id, True); f.meta['hatch'] = LUKE[id]; f.meta['luke_r'] = LUKE_R.get(id, .22); f.meta['open'] = id == 'de_sdkfz222'; n = f.schreiben(ORT); print(id, 'Dreiecke', n, 'Räder', len(f.parts), [(round(p[2][0], 2), round(p[2][2], 2), round(p[3], 2), len(p[1]) // 3) for p in f.parts if p[4] > 0], os.path.getsize(os.path.join(ORT, id + '.mdl')) // 1000, 'kB'); ims.append(f.bild(None, dist=8.5 if 'pz4' in id else 7.5))
     import cv2; cv2.imwrite('/tmp/neun.jpg', np.concatenate([np.concatenate(ims[i:i + 3], 1) for i in (0, 3, 6)], 0))

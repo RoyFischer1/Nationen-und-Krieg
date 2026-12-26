@@ -348,7 +348,8 @@ class Fahrzeug:
     def alle(s):
         """alle Teile: (Elternteil, Netz, Lage, Radius, Seite, lenkt)"""
         o = [[0, s.fest, (0, 0, 0), 0, 0, False], [1, s.rumpf, (0, 0, 0), 0, 0, False], [2, s.turm, (0, 0, 0), 0, 0, False], [3, s.rohr, (0, 0, 0), 0, 0, False], [5, s.turm2, (0, 0, 0), 0, 0, False], [6, s.rohr2, (0, 0, 0), 0, 0, False]]
-        return [p for p in o if len(p[1])] + s.parts
+        return [p for p in o if len(p[1])] + s.parts + [[par, q, pos, 0, 0, False, gier] for par, q, pos, L, gier in s.mgs()]
+    def mgs(s): return [(par, q, pos, L, gier) for par, k in ((1, s.rumpf), (2, s.turm), (3, s.rohr), (5, s.turm2), (6, s.rohr2)) for q, pos, L, gier in getattr(k, 'mgs', [])]
     def ort(s, eltern): m = s.meta; t = V(*m.get('turret', (0, 0, 0))); t2 = V(*m.get('turret2', (0, 0, 0))); return {0: V(0, 0, 0), 1: V(0, 0, 0), 2: t, 3: t + V(*m.get('gun', (0, 0, 0))), 4: V(0, 0, 0), 5: t2, 6: t2 + V(*m.get('gun2', (0, 0, 0)))}[eltern]
     def szene(s, mit_kette=True, dreh=0):
         P, N, C = [], [], []
@@ -380,8 +381,14 @@ class Fahrzeug:
             P, N, C = k.get(); lo = P.min(0); sc = max(1e-6, (P.max(0) - lo).max()) / 65535; q = np.round((P - lo) / sc).astype(np.uint16); nn = np.round(N * 127).astype(np.int8); cc = np.concatenate([np.sqrt(np.clip(C[:, :3], 0, 1)) * 255, C[:, 3:] * 255], 1).round().astype(np.uint8)
             row = np.concatenate([q.view(np.uint8).reshape(-1, 6), nn.view(np.uint8), cc], 1); u, inv = np.unique(row, axis=0, return_inverse=True); inv = inv.reshape(-1).astype(np.uint32); T = inv.reshape(-1, 3); T = T[(T[:, 0] != T[:, 1]) & (T[:, 1] != T[:, 2]) & (T[:, 0] != T[:, 2])]
             nets.append({'v': len(u), 'i': int(T.size), 'lo': [round(float(x), 5) for x in lo], 's': float(sc)}); blob.extend(np.ascontiguousarray(u[:, :6]).tobytes()); blob.extend(np.ascontiguousarray(u[:, 6:9]).tobytes()); blob.extend(np.ascontiguousarray(u[:, 9:]).tobytes()); blob.extend(np.ascontiguousarray(T).astype(np.uint32).tobytes()); idx[id(k)] = len(nets) - 1; return idx[id(k)]
-        for par, k, pos, r, sd, st in s.alle(): parts.append({'p': par, 'n': net(k), 'o': [round(float(x), 4) for x in pos], 'r': round(float(r), 4), 's': sd, 'l': bool(st)})
-        m = dict(s.meta); m['parts'] = parts
+        for par, k, pos, r, sd, st, *mg_ in s.alle():
+            if mg_: continue
+            parts.append({'p': par, 'n': net(k), 'o': [round(float(x), 4) for x in pos], 'r': round(float(r), 4), 's': sd, 'l': bool(st)})
+        m = dict(s.meta); m['parts'] = parts; m['mgs'] = [{'p': par, 'o': [round(float(e), 4) for e in pos], 'L': L, 'y': gier, 'n': net(q)} for par, q, pos, L, gier in s.mgs()]
+        lm = getattr(s.turm, 'lukenmass', None) or getattr(s.rumpf, 'lukenmass', None)
+        if 'luke' in m: pass
+        elif lm: m['luke'] = list(lm)
+        elif 'hatch' in m and not m.get('open') and not m.get('ring'): m['luke'] = [*m['hatch'][:3], m.get('luke_r', .23), m.get('luke_art', 'eine')]
         if s.link is not None: m['link'] = net(s.link); m['links'] = s.nlink; m['tc'] = s.tc; m['loop'] = [[round(float(a), 3), round(float(b), 3)] for a, b in s.loop[::2]]
         P, _, _ = s.szene(); body = P[P[:, 2] < 1.2] if len(P[P[:, 2] < 1.2]) else P; m.setdefault('half', round(float(max(body[:, 0].max(), -body[:, 0].min())), 3)); m.setdefault('wide', round(float(np.abs(body[:, 1]).max()), 3)); m.setdefault('rear', round(float(body[:, 0].min()), 3)); m['nets'] = nets; h = json.dumps(m, separators=(',', ':')).encode(); raw = struct.pack('<I', len(h)) + h + bytes(blob)
         with open(os.path.join(ordner, s.id + '.mdl'), 'wb') as f: f.write(gzip.compress(raw, 9, mtime=0))

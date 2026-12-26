@@ -38,6 +38,8 @@ public class Rng
 public class Weapon
 {
     public string Name = ""; public double Range, MinRange, Rof, Acc, He, Ap, Dmg, Supp, Aoe; public bool Indirect, Squad; public double? Ammo;
+    /** Sitz im Fahrzeug: haupt, koax, bug, turm2, heck (Turm), wheck (Wanne); Drehpunkt und Mündung in m */ public string Sitz = ""; public double Cx, Cy, Mx, My, Mz; /** nur 3D-Fassung */ public bool New;
+    /** eigener Schwenkbereich: Mitte gegen Wanne oder Turm, halbe Breite */ public bool Own => Sitz is "bug" or "heck" or "wheck" or "turm2"; public double Arc => Sitz == "bug" ? 0.30 : 0.36;
 }
 
 public class Look { public string Kind = "inf"; public double? Len, Wid; }
@@ -85,7 +87,7 @@ public static class Data
                 Nation = S(e, "nation") == "DE" ? Nation.DE : Nation.PL, Cost = D(e, "cost"), Speed = D(e, "speed"), Vision = D(e, "vision"), Stealth = D(e, "stealth"), Setup = D(e, "setup"),
                 Strength = (int)D(e, "strength"), Crew = (int)D(e, "crew"), ArmorFront = D(ar, "front"), ArmorSide = D(ar, "side"), ArmorTop = D(ar, "top"),
                 Look = new Look { Kind = S(lk, "kind"), Len = N(lk, "len"), Wid = N(lk, "wid") },
-                Weapons = e.GetProperty("weapons").EnumerateArray().Select(w => new Weapon { Name = S(w, "name"), Range = D(w, "range"), MinRange = D(w, "minRange"), Rof = D(w, "rof"), Acc = D(w, "acc"), He = D(w, "he"), Ap = D(w, "ap"), Dmg = D(w, "dmg"), Supp = D(w, "supp"), Aoe = D(w, "aoe"), Indirect = B(w, "indirect"), Squad = B(w, "squad"), Ammo = N(w, "ammo") }).ToArray(),
+                Weapons = e.GetProperty("weapons").EnumerateArray().Select(w => new Weapon { Name = S(w, "name"), Range = D(w, "range"), MinRange = D(w, "minRange"), Rof = D(w, "rof"), Acc = D(w, "acc"), He = D(w, "he"), Ap = D(w, "ap"), Dmg = D(w, "dmg"), Supp = D(w, "supp"), Aoe = D(w, "aoe"), Indirect = B(w, "indirect"), Squad = B(w, "squad"), Ammo = N(w, "ammo"), Sitz = S(w, "sitz"), Cx = D(w, "cx"), Cy = D(w, "cy"), Mx = D(w, "mx"), My = D(w, "my"), Mz = D(w, "mz"), New = B(w, "neu") }).ToArray(),
             };
             u.From = (int)D(e, "von", 1939); u.To = (int)D(e, "bis", 1941); u.Max = (int)D(e, "max"); u.Seats = (int)D(e, "seats"); u.Tons = D(e, "tons"); u.Freq = D(e, "haeufig", 1); u.Hitch = D(e, "hitch"); u.New = B(e, "neu"); u.Radio = D(e, "radio") > 0; u.Observer = D(e, "observer") > 0; u.Command = D(e, "command") > 0;
             if (e.TryGetProperty("box", out var bx)) u.Box = new Hull { H1 = D(bx, "h1"), H2 = D(bx, "h2"), TL = D(bx, "tl"), TW = D(bx, "tw"), TX = D(bx, "tx") };

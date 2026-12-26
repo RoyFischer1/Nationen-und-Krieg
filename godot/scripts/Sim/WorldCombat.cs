@@ -172,7 +172,7 @@ public partial class World
     static double FacingArmor(double sx, double sy, Unit t) => Math.Abs(AngleDiff(Math.Atan2(sy - t.Y, sx - t.X), t.Heading)) < Math.PI / 4 ? t.Def.ArmorFront : t.Def.ArmorSide;
     void UpdateTargets()
     {
-        foreach (var u in Units) { var forced = u.Order == OT.Attack ? Get(u.OrderTarget) : null; foreach (var ws in u.Weapons) { ws.Target = -1; if (ws.W.Indirect) continue; int best = -1; double bs = 0; foreach (var t in Units) { if (t.Side == u.Side || !t.Visible[(int)u.Side]) continue; double d = Hyp(t.X - u.X, t.Y - u.Y); if (d > ws.W.Range) continue; double eff = Effectiveness(ws.W, u, t, d); if (eff <= 0 || !Los(u, t)) continue; double sc = eff / (0.3 + d / ws.W.Range); if (forced == t) sc *= 100; if (sc > bs) { bs = sc; best = t.Id; } } ws.Target = best; } }
+        foreach (var u in Units) { var forced = u.Order == OT.Attack ? Get(u.OrderTarget) : null; foreach (var ws in u.Weapons) { ws.Target = -1; if (ws.W.Indirect) continue; int best = -1; double bs = 0; foreach (var t in Units) { if (t.Side == u.Side || !t.Visible[(int)u.Side]) continue; double d = Hyp(t.X - u.X, t.Y - u.Y); if (d > ws.W.Range) continue; double eff = Effectiveness(ws.W, u, t, d); if (Realistic && ws.W.Own && !InArc(u, ws, t.X, t.Y)) continue; if (eff <= 0 || !Los(u, t)) continue; double sc = eff / (0.3 + d / ws.W.Range); if (forced == t) sc *= 100; if (sc > bs) { bs = sc; best = t.Id; } } ws.Target = best; } }
     }
     void UpdateMorale(Unit u, double dt)
     {
@@ -304,7 +304,7 @@ public partial class World
         double rough = terr == 0 ? 1 : terr == 1 ? 1.6 : 0.3, bump = u.V > 0.5 ? Math.Sin(u.Odo * 1.3 + u.Id) * Math.Sin(u.Odo * 0.37) * 0.012 * rough : 0; Spring(u, a * sgn * 0.03 * dr.Sway + bump * dr.Sway, u.V * sgn * rate * 0.035 * dr.Sway, dt);
         if (u.Armored)
         {
-            bool close = Time - u.LastShotAt < 15; if (!close && Time - u.BtnAt > 1) { u.BtnAt = Time; foreach (var e in Units) { if (e.Side == u.Side || e.Armored || !e.Visible[(int)u.Side] || e.Lorry != null) continue; if (Hyp(e.X - u.X, e.Y - u.Y) < 150) { close = true; break; } } u.InfClose = close; } else if (!close) close = u.InfClose; u.Unbuttoned = !close && !u.CmdrLost;
+            bool close = Time - u.LastShotAt < 15; if (!close && Time - u.BtnAt > 1) { u.BtnAt = Time; foreach (var e in Units) { if (e.Side == u.Side || e.Armored || !e.Visible[(int)u.Side] || e.Lorry != null) continue; if (Hyp(e.X - u.X, e.Y - u.Y) < 150) { close = true; break; } } u.InfClose = close; } else if (!close) close = u.InfClose; { bool open = !close && !u.CmdrLost; if (!Realistic || u.CmdrLost || open != u.Unbuttoned && Time - u.HatchAt > (open ? 7 : 1.5)) { if (open != u.Unbuttoned) u.HatchAt = Time; u.Unbuttoned = open; } }
         }
     }
     static readonly double[] Gears = { 1.6, 3.6, 6.2, 9.5 };
@@ -343,10 +343,19 @@ public partial class World
 
     Pt? AimWant(Unit u)
     {
-        foreach (var ws in u.Weapons) if (ws.Target >= 0 && !ws.W.Indirect) { var t = Get(ws.Target); if (t != null) return new Pt(t.X, t.Y); break; } if (u.Order == OT.Fire) return new Pt(u.OrderX, u.OrderY); if (u.Order == OT.Attack) { var a = Get(u.OrderTarget); if (a != null) return new Pt(a.X, a.Y); } return u.AimPt;
+        foreach (var ws in u.Weapons) if (ws.Target >= 0 && !ws.W.Indirect && !(Realistic && ws.W.Own)) { var t = Get(ws.Target); if (t != null) return new Pt(t.X, t.Y); break; } if (u.Order == OT.Fire) return new Pt(u.OrderX, u.OrderY); if (u.Order == OT.Attack) { var a = Get(u.OrderTarget); if (a != null) return new Pt(a.X, a.Y); } return u.AimPt;
+    }
+    /// <summary>Mitte des eigenen Schwenkbereichs einer Waffe</summary>
+    static double MountDir(Unit u, Weapon w) => w.Sitz switch { "wheck" => u.Heading + Math.PI, "heck" => u.Aim + 2.36, _ => u.Heading };
+    static bool InArc(Unit u, WeaponState ws, double x, double y) { double a = AngleDiff(Math.Atan2(y - u.Y, x - u.X), MountDir(u, ws.W)); return ws.W.Sitz == "turm2" ? a > -1.1 && a < 2.2 : Math.Abs(a) < ws.W.Arc; }
+    /// <summary>Bug-, Heck- und Zweitturmwaffen richten unabhängig vom Hauptturm</summary>
+    void AimMounts(Unit u, double dt)
+    {
+        foreach (var ws in u.Weapons) { if (!ws.W.Own) continue; double mid = MountDir(u, ws.W), want = mid; if (ws.Target >= 0 && Get(ws.Target) is { } t) want = Math.Atan2(t.Y - u.Y, t.X - u.X); double lo = ws.W.Sitz == "turm2" ? -1.2 : -ws.W.Arc, hi = ws.W.Sitz == "turm2" ? 2.3 : ws.W.Arc, off = AngleDiff(ws.Aim, mid), r = (ws.W.Sitz == "turm2" ? 0.5 : 1.3) * dt; off += Clamp(Clamp(AngleDiff(want, mid), lo, hi) - off, -r, r); ws.Aim = mid + Clamp(off, lo, hi); }
     }
     void UpdateAim(Unit u, double dt)
     {
+        if (Realistic && u.Armored) AimMounts(u, dt);
         var dr = u.Def.Drive; bool gun = Men.IsCrew(u) && dr.Arc != null; if (!u.Armored && !gun) return; var p = AimWant(u); void TurnTo(double want, double rate) { u.Aim += Math.Max(-rate * dt, Math.Min(rate * dt, AngleDiff(want, u.Aim))); } double elWant = 0;
         if (p != null && u.Indirect) { double d = Hyp(p.X - u.X, p.Y - u.Y), v0 = dr.V0 ?? 450; elWant = u.Def.Look.Kind == "mortar" ? Math.PI / 2 - 0.5 * Math.Asin(Math.Min(1, 9.81 * d / (211 * 211))) : 0.5 * Math.Asin(Math.Min(1, 9.81 * d * 1.6 / (v0 * v0))); }
         if (u.Armored) { if (dr.Turret > 0) TurnTo(p != null ? Math.Atan2(p.Y - u.Y, p.X - u.X) : u.Heading, dr.Turret); else if (Realistic) { double w0 = p != null ? AngleDiff(Math.Atan2(p.Y - u.Y, p.X - u.X), u.Heading) : 0, off = AngleDiff(u.Aim, u.Heading); if (Math.Abs(w0) > HullArc) w0 = p != null && Math.Abs(w0) < 1.2 ? Math.Sign(w0) * HullArc : 0; off += Clamp(w0 - off, -0.7 * dt, 0.7 * dt); u.Aim = u.Heading + Clamp(off, -HullArc, HullArc); } else u.Aim = u.Heading; return; }

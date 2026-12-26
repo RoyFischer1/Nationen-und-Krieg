@@ -80,7 +80,7 @@ public partial class World
     }
     public Unit Spawn(UnitDef def, Nation side, double x, double y)
     {
-        var u = new Unit(nextId++, def, side, x, y) { SetupLeft = Phase == "setup" ? 0 : def.Setup }; foreach (var ws in u.Weapons) ws.Cooldown = Rng.Range(0, 2); Men.Init(this, u); if (def.Mobility == "foot" && def.Category != "art" && !u.Armored) u.Smoke = 2; u.Real = Realistic; if (Realistic && Men.IsCrew(u)) Men.Place(this, u); Units.Add(u); byId[u.Id] = u; InitTransport(u); return u;
+        var u = new Unit(nextId++, def, side, x, y) { SetupLeft = Phase == "setup" ? 0 : def.Setup }; if (!Realistic) u.Weapons = u.Weapons.Where(q => !q.W.New).ToArray(); foreach (var ws in u.Weapons) { ws.Cooldown = Rng.Range(0, 2); ws.Aim = u.Heading; } Men.Init(this, u); if (def.Mobility == "foot" && def.Category != "art" && !u.Armored) u.Smoke = 2; u.Real = Realistic; if (Realistic && Men.IsCrew(u)) Men.Place(this, u); Units.Add(u); byId[u.Id] = u; InitTransport(u); return u;
     }
     public bool Sell(int id) { var u = Get(id); if (u == null || Phase != "setup") return false; S(u.Side).Points += u.Def.Cost; S(u.Side).Men += u.Def.MenCost; Units.Remove(u); byId.Remove(id); return true; }
     public void StartBattle() { if (Phase != "setup") return; Phase = "battle"; Log("Das Gefecht beginnt. " + PeriodName(Year) + "."); foreach (var z in Map.Zones) RefreshOwner(z); }

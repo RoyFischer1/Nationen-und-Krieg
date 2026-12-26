@@ -25,15 +25,17 @@ def kuppel(k, x, y, z, r, h, luken=2, schlitze=5):
     """Kommandantenkuppel mit Sehschlitzklappen und zweiteiligem Deckel"""
     k.lathe((x, y, z), Z, [(r * 1.06, -.04), (r * 1.06, h * .30), (r, h * .34), (r, h * .86), (r * .94, h), (r * .80, h), (r * .78, h * .97), (0, h * .97)], 32)
     for i in range(schlitze): a = 2 * math.pi * i / schlitze; F = k.frame((x + math.cos(a) * r, y + math.sin(a) * r, z + h * .60), (-math.sin(a), math.cos(a), 0), Z); F.box(-r * .30, r * .30, -h * .17, h * .17, 0, .035); F.box(-r * .22, r * .22, -.010, .010, .033, .037, DARK, 0)
-    F = k.frame((x, y, z + h * .97), X, Y); R = r * .74
-    for s in (-1, 1): k.skin([[(x + math.cos(t) * q, y + s * abs(math.sin(t)) * q + s * .006, z + h * .97 + u) for t in np.linspace(0, math.pi, 12)] for q, u in ((R, 0), (R, .018), (R * .02, .022))], None, False); F.box(-.06, .06, s * R * .55 - .012, s * R * .55 + .012, .02, .045, STEEL)
+    k.lathe((x, y, z + h * .93), Z, [(r * .76, 0), (0, 0)], 24, BLACK); k.lukenmass = (float(x), float(y), float(z + h * .955), float(r * .74), 'zwei')
     return z + h
 def rohr(k, L, r, r0=None, huelse=.3, rh=None, muend=False, col=None, x0=0):
     """Rohr: Rohrhülse, konischer Lauf, Mündung mit Bohrung"""
     r0 = r0 or r * 1.25; rh = rh or r0 * 1.5; k.lathe((x0, 0, 0), X, [(rh * 1.15, 0), (rh * 1.15, .03), (rh, .05), (rh, huelse), (r0, huelse + .02), (r, L - .09), (r * (1.22 if muend else 1.04), L - .08), (r * (1.22 if muend else 1.04), L), (r * .62, L), (r * .62, L - .10), (0, L - .10)], 20, col)
-def mg(k, p, L=.42, r=.022):
-    p = V(*p); k.rod(p, p + X * L * .72, r, DARK, 10); k.rod(p + X * L * .70, p + X * L, r * .55, STEEL, 8)
-    for i in range(4): k.lathe(p + X * L * (.18 + .13 * i), X, [(r * 1.10, 0), (r * 1.10, .012)], 10, DARK)
+def mg(k, p, L=.42, r=.022, gier=0):
+    """Maschinengewehr als eigenes Teil: Drehpunkt p, Mündung L davor; im Spiel schwenkt, zittert und feuert jedes für sich"""
+    q = Kit(k.paint); q.rod((0, 0, 0), X * L * .72, r, DARK, 10); q.rod(X * L * .70, X * L, r * .55, STEEL, 8)
+    for i in range(4): q.lathe(X * L * (.18 + .13 * i), X, [(r * 1.10, 0), (r * 1.10, .012)], 10, DARK)
+    if not hasattr(k, 'mgs'): k.mgs = []
+    k.mgs.append((q, tuple(float(e) for e in p), float(L), float(gier)))
 def turmluke_seite(k, F, u, v, w=.46, h=.42, teil=1):
     F.luke(u - w / 2, u + w / 2, v - h / 2, v + h / 2, .022, teil - 1, False); F.seh(u - (w / 4 if teil == 2 else 0), v + h * .12, .20, .09, .03)
     for e in ((-1, 1) if teil == 2 else (1,)): F.box(u + e * .05 - .02, u + e * .05 + .02, v - h * .22, v - h * .16, .02, .05, STEEL)

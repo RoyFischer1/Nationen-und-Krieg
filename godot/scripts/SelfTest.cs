@@ -1,5 +1,6 @@
 using Godot;
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using NationenUndKrieg.Sim;
 
@@ -98,6 +99,17 @@ public partial class SelfTest : Node
                 var e = W.Spawn(Sim.Data.ById("pl_druzyna"), Nation.PL, cx + 78, cy); e.HoldFire = true; for (int i = 0; i < 420; i++) { u.Visible[1] = e.Visible[0] = true; u.LastShotAt = W.Time - 6; g.Frame(0.05); } View(cx + 1, cy, 2.5f, 9, 0.12f); await Snap("s_" + art); View(cx, cy, 0.6f, 9, 0.12f); await Snap("s_" + art + "2"); int shots = 0; for (int i = 0; i < 400; i++) { e.Visible[0] = true; g.Frame(0.05); shots += W.Shots.Count(q => q.From == u.Id && q.Age < 0.06); } GD.Print($"{art}: Haltungen {string.Join(" ", u.Men.GroupBy(m => m.Stance).OrderBy(q => q.Key).Select(q => $"{q.Key}:{q.Count()}"))} Deckung {string.Join(" ", u.Men.GroupBy(m => m.Cover < 0 ? "-" : W.Cover.Points[m.Cover].Kind).Select(q => q.Key + q.Count()))} Schüsse {shots}, polnische Verluste {e.Men.Count(m => !Men.Able(m))}");
             }
             var sq = W.Units.First(u => u.Side == Nation.DE); for (int i = 0; i < 6; i++) { View(cx, cy, 0.2f, 7, 0.1f); }
+        }
+        if (part is "alles" or "waffen")
+        {
+            // jede Bordwaffe aus ihrem eigenen Rohr; Luken auf und zu
+            g = Host.Start(new GameConfig { Player = Nation.DE, Seed = 41, Map = new MapOptions { Year = 1941 } }); g.Manual = true; await Frames(2); var W = g.W; double cx = 0, cy = 0; for (int k = 0; k < 9000; k++) { double x = 100 + k % 80 * 9, y = 100 + k / 80 * 9; if (Enumerable.Range(0, 12).All(q => W.Map.Clearing(x + q * 10, y, 9) && W.Map.VegAt(x + q * 10, y) < 0.3)) { cx = x; cy = y; break; } } W.StartBattle(); W.S(Nation.PL).Ai = W.S(Nation.DE).Ai = false;
+            foreach (var id in new[] { "de_pz3j", "de_pz38t", "pl_vicka", "pl_wz29", "de_pz1a", "pl_uk_churchill" })
+            {
+                foreach (var o in W.Units.ToList()) o.Dead = true; g.Frame(0.05); var d = Sim.Data.ById(id); var en = M.Enemy(d.Nation); W.Player = d.Nation; var u = W.Spawn(d, d.Nation, cx, cy); u.Heading = u.Aim = u.PH = u.PAim = 0; foreach (var ws in u.Weapons) ws.Aim = 0; var foe = Sim.Data.ById(en == Nation.DE ? "de_schuetzen" : "pl_druzyna"); var t1 = W.Spawn(foe, en, cx + 60, cy + 4); t1.HoldFire = true; if (id is "pl_vicka" or "pl_wz29") { var t2 = W.Spawn(foe, en, id == "pl_wz29" ? cx - 55 : cx + 45, cy + (id == "pl_wz29" ? 3 : 42)); t2.HoldFire = true; if (id == "pl_vicka") { t1.Y -= 40; foreach (var m in t1.Men) m.Y -= 40; } }
+                View(cx, cy, 2.3f, 8.5f, 0.12f); await Snap($"w_{id}_luke0"); for (int i = 0; i < 9; i++) g.Frame(0.05); u.LastShotAt = W.Time; for (int i = 0; i < 12; i++) { u.LastShotAt = W.Time; g.Frame(0.05); } await Snap($"w_{id}_luke1"); var by = new Dictionary<int, int>(); var pics = new HashSet<int>(); for (int i = 0; i < 900; i++) { foreach (var e in W.Units) e.Visible[0] = e.Visible[1] = true; g.Frame(0.05); foreach (var s in W.Shots) if (s.From == u.Id && s.Age < 0.06) { by[s.Slot] = by.GetValueOrDefault(s.Slot) + 1; if (pics.Count < 4 && pics.Add(s.Slot)) { await Snap($"w_{id}_feuer{s.Slot}"); break; } } }
+                GD.Print($"{id}: " + string.Join(", ", u.Weapons.Select((w, i) => $"{w.W.Name} [{w.W.Sitz}] {by.GetValueOrDefault(i)} Schuss")));
+            }
         }
         if (part is "alles" or "graben")
         {
