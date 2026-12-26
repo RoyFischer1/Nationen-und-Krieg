@@ -83,6 +83,17 @@ Keine Namen, Grafiken oder Werte aus Defilade oder Steel Division.
   wartet im Hinterhalt, bis Panzer auf zwei Drittel der Reichweite heran sind. Bild: Kommandant im Luk (deutsche
   Schutzmütze, polnischer Lederhelm, Kopfhörer, schaut sich um), aufgeklappter Lukendeckel, Fahrspuren mit
   Kettenrippen (verblassen in 5 min), Auspuffqualm beim Anfahren.
+- **0.22 Zusammenstösse**: Neues Modul src/sim/collide.ts. Fahrzeuge und Geschütze sind Kapseln (Länge × Breite,
+  Massstab COLL_E = 1,7 wie im Bild), Soldaten Kreise (0,55 m), Pferde grössere Kreise (1,35 m), Häuser Rechtecke.
+  Fahrzeuge schauen voraus (alle 0,15 s), bremsen hinter anderen Fahrzeugen, folgen im Konvoi, weichen nach 2 s
+  (entgegenkommend sofort) rechts aus; fast am Ziel und zugestellt gilt als angekommen; zwei, die sich gegenseitig
+  blockieren, übergehen sich nach 6 s kurz, das Auflösen schiebt sie auseinander. Überlappungen werden jeden Schritt
+  aufgelöst (schwere Panzer werden kaum verschoben). Männer treten vor Fahrzeugen zur Seite, Fahrzeuge fahren bei
+  Männern vor sich im Schritttempo. Männer halten Abstand zueinander (zehnmal pro Sekunde). Häuser: Wegsuche für
+  Fahrzeuge und Geschütze legt Umwegpunkte neben Häuser, Fahrzeuge werden an Wänden entlanggeschoben, ohne
+  Fortschritt wird neu geplant bzw. zurückgesetzt; Männer kommen nur in ein Haus, wenn sie es besetzen (Deckungsplatz
+  darin). Ruinen sind Schutt und befahrbar. Die doppelten Fahrspuren aus 0.21 sind entfernt (effects.ts hatte
+  bereits Spuren).
 - **0.17 Fahrzeuge lesbarer**: Stärkeres Licht (Dach hell, Sonnenseite mittel, Schattenseite deutlich dunkler),
   Seitenwände mit Verlauf nach unten und Schmutz in Bodennähe, helle Oberkanten an Dachflächen und Turmdach, feine
   Körnung, Lüftungsgitter als Rahmen mit feinen Lamellen statt grober Streifen, Schalldämpfer dunkel. Jedes Fahrzeug

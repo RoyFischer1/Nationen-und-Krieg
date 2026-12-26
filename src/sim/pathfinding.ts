@@ -10,6 +10,7 @@
 
 import type { Mobility } from "../data/types";
 import { SPEED_FACTOR, type GameMap, type Point } from "./map";
+import { houseGap, housesNear } from "./collide";
 
 class Heap {
   private items: number[] = [];
@@ -123,7 +124,63 @@ export function findPath(m: GameMap, mob: Mobility, from: Point, to: Point): Poi
   if (pts.length && f[m.terrain[goal]] > 0 && clampC(to.x / m.cell, m.w) === g[0] && clampC(to.y / m.cell, m.h) === g[1]) {
     pts[pts.length - 1] = { x: to.x, y: to.y };
   }
-  return smooth(m, f, pts);
+  // genauer Startpunkt statt Mitte der Startzelle (sonst führt das erste Stück unter Umständen ums Haus herum zurück)
+  if (pts.length > 1 && f[m.terrain[start]] > 0) pts[0] = { x: from.x, y: from.y };
+  const sm = smooth(m, f, pts);
+  return mob === "foot" || mob === "horse" ? sm : aroundHouses(m, f, sm, mob === "towed" ? 3 : 4.5);
+}
+
+/**
+ * Fahrzeuge und Geschütze: Teilstücke, die durch ein Haus führen, bekommen Umweg-Punkte neben dem Haus
+ * (auf der Seite, auf der die Linie ohnehin vorbeigeht). clear = halbe Fahrzeugbreite plus Abstand.
+ */
+function aroundHouses(m: GameMap, f: number[], pts: Point[], clear: number): Point[] {
+  if (!m.houses.length) return pts;
+  const hit = (a: Point, b: Point): number => {
+    const d = Math.hypot(b.x - a.x, b.y - a.y);
+    const near = housesNear(m, (a.x + b.x) / 2, (a.y + b.y) / 2, d / 2 + clear + 2);
+    if (!near.length) return -1;
+    const n = Math.max(1, Math.ceil(d / 1.5));
+    for (let i = 0; i <= n; i++) {
+      const x = a.x + ((b.x - a.x) * i) / n, y = a.y + ((b.y - a.y) * i) / n;
+      for (const k of near) if (houseGap(m.houses[k], x, y, clear).g < 0) return k;
+    }
+    return -1;
+  };
+  const passable = (p: Point) => {
+    const cx = Math.min(m.w - 1, Math.max(0, Math.floor(p.x / m.cell))), cy = Math.min(m.h - 1, Math.max(0, Math.floor(p.y / m.cell)));
+    if (f[m.terrain[cy * m.w + cx]] <= 0) return false;
+    for (const k of housesNear(m, p.x, p.y, clear + 2)) if (houseGap(m.houses[k], p.x, p.y, clear).g < 0) return false;
+    return true;
+  };
+  const out = pts.slice();
+  const used = new Map<number, number>();
+  for (let guard = 0, i = 0; i < out.length - 1 && guard < 40; guard++) {
+    const k = hit(out[i], out[i + 1]);
+    if (k < 0 || (used.get(k) ?? 0) >= 2) {
+      i++;
+      continue;
+    }
+    used.set(k, (used.get(k) ?? 0) + 1);
+    const h = m.houses[k];
+    const a = out[i], b = out[i + 1];
+    const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy) || 1;
+    const nx = -dy / L, ny = dx / L;
+    // ein Umwegpunkt seitlich neben dem Haus, auf der Seite, auf der die Linie ohnehin vorbeigeht
+    const side0 = (h.x - a.x) * nx + (h.y - a.y) * ny > 0 ? -1 : 1;
+    const R = Math.hypot(h.w, h.h) / 2 + clear + 3;
+    let done = false;
+    for (const side of [side0, -side0]) {
+      const p1 = { x: h.x + nx * side * R, y: h.y + ny * side * R };
+      if (passable(p1)) {
+        out.splice(i + 1, 0, p1);
+        done = true;
+        break;
+      }
+    }
+    if (!done) i++;
+  }
+  return out;
 }
 
 /** Entfernt Zwischenpunkte, solange die Abkürzung nicht durch langsameres Gelände führt. */

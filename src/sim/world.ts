@@ -16,6 +16,7 @@ import { CoverGrid } from "./cover";
 import { able, blast, diveAway, fireMen, initMen, isCrew, placeMen, shootSoft, updateMen, type Soldier, type Work } from "./soldiers";
 import { Rng } from "./rng";
 import { drive, type Drive } from "../data/drive";
+import { bodyOf, freeAhead, houseAhead, houseGap, housesNear, pointGap, resolve, type Body } from "./collide";
 
 export const RULES = {
   /** Versorgung zu Beginn. Die Wehrmacht hat mehr Material, Polen mehr Männer */
@@ -109,7 +110,7 @@ export class Unit {
   strength: number;
   supp = 0;
   state: UnitState = "ok";
-  path: Point[] = [];
+  path: (Point & { detour?: boolean })[] = [];
   order: Order = { type: "none" };
   weapons: WeaponState[];
   setupLeft = 0;
@@ -181,6 +182,21 @@ export class Unit {
   cmdrLost = false;
   btnAt = 0;
   infClose = false;
+  /** wie lange ein Fahrzeug schon hinter einem Hindernis bzw. vor einer Hauswand wartet */
+  blockedT = 0;
+  houseT = 0;
+  progD = Infinity;
+  progP: Point | null = null;
+  ghostId = -1;
+  lookAt = 0;
+  lookRev = false;
+  lookOdo = 0;
+  lookFa: { free: number; who: Body | null } = { free: 99, who: null };
+  lookHa: { free: number; k: number } = { free: 99, k: -1 };
+  detourTry = 0;
+  ghostUntil = 0;
+  menAt = 0;
+  menAhead = false;
   /** fährt rückwärts; reverse = von der KI erzwungen (Front zum Feind) */
   reversing = false;
   reverse = false;
@@ -323,6 +339,9 @@ export class World {
   smokes: Smoke[] = [];
   /** Fahrspuren im Gelände */
   ruts: Rut[] = [];
+  /** Kollisionskörper der Fahrzeuge und Geschütze zu Beginn des Schritts */
+  collBodies: Body[] = [];
+  private collAcc = 0;
   grenades: Grenade[] = [];
   messages: { t: number; text: string; side: Nation | null }[] = [];
   private nextId = 1;
@@ -751,6 +770,12 @@ export class World {
       this.updateTargets();
     }
 
+    this.collBodies = [];
+    for (const u of this.units) {
+      if (u.dead) continue;
+      const b = bodyOf(u);
+      if (b) this.collBodies.push(b);
+    }
     for (const u of this.units) {
       if (u.dead) continue;
       this.updateMorale(u, dt);
@@ -765,12 +790,18 @@ export class World {
       }
     }
 
+    // niemand fährt oder läuft durch einen anderen
+    // Männer zehnmal pro Sekunde, Fahrzeuge in jedem Schritt
+    this.collAcc += dt;
+    const menNow = this.collAcc >= 0.099;
+    resolve(this.units, this.map, dt, (s, hi) => s.cover >= 0 && this.cover.points[s.cover]?.house === hi, menNow, this.collAcc);
+    if (menNow) this.collAcc = 0;
+
     this.zoneTimer -= dt;
     if (this.zoneTimer <= 0) {
       this.zoneTimer = 1;
       this.crews();
       this.tankFear();
-      while (this.ruts.length && this.time - this.ruts[0].t > 300) this.ruts.shift();
       this.updateMoraleSides();
       this.refill();
     }
@@ -1316,7 +1347,13 @@ export class World {
       const dx = p.x - u.x, dy = p.y - u.y;
       const dist = Math.hypot(dx, dy);
       let rest = dist;
-      for (let i = 1; i < u.path.length; i++) rest += Math.hypot(u.path[i].x - u.path[i - 1].x, u.path[i].y - u.path[i - 1].y);
+      for (let i = 1; i < Math.min(u.path.length, 6); i++) rest += Math.hypot(u.path[i].x - u.path[i - 1].x, u.path[i].y - u.path[i - 1].y);
+      if (u.path.length > 6) rest += 200;
+      // Wegpunkt im Haus (z. B. Ziel auf ein Haus geklickt): überspringen bzw. davor anhalten
+      if (u.path.length > 1 && housesNear(this.map, p.x, p.y, 8).some((k) => houseGap(this.map.houses[k], p.x, p.y, 2).g < 0)) {
+        u.path.shift();
+        return;
+      }
       // Rückwärts: kurzes Stück nach hinten oder von der KI befohlen (Front bleibt beim Feind)
       const toP = Math.atan2(dy, dx);
       const wantRev = u.reverse || (Math.abs(angleDiff(toP, u.heading)) > 2.3 && rest < 70);
@@ -1359,6 +1396,107 @@ export class World {
         if (t) turnWant = Math.atan2(t.y - u.y, t.x - u.x);
       }
     }
+    // Vorausschau: hinter einem Fahrzeug oder Geschütz abbremsen; wer länger festsitzt, weicht rechts aus
+    const me = bodyOf(u);
+    if (me && (vt > 0 || u.v > 0.05)) {
+      const dir = u.reversing ? u.heading + Math.PI : u.heading;
+      const look = (u.v * u.v) / (2 * dr.brake) + 5;
+      // Vorausschau alle 0,15 s neu; dazwischen um die gefahrene Strecke verkürzt
+      if (this.time >= u.lookAt || u.lookRev !== u.reversing) {
+        u.lookAt = this.time + 0.15;
+        u.lookRev = u.reversing;
+        u.lookOdo = u.odo;
+        u.lookFa = freeAhead(me, this.collBodies, dir, look);
+        u.lookHa = houseAhead(me, this.map, dir, look);
+      }
+      const moved = Math.abs(u.odo - u.lookOdo);
+      const fa0 = u.lookFa.who ? { free: Math.max(0, u.lookFa.free - moved), who: u.lookFa.who } : u.lookFa;
+      // Verklemmt (zwei Wagen blockieren sich gegenseitig): dieses eine Hindernis kurz übergehen, das Auflösen schiebt sie auseinander
+      const fa = fa0.who && this.time < u.ghostUntil && fa0.who.id === u.ghostId ? { free: look, who: null } : fa0;
+      // Hauswand voraus: abbremsen und einen neuen Weg um das Haus suchen; klappt das nicht, ein Stück zurück
+      const ha = u.lookHa.k >= 0 ? { free: Math.max(0, u.lookHa.free - moved), k: u.lookHa.k } : u.lookHa;
+      // Hauswand voraus: langsam heran, die Wand schiebt das Fahrzeug seitlich entlang (siehe resolve)
+      if (ha.k >= 0) vt = Math.min(vt, Math.max(1.2, Math.sqrt(2 * dr.brake * Math.max(0, ha.free - 0.4))));
+      // kein Fortschritt zum nächsten Wegpunkt: neu planen, später ein Stück zurücksetzen und neu planen
+      if (u.path.length) {
+        const dNow = Math.hypot(u.path[0].x - u.x, u.path[0].y - u.y);
+        if (dNow < u.progD - 1 || u.path[0] !== u.progP) {
+          u.progD = dNow;
+          u.progP = u.path[0];
+          u.houseT = 0;
+        } else u.houseT += dt;
+        if (u.houseT > 4 && this.time >= u.repathAt && this.time >= u.immobUntil) {
+          u.repathAt = this.time + 3;
+          const goal = u.path[u.path.length - 1];
+          if (u.houseT > 9) {
+            const bx = u.x - Math.cos(dir) * 8, by = u.y - Math.sin(dir) * 8;
+            this.setPath(u, goal);
+            u.path.unshift({ x: bx, y: by });
+            u.houseT = 0;
+          } else this.setPath(u, goal);
+          u.progD = Infinity;
+        }
+      }
+      if (fa.who) {
+        vt = Math.min(vt, Math.sqrt(2 * dr.brake * Math.max(0, fa.free - 0.6)));
+        const other = fa.who.id >= 0 ? this.get(fa.who.id) : undefined;
+        const otherStill = fa.who.id < 0 || !other || other.v < 0.5;
+        u.blockedT = Math.max(0, u.blockedT + (vt < 0.4 ? dt : -dt));
+        // entgegenkommend? Dann beide sofort rechts ausweichen
+        const headOn = !!other && other.v > 0.5 && Math.cos(angleDiff(other.reversing ? other.heading + Math.PI : other.heading, dir)) < -0.5;
+        // fast am Ziel und zugestellt: hier ist gut genug (Parkplatz am Depot, Sammelraum)
+        const goal = u.path[u.path.length - 1];
+        if (goal && u.blockedT > 2.5 && Math.hypot(goal.x - u.x, goal.y - u.y) < me.a + me.r + 22) {
+          u.path = [];
+          if (u.order.type === "move") u.order = { type: "none" };
+          u.blockedT = 0;
+        } else if (u.blockedT > 6) {
+          u.ghostId = fa.who.id;
+          u.ghostUntil = this.time + 5;
+          u.blockedT = 0;
+        } else if (u.path.length && !u.path[0].detour && u.blockedT > (headOn ? 0.6 : otherStill ? 2 : 4) && this.time >= u.detourTry) {
+          u.detourTry = this.time + 3;
+          const o = fa.who;
+          const off = me.r + o.r + Math.max(o.a, me.a) * 0.6 + 2;
+          const past = o.a + o.r + me.a + me.r + 3;
+          const ca = Math.cos(dir), sa = Math.sin(dir);
+          for (const side of [1, -1]) {
+            // rechts vorbei (Rechtsverkehr), sonst links
+            const rx = -sa * side, ry = ca * side;
+            const p1 = { x: o.x + rx * off - ca * (o.a * 0.5), y: o.y + ry * off - sa * (o.a * 0.5) };
+            const p2 = { x: o.x + rx * off + ca * past, y: o.y + ry * off + sa * past };
+            const ok = (p: Point) =>
+              SPEED_FACTOR[u.def.mobility][terrainAt(this.map, p.x, p.y)] > 0 &&
+              !this.collBodies.some((b) => b.id !== u.id && b.id !== o.id && Math.hypot(b.x - p.x, b.y - p.y) < b.a + b.r + me.r) &&
+              !housesNear(this.map, p.x, p.y, me.r + 3).some((k) => houseGap(this.map.houses[k], p.x, p.y, me.r + 1).g < 0);
+            if (ok(p1) && ok(p2)) {
+              u.reversing = false;
+              u.path.unshift({ ...p1, detour: true }, { ...p2, detour: true });
+              break;
+            }
+          }
+        }
+      } else u.blockedT = Math.max(0, u.blockedT - dt);
+      // eigene oder fremde Männer vor dem Fahrzeug: im Schritttempo, damit sie zur Seite gehen können
+      if (vt > 2 && me && this.time >= u.menAt) {
+        u.menAt = this.time + 0.3;
+        let men = false;
+        for (const o of this.units) {
+          if (o.dead || o === u || !o.men.length || Math.abs(o.x - u.x) > 45 || Math.abs(o.y - u.y) > 45) continue;
+          for (const m of o.men) {
+            if (m.state !== "ok") continue;
+            const ahead = (m.x - u.x) * Math.cos(dir) + (m.y - u.y) * Math.sin(dir);
+            if (ahead < 0 || ahead > me.a + me.r + 8) continue;
+            if (pointGap(me, m.x, m.y, 0.5).g < 2.5) { men = true; break; }
+          }
+          if (men) break;
+        }
+        u.menAhead = men;
+      }
+      if (u.menAhead && vt > 2) {
+        vt = 2;
+      }
+    }
     // Geschwindigkeit: Trägheit, im weichen Gelände zieht der Motor schwächer
     const accel = dr.acc * (0.45 + 0.55 * tf);
     const v0 = u.v;
@@ -1398,12 +1536,6 @@ export class World {
         }
       }
       u.odo += step * sgn;
-      // Fahrspur alle 2 m
-      if (Math.floor(u.odo / 2) !== Math.floor((u.odo - step * sgn) / 2) && terr !== 3 && terr !== 5) {
-        const halfW = u.def.look.kind === "moto" ? 0 : (u.def.look.wid ?? 2.2) * 0.38;
-        this.ruts.push({ x: u.x, y: u.y, a: u.heading, w: halfW, t: this.time, track: tracked });
-        if (this.ruts.length > 5000) this.ruts.splice(0, 500);
-      }
     }
     u.acc = a;
     u.moving = (u.path.length > 0 && !immob) || u.v > 0.3;

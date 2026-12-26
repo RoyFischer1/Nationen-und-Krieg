@@ -1132,40 +1132,6 @@ export function drawIsoScene(ctx: CanvasRenderingContext2D, cam: Camera, w: Worl
       ctx.stroke();
     }
   }
-  // Fahrspuren: Ketten drücken zwei breite, gerippte Bahnen in den Boden, Räder schmalere
-  if (w.ruts.length) {
-    ctx.lineCap = "butt";
-    for (const r of w.ruts) {
-      if (!inB(r.x, r.y, 4)) continue;
-      const age = w.time - r.t;
-      const al = Math.max(0, 0.2 * (1 - age / 300));
-      if (al < 0.02) continue;
-      const ca = Math.cos(r.a), sa = Math.sin(r.a);
-      const wd = r.w * E_VEH;
-      ctx.strokeStyle = `rgba(52,42,28,${al})`;
-      ctx.lineWidth = (r.track ? 0.32 : 0.2) * E_VEH;
-      ctx.beginPath();
-      for (const s2 of wd > 0 ? [-1, 1] : [0]) {
-        const ox = -sa * wd * s2, oy = ca * wd * s2;
-        ctx.moveTo(r.x + ox - ca * 1.1, r.y + oy - sa * 1.1);
-        ctx.lineTo(r.x + ox + ca * 1.1, r.y + oy + sa * 1.1);
-      }
-      ctx.stroke();
-      if (r.track && z > 4) {
-        // Querrippen der Kettenglieder
-        ctx.strokeStyle = `rgba(35,28,18,${al * 0.8})`;
-        ctx.lineWidth = 0.05 * E_VEH;
-        ctx.beginPath();
-        for (const s2 of [-1, 1]) for (let k = -2; k <= 2; k++) {
-          const cx = r.x - sa * wd * s2 + ca * k * 0.45, cy = r.y + ca * wd * s2 + sa * k * 0.45;
-          ctx.moveTo(cx + sa * 0.16 * E_VEH, cy - ca * 0.16 * E_VEH);
-          ctx.lineTo(cx - sa * 0.16 * E_VEH, cy + ca * 0.16 * E_VEH);
-        }
-        ctx.stroke();
-      }
-    }
-    ctx.lineCap = "round";
-  }
   // Trichter, Erdarbeiten, Gefallene
   for (const f of w.fx) {
     if (f.kind !== "crater" || w.time < f.t0 || !inB(f.x0, f.y0, 5)) continue;
