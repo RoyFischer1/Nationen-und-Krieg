@@ -44,6 +44,8 @@ jobs:
           "$G" --headless --export-release Windows build/NationenUndKrieg.exe
           test -s build/NationenUndKrieg.exe
           ls -la build
+          # alles muss in der einen EXE stecken, damit sie auch direkt aus der ZIP startet
+          test "$(ls build | wc -l)" = 1
       - uses: actions/upload-artifact@v4
         with:
           name: nationen-und-krieg-windows

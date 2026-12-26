@@ -3,7 +3,7 @@
 Testszene für den Umstieg vom Browser auf Godot 4.8 (.NET, C#). Das Browserspiel im Hauptordner bleibt davon unberührt.
 
 **Öffnen:** Godot 4.8 .NET und das .NET 10 SDK installieren, in der Projektliste «Importieren», diese `project.godot` wählen, dann F5.
-**Ohne Godot:** GitHub, Actions, «Godot-Probe (Windows)», neuester Lauf, Artefakt `nationen-und-krieg-windows` laden, ganz entpacken, `NationenUndKrieg.exe` starten.
+**Ohne Godot:** GitHub, Actions, «Godot-Probe (Windows)», neuester Lauf, Artefakt `nationen-und-krieg-windows` laden, `NationenUndKrieg.exe` starten (eine einzige Datei, weder Godot noch .NET nötig).
 
 | Datei | Inhalt |
 |---|---|
