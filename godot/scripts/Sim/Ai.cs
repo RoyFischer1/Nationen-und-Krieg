@@ -11,23 +11,23 @@ namespace NationenUndKrieg.Sim;
 /// </summary>
 public partial class Ai
 {
-    static readonly Dictionary<string, double> Mix = new() { ["inf"] = 0.4, ["sup"] = 0.16, ["at"] = 0.12, ["recon"] = 0.06, ["tank"] = 0.18, ["art"] = 0.08, ["log"] = 0 };
+    static readonly Dictionary<string, double> Mix = new() { ["inf"] = 0.4, ["sup"] = 0.16, ["at"] = 0.12, ["recon"] = 0.06, ["tank"] = 0.18, ["art"] = 0.08, ["log"] = 0, ["fuehr"] = 0.03, ["trans"] = 0.06 };
     class Wave { public Pt At = null!; public double Since = -1; }
     readonly World w; public readonly Nation Side; double timer, nextBuy; int turn; readonly Dictionary<string, Wave> waves = new(); Nation En => Enemy(Side);
     public Ai(World world, Nation side) { w = world; Side = side; }
 
     UnitDef? PickDef()
     {
-        var defs = w.DefsFor(Side).Where(d => w.CannotBuy(Side, d) == null).ToList(); if (defs.Count == 0) return null; var own = w.Units.Where(u => u.Side == Side && u.Lorry == null).ToList();
+        var own = w.Units.Where(u => u.Side == Side && u.Lorry == null).ToList(); int nt = own.Count(u => u.Def.Category == "trans"), nf = own.Count(u => u.Def.Category == "fuehr"); var defs = w.DefsFor(Side).Where(d => w.CannotBuy(Side, d) == null && !(d.Category == "trans" && nt >= 4) && !(d.Category == "fuehr" && nf >= 1)).ToList(); if (defs.Count == 0) return null;
         if (w.Map.Zones.Any(z => z.Base == null || (z.Base.Side == Side && z.Base.Built < 1)) && !own.Any(w.IsEngineer)) { var e = defs.Find(d => d.Fn == "UCE---"); if (e != null) return e; }
         double total = own.Sum(u => u.Def.Cost) + 1; var cats = defs.Select(d => d.Category).Distinct().ToList(); var ws = cats.Select(c => Math.Max(0.02, Mix[c] - own.Where(u => u.Def.Category == c).Sum(u => u.Def.Cost) / total + 0.05)).ToList();
-        double r = w.Rng.Next() * ws.Aggregate(0.0, (a, b) => a + b); string cat = cats[0]; for (int i = 0; i < cats.Count; i++) { r -= ws[i]; if (r <= 0) { cat = cats[i]; break; } } return w.Rng.Pick(defs.Where(d => d.Category == cat).ToList());
+        double r = w.Rng.Next() * ws.Aggregate(0.0, (a, b) => a + b); string cat = cats[0]; for (int i = 0; i < cats.Count; i++) { r -= ws[i]; if (r <= 0) { cat = cats[i]; break; } } var pick = defs.Where(d => d.Category == cat).ToList(); if (!w.Realistic) return w.Rng.Pick(pick); double Fq(UnitDef d) => d.Freq * (d.Category is "tank" or "at" && w.Year > 1939 && d.Armored && d.Weapons.Max(q => q.Ap) < 24 + 12 * (w.Year - 1939) ? 0.35 : 1); double fr = w.Rng.Next() * pick.Sum(Fq); foreach (var d in pick) { fr -= Fq(d); if (fr <= 0) return d; } return pick[^1];
     }
     public void Deploy() { double keep = w.S(Side).Points * 0.25; int guard = 0; while (w.S(Side).Points > keep && guard++ < 60) { var d = PickDef(); if (d == null || w.S(Side).Points - d.Cost < keep * 0.5) break; w.Buy(Side, d.Id); } }
 
     public void Tick(double dt)
     {
-        if (w.Phase != "battle") return; timer -= dt; if (timer > 0) return; int slot = -1; if (w.Realistic) { timer = 0.2; slot = turn++ % 10; } else timer = 2; if (slot <= 0) Spend(); var own = w.Units.Where(u => u.Side == Side && u.Lorry == null && u.Def.Category != "log").ToList(); if (slot <= 0) { Ambush(own); Launch(own); if (w.Realistic) Defend(own); }
+        if (w.Phase != "battle") return; timer -= dt; if (timer > 0) return; int slot = -1; if (w.Realistic) { timer = 0.2; slot = turn++ % 10; } else timer = 2; if (slot <= 0) Spend(); var own = w.Units.Where(u => u.Side == Side && u.Lorry == null && u.Def.Category != "log").ToList(); if (w.Realistic) { if (slot <= 0) Haul(own); own.RemoveAll(u => u.Def.Category == "trans" || u.MountId > 0); } if (slot <= 0) { Ambush(own); Launch(own); if (w.Realistic) Defend(own); }
         foreach (var u in own)
         {
             if (slot >= 0 && u.Id % 10 != slot) continue;
@@ -35,9 +35,15 @@ public partial class Ai
             if (u.Path.Count == 0 && !u.Armored && u.Dig == null && !u.Ai.Dug && u.Ai.Task.StartsWith("garrison")) { w.OrderDig(new[] { u }); u.Ai.Dug = true; } if (u.Ai.Task == "" || w.Time > u.Ai.Until || !Valid(u)) Assign(u, own);
         }
     }
+    UnitDef? saving; double saveTill;
+    /// <summary>erst entscheiden, was die Truppe braucht, dann darauf sparen; sonst reicht es immer nur für das Billigste</summary>
+    UnitDef? Plan()
+    {
+        var st = w.S(Side); double p = st.Points; st.Points = 1e6; try { return PickDef(); } finally { st.Points = p; }
+    }
     void Spend()
     {
-        if (w.Time < nextBuy) return; var d = PickDef(); if (d == null || w.S(Side).Points < d.Cost + 20) return; var e = w.Hq(En); w.Train(Side, d.Id, w.Producers(Side, d).OrderBy(a => Hyp(a.X - e.X, a.Y - e.Y)).First().Key); nextBuy = w.Time + w.Rng.Range(6, 15);
+        if (w.Time < nextBuy) return; if (w.Realistic && (saving == null || w.Time > saveTill || w.CannotBuy(Side, saving) is { } no && no != "zu wenig Versorgung")) { saving = Plan(); saveTill = w.Time + 100; } var d = w.Realistic ? saving : PickDef(); if (d == null || w.S(Side).Points < d.Cost + (w.Realistic ? 5 : 20)) return; saving = null; var e = w.Hq(En); w.Train(Side, d.Id, w.Producers(Side, d).OrderBy(a => Hyp(a.X - e.X, a.Y - e.Y)).First().Key); nextBuy = w.Time + w.Rng.Range(6, 15);
     }
     static bool Battered(Unit u) => u.Def.Category != "art" && (u.Armored ? u.Ratio < 0.4 : u.Men.Count > 3 && (double)u.Men.Count(Men.Able) / u.Men.Count < (u.Real ? 0.5 : 0.4));
     void Withdraw(Unit u)
@@ -73,7 +79,7 @@ public partial class Ai
         var m = w.Map; var rng = w.Rng; u.Ai.Until = w.Time + rng.Range(35, 60); var hq = w.Hq(Side); var held = m.Zones.Where(z => z.Owner == Side).ToList(); double Front(Zone p) { double d = Hyp(p.X - hq.X, p.Y - hq.Y); foreach (var z in held) d = Math.Min(d, Hyp(p.X - z.X, p.Y - z.Y)); return d; } string cat = u.Def.Category;
         // wer schon nah am Ziel ist, setzt den Angriff fort, statt zur Bereitstellung zurückzulaufen
         if (w.Realistic && (u.Ai.Task.StartsWith("attack:") || u.Ai.Task.StartsWith("escort:")) && Valid(u)) { var z = ZoneOf(u.Ai.Task.Split(':')[1])!; if (Hyp(u.X - z.Site.X, u.Y - z.Site.Y) < 190) { u.Ai.Until = w.Time + 90; if (u.Path.Count == 0) { double a = rng.Range(0, Math.PI * 2), d = rng.Range(0, 22); Go(u, z.Site.X + Math.Cos(a) * d, z.Site.Y + Math.Sin(a) * d); } return; } }
-        if (cat == "art") { u.Ai.Task = "hold"; if (!u.Ai.Dug) { w.OrderDig(new[] { u }); u.Ai.Dug = true; } return; } u.Ai.Dug = false; u.Reverse = false;
+        if (cat == "fuehr") { u.Ai.Task = "hold"; u.Ai.Until = w.Time + rng.Range(60, 100); Command(u, own); return; } if (cat == "art") { u.Ai.Task = "hold"; if (w.Realistic && w.Units.Any(o => o != u && o.Side == Side && o.Lorry == null && Hyp(o.X - u.X, o.Y - u.Y) < 15)) { var e = w.Hq(En); double a = rng.Range(0, 6.28), r = rng.Range(25, 70); var p = Spot(u, hq.X + Math.Cos(a) * r, hq.Y + Math.Sin(a) * r, 40, e.X, e.Y, false); u.Ai.Until = w.Time + 70; u.Ai.Dug = false; if (Hyp(p.X - u.X, p.Y - u.Y) > 12) { Go(u, p.X, p.Y); return; } } if (!u.Ai.Dug) { w.OrderDig(new[] { u }); u.Ai.Dug = true; } return; } u.Ai.Dug = false; u.Reverse = false;
         if (w.IsEngineer(u))
         {
             var sites = m.Zones.Where(z => z.Base == null || (z.Base.Side == Side && z.Base.Built < 1)).OrderBy(Front).ToList(); var z = sites.Find(s => !own.Any(o => o != u && o.Ai.Task == "build:" + s.Id)) ?? sites.FirstOrDefault(); if (z != null && w.OrderBuildBase(new[] { u }, z)) { u.Ai.Task = "build:" + z.Id; return; }

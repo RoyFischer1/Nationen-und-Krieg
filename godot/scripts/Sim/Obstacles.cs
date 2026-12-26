@@ -84,7 +84,7 @@ public partial class World
     // ------------------------------------------------------------ Gewicht gegen Hindernis
 
     /// <summary>Gefechtsgewicht in Tonnen</summary>
-    public static double Tons(UnitDef d) => d.Id switch { "de_pz1" => 5.8, "de_pz2" => 8.9, "de_pz38t" => 9.7, "de_pz4" => 18.5, "pl_tks" => 2.7, "pl_tks20" => 2.8, "pl_7tp" => 9.9, "de_sdkfz222" => 4.8, "pl_wz34" => 2.4, _ => d.Look.Kind == "truck" ? 3.6 : d.Mobility == "towed" ? 0.4 : 0.6 };
+    public static double Tons(UnitDef d) => d.Tons > 0 ? d.Tons : d.Look.Kind == "truck" ? 3.6 : d.Mobility == "towed" ? 0.4 : 0.6;
     /// <summary>ab welchem Gewicht ein Fahrzeug das Hindernis niederwalzt</summary>
     static double Need(Barrier b, bool track) => b.Kind switch { "fence" => 1.5, "hedge" => track ? 2.5 : 4.5, "ruin" => b.Need, _ => 8 }; static double Need(Prop p) => p.Kind switch { "shock" => 0.8, "bush" => 1.5, "stack" => 5, "wood" => 5, _ => 8 };
     static bool Cross(double ax, double ay, double bx, double by, Barrier b, out double t, out double v) { double dx = bx - ax, dy = by - ay, rx = b.X1 - b.X0, ry = b.Y1 - b.Y0, den = dx * ry - dy * rx; t = v = 0; if (Math.Abs(den) < 1e-9) return false; t = ((b.X0 - ax) * ry - (b.Y0 - ay) * rx) / den; v = ((b.X0 - ax) * dy - (b.Y0 - ay) * dx) / den; return t >= 0 && t <= 1 && v >= 0 && v <= 1; }

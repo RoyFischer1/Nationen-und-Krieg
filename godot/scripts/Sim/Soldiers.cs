@@ -70,6 +70,7 @@ public static class Men
         u.Trail.Clear(); for (int i = 0; i < u.Men.Count; i++) { var s = u.Men[i]; var p = HaltSlot(u, i, u.Men.Count); s.X = p.x; s.Y = p.y; s.Face = u.Threat; Release(w, s); }
     }
 
+    public static void Free(World w, Soldier s) => Release(w, s);
     static void Release(World w, Soldier s) { if (s.Cover < 0) return; var c = w.Cover.Points[s.Cover]; if (c.Occ == s.Id) c.Occ = 0; s.Cover = -1; }
 
     public static (double x, double y) HaltSlot(Unit u, int i, int n) => HaltSlot(u, i, n, u.X, u.Y, u.Real && u.Def.Mobility == "towed" ? u.Heading : u.Threat, u.Files);

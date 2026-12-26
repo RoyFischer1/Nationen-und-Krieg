@@ -13,10 +13,11 @@ public class Yard { public double X, Y, A, W, H; public string Kind = ""; }
 public struct Tree { public double X, Y, R; public bool Conifer; }
 public class Barrier { public double X0, Y0, X1, Y1; public string Kind = ""; /** nur Mauerreste ("ruin"): Haus, Wandstück, Höhe in m und Gewicht, das sie umwirft */ public int House = -1, Seg; public double Top = 1.2, Need = 8; }
 public struct Flat { public double X0, Y0, X1, Y1, A; public bool Hedge; }
-public class MapOptions { public int Size = 1200; public bool River = true; public int Towns = 3; }
+public class MapOptions { public int Size = 1200; public bool River = true; public int Towns = 3; /** Zeitraum 1939, 1940 oder 1941; ändert die Karte nicht */ public int Year = 1939; }
 
 public partial class GameMap
 {
+    public MapOptions Opt = new();
     public string Name = "", Code = ""; public int W, H; public double Cell = 25, Width, Height; public byte[] Terrain = null!; public float[] Elev = null!;
     public List<List<Pt>> Roads = new(); public List<Pt> River = new(); public List<House> Houses = new(); public List<Tree> Trees = new(); public List<Barrier> Barriers = new(); public List<Zone> Zones = new(); public List<Yard> Yards = new(); public List<Flat> Flattened = new();
     public Pt[] Hq = new Pt[2]; public GameMapRiver? Flow; public int BarrierRev; public Dictionary<int, List<int>>? HouseGrid;
@@ -226,7 +227,7 @@ public partial class GameMap
             double ca = Math.Cos(y.A), sa = Math.Sin(y.A);
             for (double lx = -y.W / 2 + 3; lx < y.W / 2 - 1; lx += 6) for (double ly = -y.H / 2 + 3; ly < y.H / 2 - 1; ly += 6) if (rng.Next() < 0.8) trees.Add(new Tree { X = y.X + lx * ca - ly * sa, Y = y.Y + lx * sa + ly * ca, R = 2 + rng.Next() * 1.2 });
         }
-        return new GameMap { Name = $"Polen, September 1939 · {(S / 1000).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',')} km", Code = MapCode(seed, opts), W = w, H = h, Width = width, Height = height, Terrain = terrain, Elev = elev, Roads = roads, River = river, Houses = houses, Trees = trees, Barriers = barriers, Zones = zones, Yards = yards, Hq = new[] { hqDE, hqPL } };
+        return new GameMap { Opt = opts, Name = $"{World.PeriodName(opts.Year)} · {(S / 1000).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',')} km", Code = MapCode(seed, opts), W = w, H = h, Width = width, Height = height, Terrain = terrain, Elev = elev, Roads = roads, River = river, Houses = houses, Trees = trees, Barriers = barriers, Zones = zones, Yards = yards, Hq = new[] { hqDE, hqPL } };
     }
 }
 

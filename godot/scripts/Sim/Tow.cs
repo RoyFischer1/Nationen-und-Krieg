@@ -11,7 +11,7 @@ public class Tow
 {
     public double Jam, X, Y, H, V, Odo, Steer, PX, PY, PH, Hp = 100, BlockT; public bool Truck, Dead; public int Pairs; public TS State; public List<Pt> Path = new();
     /// <summary>Haken hinter dem Bezugspunkt; halbe Länge und Breite für Stösse und Treffer</summary>
-    public double Rear => Truck ? 3.15 : 0.95; public double Front => Truck ? 3.0 : 2.2 + Pairs * 2.9; public double Half => (Rear + Front) / 2; public double Mid => (Front - Rear) / 2; public double Wide => Truck ? 1.1 : 0.95;
+    public bool Half1t; public double Rear => Half1t ? 2.6 : Truck ? 3.15 : 0.95; public double Front => Half1t ? 2.35 : Truck ? 3.0 : 2.2 + Pairs * 2.9; public double Half => (Rear + Front) / 2; public double Mid => (Front - Rear) / 2; public double Wide => Truck ? 1.1 : 0.95;
     public Body Body(int id) => new() { Id = World.TowId + id, X = X + Math.Cos(H) * Mid, Y = Y + Math.Sin(H) * Mid, Heading = H, A = Math.Max(0.1, Half - Wide), R = Wide, M = 3, V = V };
 }
 /// <summary>Reittier oder Krad: wird beim Absitzen abgestellt und muss wieder erreicht werden</summary>
@@ -23,7 +23,7 @@ public partial class World
 
     public void InitTransport(Unit u)
     {
-        if (!Realistic) return; if (u.Def.Mobility == "towed" && u.Def.Drive.Team is { } tm) { u.Tow = new Tow { Truck = tm == "truck", Pairs = tm == "horse6" ? 3 : tm == "horse2" ? 1 : 0 }; ParkTow(u); }
+        if (!Realistic) return; if (u.Def.Mobility == "towed" && u.Def.Drive.Team is { } tm) { u.Tow = new Tow { Truck = tm == "truck", Half1t = tm == "truck" && u.Side == Nation.DE, Pairs = tm == "horse6" ? 3 : tm == "horse2" ? 1 : 0 }; ParkTow(u); }
         bool bike = u.Def.Look.Kind == "moto"; if (u.Def.Mobility == "horse" || bike) { int cap = bike ? 3 : 1, n = (u.Men.Count + cap - 1) / cap; for (int i = 0; i < n; i++) u.Mounts.Add(new Mount { Bike = bike, Seat = new Soldier?[cap] }); SeatAll(u); }
     }
     /// <summary>in der Aufstellung sofort hinter das Geschütz stellen</summary>

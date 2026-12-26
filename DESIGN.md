@@ -338,3 +338,16 @@ tests         automatische Tests inkl. KI-gegen-KI-Stichprobe
 - **Fahrzeugmodelle** kommen von aussen, Vorgabe in `MODELLE.md`.
 - Nur 3D: Startversorgung 810/860, Männer 145/190 (+12/+13 je Minute), Drużyna 32.
 - Zäune und Mauern enden an der Hauswand (`CutBarriers`). Zwölf Testgefechte mit der Endabstimmung (Karten 41–48, vier davon wiederholt): leichter Vorteil Deutschland.
+
+## 0.34 – Fahrzeugarchiv: 54 Fahrzeuge, Transport, Zeiträume
+
+- **Modelle** liegen gepackt in `godot/data/modelle/*.mdl`, erzeugt von `tools/fahrzeuge` (`neun.py`, `de_panzer.py`, `de_rad.py`, `pl.py`, danach `daten.py`). `Vehicle.cs` lädt nur noch; die beiden Lastwagen baut weiterhin `Truck.cs`.
+- **Neun GLB-Modelle V3 von ChatGPT**: Räder, Kettenglieder und Rohr als eigene Teile abgetrennt, Tarnmuster durch die Grundfarbe ersetzt (Vorgabe Roy: vorerst kein Tarnmuster). Beim Sd.Kfz. 222 stammen nur Turm und Gitter aus der Lieferung, Wanne und Räder sind neu nach Foto (die gelieferte Nase war zu breit und flach).
+- **Übrige Fahrzeuge** nach Massen und Fotos des Archivs gebaut, mit eingebrannter Umgebungsverschattung. Schätzwerte überall dort, wo das Archiv keine Masse nennt. Abmessungen bis etwa 8 % unter dem Vorbild (Churchill, Valentine).
+- **Zeitraum** im Menü (`MapOptions.Year`, `UnitDef.From/To`): 1939 Polen, 1940 Frankreich (R35, R40), 1941 Übungsgefecht (Valentine, Churchill; Kampfeinsatz erfunden). Polnische Infanterie, Geschütze, Łazik und Sokół sind 1940/41 Platzhalter für französisches und britisches Gerät.
+- **Transport** (`Sim/Transport.cs`): Rechtsklick auf Transporter = aufsitzen oder anhängen, `U` = absitzen. Verladene stehen in `Unit.Load`, nicht in `World.Units`. Durchschläge treffen Mitfahrer, Verlust des Fahrzeugs wirft sie mit Ausfällen ab.
+- **Führung und Funk**: Befehlswagen (220 m, Unterdrückung baut sich 1,5-mal so schnell ab), Funkwagen (Streuung der Artillerie × 0,75), Beobachtungswagen (× 0,5) bei Sicht auf das Ziel.
+- **KI**: `AiHaul.cs` (Transport, Führungswagen); Einkauf spart auf das gewählte Stück statt immer das Billigste zu nehmen; Häufigkeit `haeufig` und Höchstzahl `max` je Typ.
+- **Testgefechte** (KI gegen KI, je 4 bis 6): 1939 Deutschland 1, Polen 1, 2 Zeitlimit; 1940 je 2 und 2 Zeitlimit; 1941 Deutschland 2, Polen 3, 1 Zeitlimit.
+- **Abstimmung**: ab 1940 schiesst die deutsche 3,7 cm unter 260 m mit Panzergranate 40 (Durchschlag × 1,35); deutsche Versorgung 1940 × 1,35, 1941 × 1,4.
+- **Archiv, geprüft**: `pl_fr_r35_1.jpg` zeigt Renault FT, nicht R35. Sd.Kfz. 8 steht dort nur bei 1941, gab es aber schon 1939. Panzer III F ist hier die Fassung mit 3,7 cm.

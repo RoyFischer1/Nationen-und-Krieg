@@ -99,7 +99,7 @@ public partial class World
     void Kill(Unit u)
     {
         u.Dead = true; OnKilled?.Invoke(u); if (u.Lorry != null) { S(u.Side).Morale -= 0.5; if (u.Side == Player) Log("Nachschublastwagen verloren!", u.Side); return; }
-        if (u.Armored) S(u.Side).Morale -= Rules.VehicleLoss; foreach (var s in u.Men) if (s.State is SS.Wounded or SS.Stable) AddBody(u, s); S(u.Side).Lost += u.Def.Cost; S(Enemy(u.Side)).Destroyed += u.Def.Cost;
+        if (u.Load.Count > 0) Unload(u, true); if (u.Armored) S(u.Side).Morale -= Rules.VehicleLoss * (u.Def.Category == "trans" ? 0.35 : 1); foreach (var s in u.Men) if (s.State is SS.Wounded or SS.Stable) AddBody(u, s); S(u.Side).Lost += u.Def.Cost; S(Enemy(u.Side)).Destroyed += u.Def.Cost;
         if (u.Armored)
         {
             int cnt = Units.Count; BailOut(u); bool boomed = Units.Count == cnt; AddFx(new Fx { Kind = "wreck", X0 = u.X, Y0 = u.Y, X1 = u.X, Y1 = u.Y, T0 = Time, Dur = 1e9, R = 10, Hit = true, Side = u.Side, DefId = u.Def.Id, Heading = u.Heading, UnitId = u.Id, Z0 = boomed ? 1 : 0 }); if (Realistic) { Hulks.Add(new Hulk { X = u.X, Y = u.Y, A = u.Heading, B = HullOf(u.Def) }); Nav?.AddSolid(u.X, u.Y, u.Def.Look.Wid.GetValueOrDefault(2) / 2 + 0.4); }
@@ -147,7 +147,7 @@ public partial class World
         return true;
     }
     /// <summary>Augenhöhe bzw. sichtbare Höhe einer Einheit</summary>
-    double Eye(Unit u) { if (u.Armored) return u.Def.Id.StartsWith("pl_tk") ? 1.35 : 2.0; if (UnitHouse(u) >= 0) return 1.9; if (u.Mounted && u.Def.Mobility == "horse") return 2.3; double h = 0; int n = 0; foreach (var s in u.Men) if (s.State == SS.Ok) { h = Math.Max(h, s.Prone ? 0.75 : s.Kneel ? 1.15 : 1.6); n++; } return n == 0 ? 1.3 : h; }
+    double Eye(Unit u) { if (u.Armored) return u.Def.New ? Clamp(HullOf(u.Def).H2, 1.2, 2.4) : u.Def.Id.StartsWith("pl_tk") ? 1.35 : 2.0; if (UnitHouse(u) >= 0) return 1.9; if (u.Mounted && u.Def.Mobility == "horse") return 2.3; double h = 0; int n = 0; foreach (var s in u.Men) if (s.State == SS.Ok) { h = Math.Max(h, s.Prone ? 0.75 : s.Kneel ? 1.15 : 1.6); n++; } return n == 0 ? 1.3 : h; }
     readonly Dictionary<int, List<int>> houseGrid = new(); readonly List<(House, int)> onLine = new(); int[] houseSeen = Array.Empty<int>(); int houseRun;
     List<(House h, int i)> HousesOn(double ax, double ay, double bx, double by)
     {
@@ -168,7 +168,7 @@ public partial class World
             t.Visible[(int)side] = seen; if (seen) t.LastSeen[(int)side] = new Pt(t.X, t.Y);
         }
     }
-    double Effectiveness(Weapon w, Unit s, Unit t, double d) { if (t.Armored) return w.Ap * (1 - 0.35 * d / w.Range) >= FacingArmor(s.X, s.Y, t) ? w.Dmg / t.Def.Strength : 0; return w.He * (w.Squad ? s.Ratio : 1) + w.Supp * 0.02; }
+    double Effectiveness(Weapon w, Unit s, Unit t, double d) { if (t.Armored) return ApOf(w, t.Side, d) * (1 - 0.35 * d / w.Range) >= FacingArmor(s.X, s.Y, t) ? w.Dmg / t.Def.Strength : 0; return w.He * (w.Squad ? s.Ratio : 1) + w.Supp * 0.02; }
     static double FacingArmor(double sx, double sy, Unit t) => Math.Abs(AngleDiff(Math.Atan2(sy - t.Y, sx - t.X), t.Heading)) < Math.PI / 4 ? t.Def.ArmorFront : t.Def.ArmorSide;
     void UpdateTargets()
     {
@@ -176,7 +176,7 @@ public partial class World
     }
     void UpdateMorale(Unit u, double dt)
     {
-        u.Supp = Math.Max(0, u.Supp - (Time - u.LastShotAt > 5 ? 7 : 1.5) * dt); if (u.Armored) u.Supp = Math.Min(u.Supp, Rules.Routed - 1);
+        u.Supp = Math.Max(0, u.Supp - (Time - u.LastShotAt > 5 ? 7 : 1.5) * (Led(u) ? 1.5 : 1) * dt); if (u.Armored) u.Supp = Math.Min(u.Supp, Rules.Routed - 1);
         if (u.State == US.Routed) { if (u.Supp < Rules.Rallied) { u.State = US.Ok; u.Path = new(); u.Order = OT.None; if (u.Side == Player) Log($"{u.Def.Short} hat sich wieder gesammelt.", u.Side); } return; }
         if (u.Supp >= Rules.Routed) { Shout(u, "retreat"); u.State = US.Routed; u.Order = OT.None; ClearExtras(u); var home = Hq(u.Side); double dx = home.X - u.X, dy = home.Y - u.Y, l = Or(Hyp(dx, dy), 1); SetPath(u, u.X + dx / l * Math.Min(l, 350), u.Y + dy / l * Math.Min(l, 350)); if (u.Side == Player) Log($"{u.Def.Short} weicht zurück!", u.Side); return; }
         var ns = u.Supp >= Rules.Pinned ? US.Pinned : US.Ok; if (ns == US.Pinned && u.State == US.Ok) Shout(u, "cover"); u.State = ns;

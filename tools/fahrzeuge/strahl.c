@@ -1,0 +1,22 @@
+// Umgebungsverschattung je Ecke und eine einfache Vorschau (Tiefenpuffer); gcc -O3 -march=native -ffast-math -shared -fPIC
+#include <math.h>
+#include <stdlib.h>
+#include <string.h>
+#define G 48
+static int hit(const float*o,const float*d,const float*t){ const float*a=t,*b=t+3,*c=t+6; float e1[3]={b[0]-a[0],b[1]-a[1],b[2]-a[2]},e2[3]={c[0]-a[0],c[1]-a[1],c[2]-a[2]}; float p[3]={d[1]*e2[2]-d[2]*e2[1],d[2]*e2[0]-d[0]*e2[2],d[0]*e2[1]-d[1]*e2[0]}; float q=e1[0]*p[0]+e1[1]*p[1]+e1[2]*p[2]; if(fabsf(q)<1e-9f) return 0; q=1/q; float s[3]={o[0]-a[0],o[1]-a[1],o[2]-a[2]}; float u=(s[0]*p[0]+s[1]*p[1]+s[2]*p[2])*q; if(u<0||u>1) return 0; float r[3]={s[1]*e1[2]-s[2]*e1[1],s[2]*e1[0]-s[0]*e1[2],s[0]*e1[1]-s[1]*e1[0]}; float v=(d[0]*r[0]+d[1]*r[1]+d[2]*r[2])*q; if(v<0||u+v>1) return 0; float w=(e2[0]*r[0]+e2[1]*r[1]+e2[2]*r[2])*q; return w>0.004f&&w<0.9f; }
+// occ: Dreiecke des ganzen Fahrzeugs; pn: Ecken (Lage, Normale); out: 0..1
+void ao(const float*occ,int nt,const float*pn,int nv,int rays,float ground,float*out){
+  float lo[3]={1e9,1e9,1e9},hi[3]={-1e9,-1e9,-1e9}; for(int i=0;i<nt*3;i++) for(int k=0;k<3;k++){ float v=occ[i*3+k]; if(v<lo[k])lo[k]=v; if(v>hi[k])hi[k]=v; }
+  float cs[3]; for(int k=0;k<3;k++){ lo[k]-=0.01f; hi[k]+=0.01f; cs[k]=(hi[k]-lo[k])/G; }
+  int*cnt=calloc(G*G*G+1,4); int*idx=0; for(int pass=0;pass<2;pass++){ if(pass){ int s=0; for(int i=0;i<=G*G*G;i++){ int c=cnt[i]; cnt[i]=s; s+=c; } idx=malloc(4*(s+1)); }
+    for(int t=0;t<nt;t++){ int a[3],b[3]; for(int k=0;k<3;k++){ float mi=fminf(occ[t*9+k],fminf(occ[t*9+3+k],occ[t*9+6+k])),ma=fmaxf(occ[t*9+k],fmaxf(occ[t*9+3+k],occ[t*9+6+k])); a[k]=(mi-lo[k])/cs[k]; b[k]=(ma-lo[k])/cs[k]; if(b[k]>=G)b[k]=G-1; } for(int x=a[0];x<=b[0];x++)for(int y=a[1];y<=b[1];y++)for(int z=a[2];z<=b[2];z++){ int c=(x*G+y)*G+z; if(pass) idx[cnt[c]++]=t; else cnt[c]++; } }
+    if(pass){ for(int i=G*G*G;i>0;i--) cnt[i]=cnt[i-1]; cnt[0]=0; } }
+  for(int i=0;i<nv;i++){ const float*p=pn+i*6,*n=p+3; float o[3]; for(int k=0;k<3;k++) o[k]=p[k]+n[k]*0.006f; float t1[3]={fabsf(n[0])<0.8f?1:0,fabsf(n[0])<0.8f?0:1,0}; float b1[3]={n[1]*t1[2]-n[2]*t1[1],n[2]*t1[0]-n[0]*t1[2],n[0]*t1[1]-n[1]*t1[0]}; float l=1/sqrtf(b1[0]*b1[0]+b1[1]*b1[1]+b1[2]*b1[2]+1e-12f); for(int k=0;k<3;k++)b1[k]*=l; float b2[3]={n[1]*b1[2]-n[2]*b1[1],n[2]*b1[0]-n[0]*b1[2],n[0]*b1[1]-n[1]*b1[0]}; float sum=0;
+    for(int r=0;r<rays;r++){ float u=(r+0.5f)/rays,ph=r*2.399963f+i*1.7f,sr=sqrtf(u),cz=sqrtf(1-u); float d[3]; for(int k=0;k<3;k++) d[k]=b1[k]*cosf(ph)*sr+b2[k]*sinf(ph)*sr+n[k]*cz; if(ground>-5&&d[2]<0){ float gt=(ground-o[2])/d[2]; if(gt<1.2f){ sum+=0.25f; continue; } }
+      int h=0; float t=0; int last=-1; while(t<0.9f&&!h){ int c[3],ok=1; float q; for(int k=0;k<3;k++){ q=o[k]+d[k]*t; c[k]=floorf((q-lo[k])/cs[k]); if(c[k]<0||c[k]>=G) ok=0; } if(ok){ int ci=(c[0]*G+c[1])*G+c[2]; if(ci!=last) for(int j=cnt[ci];j<cnt[ci+1];j++) if(hit(o,d,occ+idx[j]*9)){ h=1; break; } last=ci; } t+=0.04f; } sum+=h?0:1; }
+    out[i]=sum/rays; }
+  free(cnt); free(idx); }
+// Bild: Dreiecke mit Farbe je Ecke; m = 3x4 Kamera (rechts, oben, tief), f = Brennweite
+void bild(const float*tri,const float*nrm,const float*col,int nt,const float*m,float f,int W,int H,float*z,float*rgb){
+  for(int t=0;t<nt;t++){ float s[9]; int ok=1; for(int k=0;k<3;k++){ const float*p=tri+t*9+k*3; float c[3]; for(int r=0;r<3;r++) c[r]=m[r*4]*p[0]+m[r*4+1]*p[1]+m[r*4+2]*p[2]+m[r*4+3]; if(c[2]<0.1f) ok=0; s[k*3]=W/2+c[0]/c[2]*f; s[k*3+1]=H/2-c[1]/c[2]*f; s[k*3+2]=1/c[2]; } if(!ok) continue; float A=(s[3]-s[0])*(s[7]-s[1])-(s[6]-s[0])*(s[4]-s[1]); if(fabsf(A)<1e-6f) continue; int x0=fmaxf(0,floorf(fminf(s[0],fminf(s[3],s[6])))),x1=fminf(W-1,ceilf(fmaxf(s[0],fmaxf(s[3],s[6])))),y0=fmaxf(0,floorf(fminf(s[1],fminf(s[4],s[7])))),y1=fminf(H-1,ceilf(fmaxf(s[1],fmaxf(s[4],s[7]))));
+    for(int y=y0;y<=y1;y++)for(int x=x0;x<=x1;x++){ float px=x+0.5f,py=y+0.5f; float w1=((px-s[0])*(s[7]-s[1])-(s[6]-s[0])*(py-s[1]))/A,w2=((s[3]-s[0])*(py-s[1])-(px-s[0])*(s[4]-s[1]))/A,w0=1-w1-w2; if(w0<-1e-4f||w1<-1e-4f||w2<-1e-4f) continue; float iz=w0*s[2]+w1*s[5]+w2*s[8]; int i=y*W+x; if(iz<=z[i]) continue; z[i]=iz; const float*n=nrm+t*9,*c=col+t*9; float N[3],C[3]; for(int k=0;k<3;k++){ N[k]=w0*n[k]+w1*n[3+k]+w2*n[6+k]; C[k]=w0*c[k]+w1*c[3+k]+w2*c[6+k]; } float l=1/sqrtf(N[0]*N[0]+N[1]*N[1]+N[2]*N[2]+1e-9f); float d=(N[0]*0.45f+N[1]*0.35f+N[2]*0.82f)*l; float li=0.35f+0.25f*N[2]*l+(d>0?d*0.95f:0); for(int k=0;k<3;k++) rgb[i*3+k]=C[k]*li; } } }

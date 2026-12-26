@@ -28,13 +28,15 @@ public partial class World
     public World(long seed, Nation? player, MapOptions map, bool realistic = true)
     {
         Realistic = realistic; Rng = new Rng(seed); Map = GameMap.Generate(seed, map); if (realistic) { Map.Flow = new GameMapRiver(Map); Map.ClearBanks(); Map.CutBarriers(); Map.Massive(seed); Map.MakeFine(); Map.Furnish(seed); foreach (var h in Map.Houses) h.Split(); Nav = new Nav(this); foreach (var p in Map.Props) if (p.Kind is "stack" or "stones" or "wood") Nav.AddSolid(p.X, p.Y, p.R * 0.9); } Cover = new CoverGrid(Map); if (realistic) FurnishCover(); Player = player;
-        Sides = Both.Select(n => new SideState { Points = realistic ? (n == Nation.DE ? 810 : 860) : Rules.StartSupply[(int)n], Men = realistic ? (n == Nation.DE ? 145 : 190) : Rules.StartMen[(int)n], Ai = player != n }).ToArray();
+        Sides = Both.Select(n => new SideState { Points = realistic ? (n == Nation.DE ? 810 * PeriodK : 860) : Rules.StartSupply[(int)n], Men = realistic ? (n == Nation.DE ? 145 : 190) : Rules.StartMen[(int)n], Ai = player != n }).ToArray();
         Map.Zones[0].Base = new Base { Side = Nation.DE, Built = 1 }; Map.Zones[2].Base = new Base { Side = Nation.PL, Built = 1 }; foreach (var z in Map.Zones) RefreshOwner(z); if (Nav != null) foreach (var z in Map.Zones) if (z.Base != null) Nav.AddSolid(z.Site.X, z.Site.Y, 3.8); UpdateFront();
     }
 
+    /// <summary>Nachschub der deutschen Seite: 1940 und 1941 höher, weil die gegnerischen Panzer deutlich stärker gepanzert sind</summary>
+    double PeriodK => !Realistic ? 1 : Year switch { 1940 => 1.35, 1941 => 1.4, _ => 1 };
     public SideState S(Nation n) => Sides[(int)n]; public Pt Hq(Nation n) => Map.Hq[(int)n];
     public Unit? Get(int id) => byId.GetValueOrDefault(id);
-    public IEnumerable<UnitDef> DefsFor(Nation side) => Data.All.Where(d => d.Nation == side);
+    public IEnumerable<UnitDef> DefsFor(Nation side) => Realistic ? Data.All.Where(d => d.Nation == side && d.From <= Year && Year <= d.To) : Data.All.Where(d => d.Nation == side && !d.New);
     public bool InDeployZone(Nation side, double x, double y) { var hq = Hq(side); return Hyp(x - hq.X, y - hq.Y) < 180 && x > 5 && y > 5 && x < Map.Width - 5 && y < Map.Height - 5 && GameMap.Speed[0][Map.TerrainAt(x, y)] > 0; }
     public void Log(string text, Nation? side = null) { Messages.Add((Time, text, side)); if (Messages.Count > 60) Messages.RemoveAt(0); }
     public void AddFx(Fx f) { FxList.Add(f); Events?.Add(f); }
@@ -42,10 +44,10 @@ public partial class World
 
     // ------------------------------------------------------------ Kaufen und Ausbildung
 
-    public double ArmySize(Nation side) { double n = 0; foreach (var u in Units) if (u.Side == side && u.Lorry == null) n += u.Armored ? 2 : u.Men.Count(m => m.State == SS.Ok || m.State == SS.Wounded); return n; }
+    public double ArmySize(Nation side) { double n = 0; foreach (var u in Units) if (u.Side == side && u.Lorry == null) { n += u.Armored ? 2 : u.Men.Count(m => m.State == SS.Ok || m.State == SS.Wounded); foreach (var q in u.Load) n += q.Men.Count(m => m.State == SS.Ok || m.State == SS.Wounded); } return n; }
     public string? CannotBuy(Nation side, UnitDef def)
     {
-        if (def.Category == "log") return "nicht kaufbar"; if (Phase == "ended") return "Gefecht beendet"; if (S(side).Points < def.Cost) return "zu wenig Versorgung"; if (S(side).Men < def.MenCost) return "keine Männer";
+        if (def.Category == "log") return "nicht kaufbar"; if (Phase == "ended") return "Gefecht beendet"; if (S(side).Points < def.Cost) return "zu wenig Versorgung"; if (S(side).Men < def.MenCost) return "keine Männer"; if (Realistic && def.Max > 0 && Units.Count(u => u.Side == side && u.Def == def) + Queues.Values.Sum(q => q.Count(j => j.DefId == def.Id)) >= def.Max) return $"höchstens {def.Max} gleichzeitig";
         return ArmySize(side) + PendingArmy[(int)side] + def.ArmySize > Rules.ArmyCap ? "Armeegrenze erreicht" : null;
     }
     public Unit? Buy(Nation side, string defId)
@@ -81,7 +83,7 @@ public partial class World
         var u = new Unit(nextId++, def, side, x, y) { SetupLeft = Phase == "setup" ? 0 : def.Setup }; foreach (var ws in u.Weapons) ws.Cooldown = Rng.Range(0, 2); Men.Init(this, u); if (def.Mobility == "foot" && def.Category != "art" && !u.Armored) u.Smoke = 2; u.Real = Realistic; if (Realistic && Men.IsCrew(u)) Men.Place(this, u); Units.Add(u); byId[u.Id] = u; InitTransport(u); return u;
     }
     public bool Sell(int id) { var u = Get(id); if (u == null || Phase != "setup") return false; S(u.Side).Points += u.Def.Cost; S(u.Side).Men += u.Def.MenCost; Units.Remove(u); byId.Remove(id); return true; }
-    public void StartBattle() { if (Phase != "setup") return; Phase = "battle"; Log("Das Gefecht beginnt. 1. September 1939."); foreach (var z in Map.Zones) RefreshOwner(z); }
+    public void StartBattle() { if (Phase != "setup") return; Phase = "battle"; Log("Das Gefecht beginnt. " + PeriodName(Year) + "."); foreach (var z in Map.Zones) RefreshOwner(z); }
 
     // ------------------------------------------------------------ Gebäude
 
@@ -136,7 +138,7 @@ public partial class World
     {
         int cols = (int)Math.Ceiling(Math.Sqrt(n)), r = i / cols, c = i % cols; double off = (c - (cols - 1) / 2.0) * 35, back = r * 35.0, l = Or(Hyp(dirX, dirY), 1), fx = dirX / l, fy = dirY / l; return (-fy * off - fx * back, fx * off - fy * back);
     }
-    static void ClearExtras(Unit u) { u.FollowId = 0; u.Face = null; u.Files = 0; u.Queue.Clear(); }
+    static void ClearExtras(Unit u) { u.FollowId = 0; u.MountId = 0; u.Face = null; u.Files = 0; u.Queue.Clear(); }
     public void OrderMove(IEnumerable<Unit> units, double x, double y)
     {
         var own = units.Where(u => !u.Dead && u.State != US.Routed).ToList(); if (own.Count == 0) return; double cx = own.Aggregate(0.0, (s, u) => s + u.X) / own.Count, cy = own.Aggregate(0.0, (s, u) => s + u.Y) / own.Count; int i = 0;
@@ -236,8 +238,8 @@ public partial class World
     public void Step(double dt)
     {
         if (Phase != "battle") return; Snapshot(); Time += dt;
-        foreach (var s in Both) { var st = S(s); int towns = Map.Zones.Count(z => z.Owner == s); double pm = Rules.HqIncome + Rules.TownIncome * towns; st.Points += pm / 60 * dt; st.Income = pm; if (st.Men < Rules.StartMen[(int)s]) st.Men = Math.Min(Rules.StartMen[(int)s], st.Men + ((Realistic ? s == Nation.DE ? 12 : 13 : Rules.MenPerMin[(int)s]) + towns) / 60 * dt); }
-        UpdateTowns(dt); Logistics(dt); UpdateTraining(dt); UpdateBuildings(dt); UpdateFires(dt); UpdateGrenades();
+        foreach (var s in Both) { var st = S(s); int towns = Map.Zones.Count(z => z.Owner == s); double pm = (Rules.HqIncome + Rules.TownIncome * towns) * (s == Nation.DE ? PeriodK : 1); st.Points += pm / 60 * dt; st.Income = pm; if (st.Men < Rules.StartMen[(int)s]) st.Men = Math.Min(Rules.StartMen[(int)s], st.Men + ((Realistic ? s == Nation.DE ? 12 : 13 : Rules.MenPerMin[(int)s]) + towns) / 60 * dt); }
+        UpdateTowns(dt); Logistics(dt); UpdateTraining(dt); UpdateBuildings(dt); UpdateFires(dt); UpdateGrenades(); UpdateTransport(dt);
         frontTimer -= dt; if (frontTimer <= 0) { frontTimer = 2; UpdateFront(); }
         if (Realistic) NextWaypoints();
         spotTimer -= dt; if (spotTimer <= 0) { spotTimer = Rules.SpotInterval; losCache.Clear(); UpdateSpotting(); UpdateTargets(); }

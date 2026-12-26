@@ -52,6 +52,8 @@ public class UnitDef
     public string Id = "", Name = "", Short = "", Category = "", Fn = "", Mobility = "", Note = ""; public Nation Nation;
     public double Cost, Speed, Vision, Stealth, Setup; public int Strength, Crew; public double ArmorFront, ArmorSide, ArmorTop;
     public Weapon[] Weapons = Array.Empty<Weapon>(); public Look Look = new(); public int Mob; public Drive Drive = new();
+    /// <summary>Zeitraum, Gewicht in t, Häufigkeit im Einkauf der KI, Höchstzahl; Sitzplätze für Mitfahrer, Anhängelast in t; Funktionen</summary>
+    public int From = 1939, To = 1941, Max, Seats; public double Tons, Freq = 1, Hitch; public bool New, Radio, Observer, Command; public Hull? Box;
     public bool Armored => ArmorFront > 0;
     /// <summary>Männer aus dem Pool</summary>
     public int MenCost => Armored ? Crew : Strength;
@@ -85,6 +87,8 @@ public static class Data
                 Look = new Look { Kind = S(lk, "kind"), Len = N(lk, "len"), Wid = N(lk, "wid") },
                 Weapons = e.GetProperty("weapons").EnumerateArray().Select(w => new Weapon { Name = S(w, "name"), Range = D(w, "range"), MinRange = D(w, "minRange"), Rof = D(w, "rof"), Acc = D(w, "acc"), He = D(w, "he"), Ap = D(w, "ap"), Dmg = D(w, "dmg"), Supp = D(w, "supp"), Aoe = D(w, "aoe"), Indirect = B(w, "indirect"), Squad = B(w, "squad"), Ammo = N(w, "ammo") }).ToArray(),
             };
+            u.From = (int)D(e, "von", 1939); u.To = (int)D(e, "bis", 1941); u.Max = (int)D(e, "max"); u.Seats = (int)D(e, "seats"); u.Tons = D(e, "tons"); u.Freq = D(e, "haeufig", 1); u.Hitch = D(e, "hitch"); u.New = B(e, "neu"); u.Radio = D(e, "radio") > 0; u.Observer = D(e, "observer") > 0; u.Command = D(e, "command") > 0;
+            if (e.TryGetProperty("box", out var bx)) u.Box = new Hull { H1 = D(bx, "h1"), H2 = D(bx, "h2"), TL = D(bx, "tl"), TW = D(bx, "tw"), TX = D(bx, "tx") };
             u.Mob = Array.IndexOf(Mobs, u.Mobility);
             if (drv.TryGetProperty(u.Id, out var d))
                 u.Drive = new Drive { Acc = D(d, "acc"), Brake = D(d, "brake"), Pivot = D(d, "pivot"), Radius = D(d, "radius"), Turret = D(d, "turret"), Sway = D(d, "sway"), Arc = N(d, "arc"), Shift = N(d, "shift"), TowSpeed = N(d, "towSpeed"), Limber = N(d, "limber"), Push = N(d, "push"), Recoil = N(d, "recoil"), V0 = N(d, "v0"), Team = d.TryGetProperty("team", out var t) ? t.GetString() : null };
