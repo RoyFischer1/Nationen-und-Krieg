@@ -28,7 +28,7 @@ public partial class World
     }
     void Collapse(int hi)
     {
-        var h = Map.Houses[hi]; if (h.Ruin) return; h.Ruin = true; h.Rev++; h.Hp = 0; if (h.Fire > 0) h.Burnt = true; double big = Math.Max(h.W, h.H) * 0.7; AddFx(new Fx { Kind = "boom", X0 = h.X, Y0 = h.Y, X1 = h.X, Y1 = h.Y, T0 = Time, Dur = 1.2, R = big, Hit = true }); Smokes.Add(new Smoke { X = h.X, Y = h.Y, R = big, T0 = Time, Dur = 14, Dens = 0.7, Kind = "dust" });
+        var h = Map.Houses[hi]; if (h.Ruin) return; h.Ruin = true; h.Rev++; h.Hp = 0; if (h.Fire > 0) h.Burnt = true; Nav?.Refresh(h.X, h.Y, 20); double big = Math.Max(h.W, h.H) * 0.7; AddFx(new Fx { Kind = "boom", X0 = h.X, Y0 = h.Y, X1 = h.X, Y1 = h.Y, T0 = Time, Dur = 1.2, R = big, Hit = true }); Smokes.Add(new Smoke { X = h.X, Y = h.Y, R = big, T0 = Time, Dur = 14, Dens = 0.7, Kind = "dust" });
         var inside = new HashSet<int>(); for (int ci = 0; ci < Cover.Points.Count; ci++) { var c = Cover.Points[ci]; if (c.House != hi) continue; inside.Add(ci); c.Kind = "rubble"; c.Q = 0.45; c.QHe = 0.5; c.House = -1; }
         foreach (var u in Units) { bool hit = false; foreach (var s in u.Men) if (s.State == SS.Ok && inside.Contains(s.Cover)) { hit = true; if (Rng.Next() < 0.35) Casualty(u, s); } if (hit) { u.Supp += 45; if (u.Side == Player) Log($"{u.Def.Short}: Haus eingestürzt!", u.Side); } }
     }
@@ -49,8 +49,9 @@ public partial class World
         double L = (u.Def.Look.Len ?? 4.5) / 2 + 0.8; var bs = Map.Barriers;
         for (int i = bs.Count - 1; i >= 0; i--)
         {
-            var b = bs[i]; if (b.Kind != "fence" || Math.Max(b.X0, b.X1) < u.X - 30 || Math.Min(b.X0, b.X1) > u.X + 30 || Math.Max(b.Y0, b.Y1) < u.Y - 30 || Math.Min(b.Y0, b.Y1) > u.Y + 30) continue;
+            var b = bs[i]; if (b.Kind != "fence" && !(Realistic && b.Kind == "wall" && u.Def.Mobility == "track") || Math.Max(b.X0, b.X1) < u.X - 30 || Math.Min(b.X0, b.X1) > u.X + 30 || Math.Max(b.Y0, b.Y1) < u.Y - 30 || Math.Min(b.Y0, b.Y1) > u.Y + 30) continue;
             double dx = b.X1 - b.X0, dy = b.Y1 - b.Y0, l2 = Or(dx * dx + dy * dy, 1), t = Math.Max(0, Math.Min(1, ((u.X - b.X0) * dx + (u.Y - b.Y0) * dy) / l2)), qx = b.X0 + dx * t, qy = b.Y0 + dy * t; if (Hyp(u.X - qx, u.Y - qy) > L) continue;
+            if (Realistic) { BreakBarrier(b, qx, qy, 2.6); if (b.Kind == "fence") Map.Flattened.Add(new Flat { X0 = qx - dx / Math.Sqrt(l2) * 2.6, Y0 = qy - dy / Math.Sqrt(l2) * 2.6, X1 = qx + dx / Math.Sqrt(l2) * 2.6, Y1 = qy + dy / Math.Sqrt(l2) * 2.6, A = u.Heading }); else u.V *= 0.5; continue; }
             double len = Math.Sqrt(l2), cut = 2.6 / len; bs.RemoveAt(i); int at = i; if (t - cut > 0.02) bs.Insert(at++, new Barrier { X0 = b.X0, Y0 = b.Y0, X1 = b.X0 + dx * (t - cut), Y1 = b.Y0 + dy * (t - cut), Kind = b.Kind }); if (t + cut < 0.98) bs.Insert(at, new Barrier { X0 = b.X0 + dx * (t + cut), Y0 = b.Y0 + dy * (t + cut), X1 = b.X1, Y1 = b.Y1, Kind = b.Kind });
             Map.BarrierRev++; Map.Flattened.Add(new Flat { X0 = qx - dx / len * 2.6, Y0 = qy - dy / len * 2.6, X1 = qx + dx / len * 2.6, Y1 = qy + dy / len * 2.6, A = u.Heading });
             foreach (var c in Cover.Points) if (c.Kind == "fence" && Hyp(c.X - qx, c.Y - qy) < 3.2) { c.Q = 1; c.QHe = 1; }
@@ -94,7 +95,7 @@ public partial class World
         if (u.Armored) S(u.Side).Morale -= Rules.VehicleLoss; foreach (var s in u.Men) if (s.State is SS.Wounded or SS.Stable) AddBody(u, s); S(u.Side).Lost += u.Def.Cost; S(Enemy(u.Side)).Destroyed += u.Def.Cost;
         if (u.Armored)
         {
-            BailOut(u); AddFx(new Fx { Kind = "wreck", X0 = u.X, Y0 = u.Y, X1 = u.X, Y1 = u.Y, T0 = Time, Dur = 1e9, R = 10, Hit = true, Side = u.Side, DefId = u.Def.Id, Heading = u.Heading, UnitId = u.Id });
+            int cnt = Units.Count; BailOut(u); bool boomed = Units.Count == cnt; AddFx(new Fx { Kind = "wreck", X0 = u.X, Y0 = u.Y, X1 = u.X, Y1 = u.Y, T0 = Time, Dur = 1e9, R = 10, Hit = true, Side = u.Side, DefId = u.Def.Id, Heading = u.Heading, UnitId = u.Id, Z0 = boomed ? 1 : 0 }); if (Realistic) { Hulks.Add(new Hulk { X = u.X, Y = u.Y, A = u.Heading, B = HullOf(u.Def) }); Nav?.AddSolid(u.X, u.Y, u.Def.Look.Wid.GetValueOrDefault(2) / 2 + 0.4); }
             for (int k = 0; k < 4; k++) { double a = u.Heading + k * Math.PI / 2; Cover.Add(u.X + Math.Cos(a) * 6, u.Y + Math.Sin(a) * 6, 0.35, 0.5, -Math.Cos(a), -Math.Sin(a), "wreck"); }
         }
         Log($"{(u.Side == Player ? "Verloren" : "Vernichtet")}: {u.Def.Name}", u.Side);
@@ -115,19 +116,30 @@ public partial class World
             if (f > 0 && u.Supp < Rules.Pinned - 8) u.Supp = Math.Min(Rules.Pinned - 8, u.Supp + 6 * f);
         }
     }
-    public void Casualty(Unit u, Soldier s)
+    public void Casualty(Unit u, Soldier s, double kx = 0, double ky = 0)
     {
-        if (s.State != SS.Ok) return; if (Rng.Next() < 0.45) SoldierDies(u, s);
+        if (s.State != SS.Ok) return; s.Riding = false; s.Burst = 0; s.KX = kx; s.KY = ky; if (Rng.Next() < 0.45) SoldierDies(u, s);
         else { s.State = SS.Wounded; u.ShoutAt = Math.Min(u.ShoutAt, Time - 4); Shout(u, "medic"); s.Bleed = Rng.Range(90, 115); s.Rescue = 0; FreeCover(s); u.Supp += 6; }
         u.Strength = u.Men.Count(Men.Able);
     }
     void FreeCover(Soldier s) { if (s.Cover < 0) return; var c = Cover.Points[s.Cover]; if (c.Occ == s.Id) c.Occ = 0; s.Cover = -1; }
     public void SoldierDies(Unit u, Soldier s) { s.State = SS.Dead; FreeCover(s); AddBody(u, s); S(u.Side).Morale -= Rules.ManLoss; u.Supp += 10; foreach (var o in Units) if (o != u && o.Side == u.Side && Hyp(o.X - u.X, o.Y - u.Y) < 40) o.Supp += 3; u.Strength = u.Men.Count(Men.Able); }
-    void AddBody(Unit u, Soldier s) { AddFx(new Fx { Kind = "body", X0 = s.X, Y0 = s.Y, X1 = s.X, Y1 = s.Y, T0 = Time, Dur = 1200, R = 1, Side = u.Side, Heading = s.Face + Rng.Range(-1, 1), DefId = u.Def.Id }); if (++bodies > 500) { int i = FxList.FindIndex(f => f.Kind == "body"); if (i >= 0) FxList.RemoveAt(i); bodies--; } }
+    void AddBody(Unit u, Soldier s) { AddFx(new Fx { Kind = "body", X0 = s.X, Y0 = s.Y, X1 = s.HasFly && Time - s.FlyT < 0.1 ? s.FlyX : s.X - s.KX * 0.5, Y1 = s.HasFly && Time - s.FlyT < 0.1 ? s.FlyY : s.Y - s.KY * 0.5, T0 = Time, Dur = 1200, R = 1, Side = u.Side, Heading = s.Face + Rng.Range(-1, 1), DefId = u.Def.Id, Z0 = s.HasFly && Time - s.FlyT < 0.1 ? s.FlyDur : 0, Z1 = s.State == SS.Dead && !s.Prone ? 1 : 0 }); if (++bodies > 500) { int i = FxList.FindIndex(f => f.Kind == "body"); if (i >= 0) FxList.RemoveAt(i); bodies--; } }
 
     // ------------------------------------------------------------ Sicht und Ziele
 
-    bool Los(Unit a, Unit b) { long key = a.Id < b.Id ? a.Id * 100000L + b.Id : b.Id * 100000L + a.Id; if (!losCache.TryGetValue(key, out bool v)) losCache[key] = v = Map.LineOfSight(a.X, a.Y, b.X, b.Y) && !(Smokes.Count > 0 && SmokeBlocks(a.X, a.Y, b.X, b.Y)); return v; }
+    bool Los(Unit a, Unit b) { long key = a.Id < b.Id ? a.Id * 100000L + b.Id : b.Id * 100000L + a.Id; if (!losCache.TryGetValue(key, out bool v)) losCache[key] = v = (Realistic ? Clear(a.X, a.Y, b.X, b.Y, UnitHouse(a), UnitHouse(b)) : Map.LineOfSight(a.X, a.Y, b.X, b.Y)) && !(Smokes.Count > 0 && SmokeBlocks(a.X, a.Y, b.X, b.Y)); return v; }
+    /// <summary>freie Schusslinie: Gelände, Wald und in der 3D-Fassung auch Häuser (ausser dem eigenen und dem des Ziels; dicht an der Ecke zählt nicht)</summary>
+    public bool Clear(double ax, double ay, double bx, double by, int ha = -1, int hb = -1)
+    {
+        if (!Map.LineOfSight(ax, ay, bx, by)) return false; double d = Hyp(bx - ax, by - ay); if (d < 14) return true; double cs = (bx - ax) / d, sn = (by - ay) / d; foreach (var h in Hulks) { double rx = h.X - ax, ry = h.Y - ay, t = rx * cs + ry * sn; if (t > 5 && t < d - 2.5 && Math.Abs(-rx * sn + ry * cs) < h.B.Wid * 0.5) return false; } foreach (var (h, i) in HousesOn(ax, ay, bx, by)) { if (i == ha || i == hb || h.Ruin) continue; double rx = h.X - ax, ry = h.Y - ay, t = rx * cs + ry * sn; if (t < 5 || t > d - 5) continue; double off = Math.Abs(-rx * sn + ry * cs), da = h.A - Math.Atan2(sn, cs), half = Math.Abs(Math.Sin(da)) * h.W / 2 + Math.Abs(Math.Cos(da)) * h.H / 2; if (off < half - 0.8) return false; } return true;
+    }
+    readonly Dictionary<int, List<int>> houseGrid = new(); readonly List<(House, int)> onLine = new(); int[] houseSeen = Array.Empty<int>(); int houseRun;
+    List<(House h, int i)> HousesOn(double ax, double ay, double bx, double by)
+    {
+        const double C = 40; if (houseSeen.Length == 0 && Map.Houses.Count > 0) { houseSeen = new int[Map.Houses.Count]; for (int i = 0; i < Map.Houses.Count; i++) { var h = Map.Houses[i]; double r = Hyp(h.W, h.H) / 2; for (int gx = (int)((h.X - r) / C); gx <= (h.X + r) / C; gx++) for (int gy = (int)((h.Y - r) / C); gy <= (h.Y + r) / C; gy++) { int k = gx * 4096 + gy; if (!houseGrid.TryGetValue(k, out var l)) houseGrid[k] = l = new(); l.Add(i); } } }
+        onLine.Clear(); houseRun++; double d = Hyp(bx - ax, by - ay); int n = (int)(d / 20) + 1, last = int.MinValue; for (int i = 0; i <= n; i++) { int k = (int)((ax + (bx - ax) * i / n) / C) * 4096 + (int)((ay + (by - ay) * i / n) / C); if (k == last) continue; last = k; if (houseGrid.TryGetValue(k, out var l)) foreach (int j in l) if (houseSeen[j] != houseRun) { houseSeen[j] = houseRun; onLine.Add((Map.Houses[j], j)); } } return onLine;
+    }
     double DetectRange(Unit o, Unit t)
     {
         double c = t.Def.Stealth * GameMap.Conceal[Map.TerrainAt(t.X, t.Y)]; if (t.Moving) c *= 1.25; if (Time - t.LastFired < 4) c *= 1.8; if (t.Armored && t.Moving) c *= 1.2; if (!t.Armored) c *= 1 - 0.35 * t.CoverRatio; double eye = o.Armored ? (o.CmdrLost ? 0.62 : o.Unbuttoned ? 1.12 : 0.78) : 1; return Math.Max(60, o.Def.Vision * eye * Math.Min(1.2, c));
@@ -173,7 +185,7 @@ public partial class World
     static void Arrived(Unit u) { if (u.Path.Count == 0 && u.Order == OT.Move) u.Order = OT.None; }
     void Move(Unit u, double dt)
     {
-        if (Collide.IsVehicle(u)) { MoveVehicle(u, dt); return; } if (Men.IsCrew(u) && u.Def.Mobility == "towed") { MoveGun(u, dt); return; }
+        if (Collide.IsVehicle(u)) { MoveVehicle(u, dt); return; } if (Realistic && u.Def.Mobility == "towed" && MoveTowed(u, dt)) return; if (Realistic && u.Mounts.Count > 0 && UpdateMounts(u, dt)) { u.Moving = false; u.V = 0; return; } if (Men.IsCrew(u) && u.Def.Mobility == "towed") { MoveGun(u, dt); return; }
         if (u.Path.Count == 0) { u.Moving = false; u.V = 0; u.SetupLeft = Math.Max(0, u.SetupLeft - dt); return; } u.Moving = true; u.SetupLeft = u.Def.Setup; var p = u.Path[0]; double dx = p.X - u.X, dy = p.Y - u.Y, d = Hyp(dx, dy), v = u.Def.Speed * u.RunK * Math.Max(0.15, GameMap.Speed[u.Def.Mob][Map.TerrainAt(u.X, u.Y)]);
         if (u.State == US.Pinned) v *= 0.5; if (u.State == US.Routed) v *= 1.25; else if (u.Def.Mobility == "foot" && Time - u.LastShotAt < 5) v *= 0.75;
         // die Gruppe wartet auf ihre langsamsten Leute, statt den Anker allein vorauszuschicken
@@ -181,6 +193,19 @@ public partial class World
         u.V = v; double st = v * dt; u.Heading = Math.Atan2(dy, dx); if (d <= st) { u.X = p.X; u.Y = p.Y; u.Path.RemoveAt(0); Arrived(u); } else { u.X += dx / d * st; u.Y += dy / d * st; }
     }
 
+    /// <summary>Festgefahren: ein Stück zurück auf freien Boden, dann neu ansetzen</summary>
+    void BackOff(Unit u, Body me)
+    {
+        Pt? best = null; double bs = 1e9; int k = u.Def.Mob; for (int i = 0; i < 24; i++) { double a = u.Heading + Math.PI + (i % 12 - 5.5) * 0.26, d = i < 12 ? 7 : 11, x = u.X + Math.Cos(a) * d, y = u.Y + Math.Sin(a) * d; if (!Nav!.Pass(k, x, y) || Collide.HousesNear(Map, x, y, me.R + 2).Any(h => Collide.HouseGap(Map.Houses[h], x, y, me.R + 0.6).g < 0)) continue; bool ok = !CollBodies.Any(b => b.Id != u.Id && Hyp(b.X - x, b.Y - y) < b.A + b.R + me.R + 0.5); double s = Math.Abs(i % 12 - 5.5) + (ok ? 0 : 20) + (i < 12 ? 0 : 1); if (s < bs) { bs = s; best = new Pt(x, y, true); } }
+        if (best is not { } p || u.Path.Count == 0) return; var goal = u.Path[^1]; u.Path = Nav!.Find(k, p.X, p.Y, goal.X, goal.Y, u.Id); u.Path.Insert(0, p); u.HouseT = -4; u.YieldAt = Time + 6;
+    }
+    /// <summary>Stau auflösen: ein stehendes eigenes Fahrzeug macht Platz, bei zwei fahrenden weicht eines zur Seite aus und wartet</summary>
+    void Yield(Unit u, Body me, Body who, double dir)
+    {
+        bool tow = who.Id >= World.TowId; var o = Get(tow ? who.Id - World.TowId : who.Id); if (o == null) return; if (tow || !Collide.IsVehicle(o) || o.Side != u.Side) { if (u.Path.Count == 0 || Time < u.YieldAt) return; o = u; } Unit y; if (o == u) y = u; else if (o.Path.Count == 0) { if (o.V > 0.3 || Time < o.ImmobUntil || Time < o.YieldAt) return; foreach (var ws in o.Weapons) if (ws.Target >= 0) return; y = o; } else { if (o.BlockedT < 0.8 && o.V > 0.4 || Time < o.YieldAt || Time < u.YieldAt) return; y = u.Id > o.Id ? u : o; if (Time < y.ImmobUntil) y = y == u ? o : u; if (Time < y.ImmobUntil) return; }
+        var b = Collide.Of(y)!; int k = y.Def.Mob; Pt? best = null; double bs = 1e9; double hd = y.Heading; for (int i = 0; i < 24; i++) { double a = hd + i % 12 * Math.PI / 6, d = i < 12 ? 9 : 15, x = y.X + Math.Cos(a) * d, z = y.Y + Math.Sin(a) * d; if (!Nav!.Pass(k, x, z) || x < 8 || z < 8 || x > Map.Width - 8 || z > Map.Height - 8) continue; double s = d * 0.15 + Math.Abs(Math.Sin(a - hd)) * -1.5 + (Map.TerrainAt(x, z) == 3 ? 4 : 0); if (y != u) s += Math.Max(0, 7 - Math.Abs(-(x - u.X) * Math.Sin(dir) + (z - u.Y) * Math.Cos(dir))); bool ok = true; foreach (var c in CollBodies) { if (c.Id == y.Id) continue; double q = Hyp(c.X - x, c.Y - z) - c.A - c.R - b.R; if (q < 0.5) { ok = false; break; } if (q < 4) s += 1; if (Collide.PointGap(c, (x + y.X) / 2, (z + y.Y) / 2, b.R).g < 0) s += 4; } if (ok && s < bs) { bs = s; best = new Pt(x, z, true); } }
+        u.DetourTry = Time + 2; y.HouseT = -5; if (best is not { } p) return; y.YieldAt = Time + 9; y.BlockedT = 0; if (y.Path.Count == 0) { y.Path = new List<Pt> { p }; } else { var goal = y.Path[^1]; y.Path = Nav!.Find(k, p.X, p.Y, goal.X, goal.Y, y.Id); y.Path.Insert(0, p); }
+    }
     void MoveVehicle(Unit u, double dt)
     {
         var dr = u.Def.Drive; bool tracked = u.Def.Mobility == "track"; var sp = GameMap.Speed[u.Def.Mob]; int terr = Map.TerrainAt(u.X, u.Y); double tf = Math.Max(0.15, sp[terr]), vt = 0; double? turnWant = null; bool immob = Time < u.ImmobUntil;
@@ -188,7 +213,7 @@ public partial class World
         {
             var p = u.Path[0]; double dx = p.X - u.X, dy = p.Y - u.Y, dist = Hyp(dx, dy), rest = dist; for (int i = 1; i < Math.Min(u.Path.Count, 6); i++) rest += Hyp(u.Path[i].X - u.Path[i - 1].X, u.Path[i].Y - u.Path[i - 1].Y); if (u.Path.Count > 6) rest += 200;
             if (u.Path.Count > 1 && Collide.HousesNear(Map, p.X, p.Y, 8).Any(k => Collide.HouseGap(Map.Houses[k], p.X, p.Y, 2).g < 0)) { u.Path.RemoveAt(0); return; }
-            double toP = Math.Atan2(dy, dx); bool wantRev = u.Reverse || (Math.Abs(AngleDiff(toP, u.Heading)) > 2.3 && rest < 70); if (wantRev != u.Reversing && u.V < 0.3) u.Reversing = wantRev; bool modeOk = wantRev == u.Reversing; double want = u.Reversing ? toP + Math.PI : toP; turnWant = want; double diff = Math.Abs(AngleDiff(want, u.Heading)), vmax = u.Def.Speed * tf;
+            double toP = Math.Atan2(dy, dx); bool wantRev = u.Reverse || (Math.Abs(AngleDiff(toP, u.Heading)) > 2.3 && (rest < 70 || Realistic && p.Detour)); if (wantRev != u.Reversing && u.V < 0.3) u.Reversing = wantRev; bool modeOk = wantRev == u.Reversing; double want = u.Reversing ? toP + Math.PI : toP; turnWant = want; double diff = Math.Abs(AngleDiff(want, u.Heading)), vmax = u.Def.Speed * tf;
             if (u.Reversing) vmax *= tracked ? 0.32 : 0.4; if (u.State == US.Pinned) vmax *= 0.6; if (u.CmdrLost) vmax *= 0.85; vt = Math.Min(vmax, Math.Sqrt(2 * dr.Brake * 0.8 * Math.Max(0, rest - 1.5)));
             if (u.Path.Count > 1) { var q = u.Path[1]; double tn = Math.Abs(AngleDiff(Math.Atan2(q.Y - p.Y, q.X - p.X), want)), vc = vmax * Math.Max(0.25, 1 - tn / 1.7); vt = Math.Min(vt, Math.Sqrt(vc * vc + 2 * dr.Brake * 0.8 * Math.Max(0, dist - 5))); }
             if (tracked) vt = Math.Min(vt, vmax * Math.Max(0, 1 - Math.Max(0, diff - 0.35) / 0.7)); else vt = Math.Min(vt, Math.Max(1.2, vmax * (1 - diff / 1.6))); if (Time < u.HaltUntil || immob || !modeOk) vt = 0;
@@ -203,15 +228,16 @@ public partial class World
         if (me != null && (vt > 0 || u.V > 0.05))
         {
             double dir = u.Reversing ? u.Heading + Math.PI : u.Heading, look = u.V * u.V / (2 * dr.Brake) + 5; if (Time >= u.LookAt || u.LookRev != u.Reversing) { u.LookAt = Time + 0.15; u.LookRev = u.Reversing; u.LookOdo = u.Odo; u.LookFa = Collide.FreeAhead(me, CollBodies, dir, look); u.LookHa = Collide.HouseAhead(me, Map, dir, look); }
-            double moved = Math.Abs(u.Odo - u.LookOdo); var fa = u.LookFa; if (fa.who != null) { fa.free = Math.Max(0, fa.free - moved); if (Time < u.GhostUntil && fa.who.Id == u.GhostId) fa = (look, null); } var ha = u.LookHa; if (ha.k >= 0) { ha.free = Math.Max(0, ha.free - moved); vt = Math.Min(vt, Math.Max(1.2, Math.Sqrt(2 * dr.Brake * Math.Max(0, ha.free - 0.4)))); }
+            double moved = Math.Abs(u.Odo - u.LookOdo); var fa = u.LookFa; if (fa.who != null) { fa.free = Math.Max(0, fa.free - moved); if (Realistic && fa.free < 0.1 && Collide.Gap(me, fa.who).g < -0.3) { u.GhostId = fa.who.Id; u.GhostUntil = Time + 3; } if (Time < u.GhostUntil && fa.who.Id == u.GhostId) fa = (look, null); } var ha = u.LookHa; if (ha.k >= 0) { ha.free = Math.Max(0, ha.free - moved); vt = Math.Min(vt, Math.Max(1.2, Math.Sqrt(2 * dr.Brake * Math.Max(0, ha.free - 0.4)))); }
             if (u.Path.Count > 0)
             {
                 double dNow = Hyp(u.Path[0].X - u.X, u.Path[0].Y - u.Y); if (dNow < u.ProgD - 1 || u.Path[0] != u.ProgP) { u.ProgD = dNow; u.ProgP = u.Path[0]; u.HouseT = 0; } else u.HouseT += dt;
-                if (u.HouseT > 4 && Time >= u.RepathAt && Time >= u.ImmobUntil) { u.RepathAt = Time + 3; var goal = u.Path[^1]; if (u.HouseT > 9) { double bx = u.X - Math.Cos(dir) * 8, by = u.Y - Math.Sin(dir) * 8; SetPath(u, goal); u.Path.Insert(0, new Pt(bx, by)); u.HouseT = 0; } else SetPath(u, goal); u.ProgD = double.PositiveInfinity; }
+                if (u.HouseT > 4 && Time >= u.RepathAt && Time >= u.ImmobUntil) { u.RepathAt = Time + 3; var goal = u.Path[^1]; if (Realistic) { bool same = Hyp(u.X - u.StuckX, u.Y - u.StuckY) < 3; u.StuckX = u.X; u.StuckY = u.Y; SetPath(u, goal); u.HouseT = 0; if (same) BackOff(u, me); } else if (u.HouseT > 9) { double bx = u.X - Math.Cos(dir) * 8, by = u.Y - Math.Sin(dir) * 8; SetPath(u, goal); u.Path.Insert(0, new Pt(bx, by)); u.HouseT = 0; } else SetPath(u, goal); u.ProgD = double.PositiveInfinity; }
             }
             if (fa.who != null)
             {
                 vt = Math.Min(vt, Math.Sqrt(2 * dr.Brake * Math.Max(0, fa.free - 0.6))); var other = fa.who.Id >= 0 ? Get(fa.who.Id) : null; bool still = fa.who.Id < 0 || other == null || other.V < 0.5; u.BlockedT = Math.Max(0, u.BlockedT + (vt < 0.4 ? dt : -dt)); bool headOn = other != null && other.V > 0.5 && Math.Cos(AngleDiff(other.Reversing ? other.Heading + Math.PI : other.Heading, dir)) < -0.5; var goal = u.Path.Count > 0 ? u.Path[^1] : null;
+                if (Realistic && u.BlockedT > 1.5 && Time >= u.DetourTry) Yield(u, me, fa.who, dir);
                 if (goal != null && u.BlockedT > 2.5 && Hyp(goal.X - u.X, goal.Y - u.Y) < me.A + me.R + 22) { u.Path = new(); if (u.Order == OT.Move) u.Order = OT.None; u.BlockedT = 0; }
                 else if (u.BlockedT > 6) { u.GhostId = fa.who.Id; u.GhostUntil = Time + 5; u.BlockedT = 0; }
                 else if (u.Path.Count > 0 && !u.Path[0].Detour && u.BlockedT > (headOn ? 0.6 : still ? 2 : 4) && Time >= u.DetourTry)
@@ -234,6 +260,11 @@ public partial class World
             }
             if (u.MenAhead && vt > 2) vt = 2;
         }
+        if (Realistic && vt > 0 && u.V > 0.2)
+        {
+            // Steigung: bergauf fehlt Leistung, bergab rollt es etwas schneller
+            double h2 = u.Reversing ? u.Heading + Math.PI : u.Heading, grade = (GH(u.X + Math.Cos(h2) * 4, u.Y + Math.Sin(h2) * 4) - GH(u.X - Math.Cos(h2) * 2, u.Y - Math.Sin(h2) * 2)) / 6; vt *= Clamp(1 - grade * 2.6, 0.35, 1.12);
+        }
         double accel = dr.Acc * (0.45 + 0.55 * tf), v0 = u.V; if (vt > u.V) u.V = Math.Min(vt, u.V + accel * dt); else u.V = Math.Max(vt, u.V - dr.Brake * dt); double a = (u.V - v0) / Math.Max(dt, 1e-3), rate = 0;
         if (turnWant is double tw)
         {
@@ -246,7 +277,7 @@ public partial class World
             else { u.V = 0; if (u.Path.Count > 0 && !tracked) { var p = u.Path[0]; double dd = Or(Hyp(p.X - u.X, p.Y - u.Y), 1); u.X += (p.X - u.X) / dd * 0.8 * dt; u.Y += (p.Y - u.Y) / dd * 0.8 * dt; u.Heading += AngleDiff(Math.Atan2(p.Y - u.Y, p.X - u.X), u.Heading) * Math.Min(1, dt * 0.6); } }
             u.Odo += step * sgn;
         }
-        u.Acc = a; u.Moving = (u.Path.Count > 0 && !immob) || u.V > 0.3; if (u.Moving) u.SetupLeft = u.Def.Setup; if (tracked && u.V > 0.5 && (u.CrushAt -= dt) <= 0) { u.CrushAt = 0.3; CrushFences(u); }
+        u.Acc = a; u.Moving = (u.Path.Count > 0 && !immob) || u.V > 0.3; if (u.Moving) u.SetupLeft = u.Def.Setup; if ((tracked || Realistic) && u.V > 0.5 && (u.CrushAt -= dt) <= 0) { u.CrushAt = 0.3; CrushFences(u); }
         double rough = terr == 0 ? 1 : terr == 1 ? 1.6 : 0.3, bump = u.V > 0.5 ? Math.Sin(u.Odo * 1.3 + u.Id) * Math.Sin(u.Odo * 0.37) * 0.012 * rough : 0; Spring(u, a * sgn * 0.03 * dr.Sway + bump * dr.Sway, u.V * sgn * rate * 0.035 * dr.Sway, dt);
         if (u.Armored)
         {
@@ -267,7 +298,7 @@ public partial class World
             if (Realistic && u.Face is double f && !u.Shifting && AimWant(u) == null) { double df = AngleDiff(f, u.Heading), r = (dr.Shift ?? 0.2) * dt; if (Math.Abs(df) > 0.03) u.Heading += Math.Max(-r, Math.Min(r, df)); } return;
         }
         double rest = 0, px = u.X, py = u.Y; foreach (var q in u.Path) { rest += Hyp(q.X - px, q.Y - py); px = q.X; py = q.Y; }
-        if (!u.Limbered && dr.Team != null && rest > 70) { if (u.LimberLeft <= 0 && !u.Moving) { u.LimberLeft = dr.Limber ?? 10; u.Limbering = true; } u.LimberLeft -= dt; u.Moving = false; u.SetupLeft = u.Def.Setup; if (u.LimberLeft > 0) return; u.LimberLeft = 0; u.Limbered = true; }
+        if (!Realistic && !u.Limbered && dr.Team != null && rest > 70) { if (u.LimberLeft <= 0 && !u.Moving) { u.LimberLeft = dr.Limber ?? 10; u.Limbering = true; } u.LimberLeft -= dt; u.Moving = false; u.SetupLeft = u.Def.Setup; if (u.LimberLeft > 0) return; u.LimberLeft = 0; u.Limbered = true; }
         u.Moving = true; u.SetupLeft = u.Def.Setup; var p = u.Path[0]; double dx = p.X - u.X, dy = p.Y - u.Y, d = Hyp(dx, dy); int terr = Map.TerrainAt(u.X, u.Y); double tf = Math.Max(0.15, GameMap.Speed[4][terr]), want = Math.Atan2(dy, dx), diff = AngleDiff(want, u.Heading), vt;
         if (u.Limbered) { vt = Math.Min((dr.TowSpeed ?? u.Def.Speed) * tf, Math.Sqrt(2 * 1.2 * Math.Max(0, rest - 1))); double rate = Math.Max(0.15, u.V / 6); u.Heading += Math.Max(-rate * dt, Math.Min(rate * dt, diff)); vt = Math.Min(vt, Math.Max(0.8, vt * (1 - Math.Abs(diff) / 1.6))); }
         else { vt = (dr.Push ?? 1) * Math.Max(0.3, GameMap.Speed[0][terr]); if (u.State == US.Pinned) vt *= 0.3; double rate = (dr.Shift ?? 0.3) * 2; u.Heading += Math.Max(-rate * dt, Math.Min(rate * dt, diff)); if (Math.Abs(diff) > 0.6) vt *= 0.3; }
@@ -297,6 +328,7 @@ public partial class World
         if (u.State == US.Routed) return;
         foreach (var ws in u.Weapons)
         {
+            if (Realistic) { FireR(u, ws, null, dt); continue; }
             ws.Cooldown -= dt; if (ws.Cooldown > 0 || ws.Ammo <= 0 || u.SetupLeft > 0) continue;
             if (ws.W.Indirect) { if (u.Moving) continue; var p = IndirectTarget(u, ws.W); if (p == null) continue; u.AimPt = p; if (!AimedAt(u, p.X, p.Y)) continue; ShootIndirect(u, ws, p); }
             else

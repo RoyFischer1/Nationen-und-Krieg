@@ -11,8 +11,8 @@ void vertex() {
 }
 void fragment() {
 	vec2 p = UV * 2.0 - 1.0; float r = length(p); float n = vn(UV * 3.0 + cus.y * 37.0) * 0.55 + vn(UV * 7.0 + cus.y * 91.0) * 0.3 + vn(UV * 15.0 - cus.y * 13.0) * 0.15;
-	float body = smoothstep(1.0, 0.15, r + (n - 0.5) * 0.9) * smoothstep(1.0, 0.65, r); if (cus.z > 0.05) body *= mix(1.0, smoothstep(0.38, 0.62, n + 0.32 * (1.0 - r)), min(1.0, cus.z)); float d = texture(depth_tex, SCREEN_UV).r; vec4 w = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, d, 1.0); float soft = clamp((VERTEX.z - w.z / w.w) / 0.9, 0.0, 1.0);
+	float body = smoothstep(1.0, 0.15, r + (n - 0.5) * 0.9) * smoothstep(1.0, 0.65, r); if (cus.z > 0.05) body *= mix(1.0, smoothstep(0.38, 0.62, n + 0.32 * (1.0 - r)), min(1.0, cus.z)); if (cus.y > 1.0) body = smoothstep(0.30, 0.62, n * 1.05 + 0.42 * (1.0 - r) - 0.12 - cus.x * 0.10) * smoothstep(1.0, 0.7, r); float d = texture(depth_tex, SCREEN_UV).r; vec4 w = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, d, 1.0); float soft = clamp((VERTEX.z - w.z / w.w) / 0.9, 0.0, 1.0);
 	float al = body * soft * col.a; float light = 0.50 + 0.5 * (n + p.x * 0.18 - p.y * 0.30 - 0.3);
-	vec3 smoke = col.rgb * light; vec3 fire = mix(vec3(2.6, 0.55, 0.08), vec3(5.0, 3.2, 1.1), smoothstep(0.35, 0.9, body * (0.6 + n))) * cus.z;
+	vec3 smoke = col.rgb * light; vec3 fire = mix(vec3(1.5, 0.26, 0.03), vec3(3.4, 1.9, 0.55), smoothstep(0.45, 1.0, body * (0.55 + n) * (1.15 - cus.x))) * cus.z;
 	ALBEDO = smoke * al + fire * al; ALPHA = al * (1.0 - 0.75 * min(1.0, cus.z));
 }

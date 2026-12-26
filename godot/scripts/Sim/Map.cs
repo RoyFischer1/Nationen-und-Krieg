@@ -29,8 +29,17 @@ public class GameMap
     public static readonly double[] CoverHit = { 1, 0.65, 0.55, 1, 1, 1, 1.1 };
     public static readonly double[] Conceal = { 1, 0.5, 0.55, 1, 1, 1, 1 };
 
+    /// <summary>genaues Gelände im 3-m-Raster (nur 3D): Fahrbahn, Wasser und Brücke so, wie man sie sieht</summary>
+    byte[]? fine; int fw, fh; const double FC = 3;
+    public void MakeFine()
+    {
+        var o = new byte[(int)Math.Ceiling(Width / FC) * (int)Math.Ceiling(Height / FC)]; int w0 = (int)Math.Ceiling(Width / FC), h0 = (int)Math.Ceiling(Height / FC); var rd = new float[o.Length]; Array.Fill(rd, 99f);
+        foreach (var r in Roads) for (int s = 0; s + 1 < r.Count; s++) { Pt a = r[s], b = r[s + 1]; double vx = b.X - a.X, vy = b.Y - a.Y, l2 = Or(vx * vx + vy * vy, 1); for (int j = Math.Max(0, (int)((Math.Min(a.Y, b.Y) - 8) / FC)); j <= Math.Min(h0 - 1, (Math.Max(a.Y, b.Y) + 8) / FC); j++) for (int i = Math.Max(0, (int)((Math.Min(a.X, b.X) - 8) / FC)); i <= Math.Min(w0 - 1, (Math.Max(a.X, b.X) + 8) / FC); i++) { double x = (i + 0.5) * FC, y = (j + 0.5) * FC, t = Math.Clamp(((x - a.X) * vx + (y - a.Y) * vy) / l2, 0, 1); rd[j * w0 + i] = (float)Math.Min(rd[j * w0 + i], Hyp(x - a.X - vx * t, y - a.Y - vy * t)); } }
+        for (int j = 0; j < h0; j++) for (int i = 0; i < w0; i++) { double x = (i + 0.5) * FC, y = (j + 0.5) * FC; int t = Terrain[Math.Min(H - 1, (int)(y / Cell)) * W + Math.Min(W - 1, (int)(x / Cell))]; if (t is ROAD or RIVER or BRIDGE or FORD) t = OPEN; if (rd[j * w0 + i] < 4) t = ROAD; if (Flow != null && Flow.Near(x, y) && Flow.Dist(x, y) < 28.5) t = Flow.On(x, y, 1.6) is { } c ? c.Ford ? FORD : BRIDGE : RIVER; o[j * w0 + i] = (byte)t; } fw = w0; fh = h0; fine = o;
+    }
     public int TerrainAt(double x, double y)
     {
+        if (fine != null) return fine[Math.Min(fh - 1, Math.Max(0, (int)(y / FC))) * fw + Math.Min(fw - 1, Math.Max(0, (int)(x / FC)))];
         int cx = Math.Min(W - 1, Math.Max(0, (int)Math.Floor(x / Cell))), cy = Math.Min(H - 1, Math.Max(0, (int)Math.Floor(y / Cell)));
         return Terrain[cy * W + cx];
     }

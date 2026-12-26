@@ -24,7 +24,7 @@ public class VehiclePlan
     static Vector2[] Poly(JsonElement e) => e.EnumerateArray().Select(q => new Vector2((float)q[0].GetDouble(), (float)q[1].GetDouble())).ToArray();
     void Inst(int parent, MeshKit k, Material m) => Parts.Add(new Part { Parent = parent, Mesh = k.Build(m) });
 
-    static JsonElement root; public static JsonElement Geo(string id) { if (root.ValueKind == JsonValueKind.Undefined) root = JsonDocument.Parse(FileAccess.GetFileAsString("res://data/vehiclegeo.json")).RootElement; return root.GetProperty(id); }
+    static JsonElement root; public static JsonElement Geo(string id) { if (root.ValueKind == JsonValueKind.Undefined) root = JsonDocument.Parse(FileAccess.GetFileAsString("res://data/vehiclegeo.json")).RootElement; return root.GetProperty(id.Replace("_offen", "")); }
     VehiclePlan(string id)
     {
         this.id = id; german = id.StartsWith("de_"); Grey = german ? new(0.070f, 0.077f, 0.083f) : new(0.125f, 0.120f, 0.062f); var g = Geo(id == "pl_tks20" ? "pl_tks" : id);
@@ -41,9 +41,10 @@ public class VehiclePlan
 
     void Wheeled(JsonElement g, Material mat, Material matK)
     {
-        var k = new MeshKit(); float x0 = 99, x1 = -99, wide = 0;
+        var k = new MeshKit(); float x0 = 99, x1 = -99, wide = 0; bool open = id.EndsWith("_offen"); if (open) foreach (int s in new[] { -1, 1 }) k.Box(-2.75, -0.1, s * 0.82 - 0.2, s * 0.82 + 0.2, 1.34, 1.40, new Color(0.19f, 0.125f, 0.07f), 0.01);
         foreach (var b in g.GetProperty("blocks").EnumerateArray())
         {
+            if (open && b.GetProperty("name").GetString() is "Plane") continue; if (open && b.GetProperty("name").GetString() is "Pritsche") { var q = Poly(b.GetProperty("prof")); double h = D(b, "hw"), a0 = q.Min(p => p.X), a1 = q.Max(p => p.X), b0 = q.Min(p => p.Y), b1 = q.Max(p => p.Y); Color wq = new(0.20f, 0.135f, 0.075f); k.Box(a0, a1, -h, h, b0, b0 + 0.07, wq.Darkened(0.25f), 0.01); foreach (int s in new[] { -1, 1 }) k.Box(a0, a1, s * (h - 0.025) - 0.025, s * (h - 0.025) + 0.025, b0, b1, wq, 0.01); k.Box(a0, a0 + 0.05, -h, h, b0, b1, wq, 0.01); k.Box(a1 - 0.05, a1, -h, h, b0, b1 + 0.2, wq, 0.01); x0 = Math.Min(x0, (float)a0); wide = Math.Max(wide, (float)h); continue; }
             var pr = Poly(b.GetProperty("prof")); double hw = D(b, "hw"), ya = -hw, yb = hw; if (b.TryGetProperty("y", out var yy)) { ya = yy[0].GetDouble(); yb = yy[1].GetDouble(); } float h0 = pr.Min(p => p.Y), h1 = pr.Max(p => p.Y); Func<float, double>? f = null; if (b.TryGetProperty("top", out var tp)) { double q = tp.GetDouble() / hw; f = h => 1 + (q - 1) * (h - h0) / (h1 - h0); } if (b.TryGetProperty("taper", out var ta)) { double t0 = ta[0].GetDouble(), t1 = ta[1].GetDouble(); f = h => t0 + (t1 - t0) * (h - h0) / (h1 - h0); }
             var c = Col(b.TryGetProperty("c", out var cc) ? cc.GetString() : null); k.Extrude(pr, ya, yb, c, 0.02, f); x0 = Math.Min(x0, pr.Min(p => p.X)); x1 = Math.Max(x1, pr.Max(p => p.X)); wide = Math.Max(wide, (float)Math.Max(Math.Abs(ya), Math.Abs(yb))); var name = b.TryGetProperty("name", out var nm) ? nm.GetString() : "";
             if (name == "Pritsche") { for (double x = pr.Min(p => p.X) + 0.1; x < pr.Max(p => p.X); x += 0.7) foreach (int s in new[] { -1, 1 }) k.Box(x, x + 0.06, s * hw - 0.02, s * hw + 0.02, h0 + 0.02, h1, Col("metal"), 0.004); foreach (int s in new[] { -1, 1 }) for (int i = 1; i < 3; i++) k.Box(pr.Min(p => p.X), pr.Max(p => p.X), s * hw - 0.006, s * hw + 0.006, h0 + (h1 - h0) * i / 3 - 0.006, h0 + (h1 - h0) * i / 3 + 0.006, Dark, 0.002); }

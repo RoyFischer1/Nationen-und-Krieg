@@ -6,7 +6,7 @@ using static NationenUndKrieg.Sim.M;
 namespace NationenUndKrieg.Sim;
 
 /// <summary>Kollisionskörper: Kapsel mit halber Achse A und Radius R</summary>
-public class Body { public int Id; public double X, Y, Heading, A, R, M; }
+public class Body { public int Id; public double X, Y, Heading, A, R, M, V; }
 
 /// <summary>Niemand fährt oder läuft durch einen anderen oder durch ein Haus</summary>
 public static class Collide
@@ -18,8 +18,8 @@ public static class Collide
     public static bool IsVehicle(Unit u) => u.Armored || u.Lorry != null || (u.Def.Mobility == "wheel" && u.Def.Look.Kind != "moto");
     public static Body? Of(Unit u)
     {
-        if (IsVehicle(u)) { double L = (u.Def.Look.Len ?? 4.5) * E, W = (u.Def.Look.Wid ?? 2.2) * E, r = W / 2; return new Body { Id = u.Id, X = u.X, Y = u.Y, Heading = u.Heading, A = Math.Max(0, L / 2 - r), R = r, M = u.Armored ? 3 : 1.5 }; }
-        if (u.Def.Mobility == "towed") { var k = u.Def.Look.Kind; double L = (k == "howitzer" || k == "fieldgun" ? 5.5 : 3.2) * E * 0.75; return new Body { Id = u.Id, X = u.X, Y = u.Y, Heading = u.Heading, A = L / 2 - 0.7, R = 0.9 * E, M = 2 }; }
+        if (IsVehicle(u)) { double L = (u.Def.Look.Len ?? 4.5) * E, W = (u.Def.Look.Wid ?? 2.2) * E, r = W / 2; return new Body { Id = u.Id, X = u.X, Y = u.Y, Heading = u.Heading, A = Math.Max(0, L / 2 - r), R = r, M = u.Armored ? 3 : 1.5, V = u.V }; }
+        if (u.Def.Mobility == "towed") { var k = u.Def.Look.Kind; double L = (k == "howitzer" || k == "fieldgun" ? 5.5 : 3.2) * E * 0.75; return new Body { Id = u.Id, X = u.X, Y = u.Y, Heading = u.Heading, A = L / 2 - 0.7, R = 0.9 * E, M = 2, V = u.V }; }
         return null;
     }
 
@@ -102,7 +102,7 @@ public static class Collide
     struct Entry { public Soldier S; public Unit U; public double R; }
     static readonly Dictionary<long, List<Entry>> grid = new(); static readonly Stack<List<Entry>> pool = new();
 
-    public static void Resolve(List<Unit> units, GameMap map, double dt, CoverGrid cover, bool men, double dtMen)
+    public static void Resolve(List<Unit> units, GameMap map, double dt, CoverGrid cover, bool men, double dtMen, bool real = false, double now = 0)
     {
         var bodies = new List<(Unit u, Body b)>(); foreach (var u in units) { if (u.Dead) continue; var b = Of(u); if (b != null) bodies.Add((u, b)); }
         bool PassV(Unit u, double x, double y) => GameMap.Speed[u.Def.Mob][map.TerrainAt(x, y)] > 0;
@@ -113,7 +113,15 @@ public static class Collide
             double pen = -g, wa = (Au.Moving ? 2 : 1) / Ab.M, wb = (Bu.Moving ? 2 : 1) / Bb.M, ka = wa / (wa + wb), kb = 1 - ka, push = Math.Min(pen, 3 * dt + pen * 0.6);
             double ax = Au.X + nx * push * ka, ay = Au.Y + ny * push * ka, bx = Bu.X - nx * push * kb, by = Bu.Y - ny * push * kb;
             if (PassV(Au, ax, ay)) { Au.X = ax; Au.Y = ay; } if (PassV(Bu, bx, by)) { Bu.X = bx; Bu.Y = by; }
-            Au.V *= 0.6; Bu.V *= 0.6; Ab.X = Au.X; Ab.Y = Au.Y; Bb.X = Bu.X; Bb.Y = Bu.Y;
+            if (real)
+            {
+                // seitlich streifen bremst kaum, frontal schon; verkeilte Wagen (nach langem Stau) schieben sich aneinander vorbei
+                bool free = Au.GhostUntil > now && Au.GhostId == Bu.Id || Bu.GhostUntil > now && Bu.GhostId == Au.Id; double Into(Unit u, double qx, double qy) { double d = u.Reversing ? u.Heading + Math.PI : u.Heading; return Math.Max(0, Math.Cos(d) * qx + Math.Sin(d) * qy); }
+                if (!free) { Au.V *= 1 - 0.4 * Into(Au, -nx, -ny); Bu.V *= 1 - 0.4 * Into(Bu, nx, ny); }
+                else { double side = -Math.Sin(Au.Heading) * nx + Math.Cos(Au.Heading) * ny >= 0 ? 0.6 * dt : -0.6 * dt; double qx = Au.X - Math.Sin(Au.Heading) * side, qy = Au.Y + Math.Cos(Au.Heading) * side; if (PassV(Au, qx, qy)) { Au.X = qx; Au.Y = qy; } }
+            }
+            else { Au.V *= 0.6; Bu.V *= 0.6; }
+            Ab.X = Au.X; Ab.Y = Au.Y; Bb.X = Bu.X; Bb.Y = Bu.Y;
         }
         foreach (var (u, b) in bodies) foreach (int k in HousesNear(map, b.X, b.Y, b.A + b.R + 2))
         {

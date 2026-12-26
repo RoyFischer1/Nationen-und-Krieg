@@ -13,7 +13,7 @@ public class Ai
 {
     static readonly Dictionary<string, double> Mix = new() { ["inf"] = 0.4, ["sup"] = 0.16, ["at"] = 0.12, ["recon"] = 0.06, ["tank"] = 0.18, ["art"] = 0.08, ["log"] = 0 };
     class Wave { public Pt At = null!; public double Since = -1; }
-    readonly World w; public readonly Nation Side; double timer, nextBuy; readonly Dictionary<string, Wave> waves = new(); Nation En => Enemy(Side);
+    readonly World w; public readonly Nation Side; double timer, nextBuy; int turn; readonly Dictionary<string, Wave> waves = new(); Nation En => Enemy(Side);
     public Ai(World world, Nation side) { w = world; Side = side; }
 
     UnitDef? PickDef()
@@ -27,9 +27,10 @@ public class Ai
 
     public void Tick(double dt)
     {
-        if (w.Phase != "battle") return; timer -= dt; if (timer > 0) return; timer = 2; Spend(); var own = w.Units.Where(u => u.Side == Side && u.Lorry == null && u.Def.Category != "log").ToList(); Ambush(own); Launch(own);
+        if (w.Phase != "battle") return; timer -= dt; if (timer > 0) return; int slot = -1; if (w.Realistic) { timer = 0.2; slot = turn++ % 10; } else timer = 2; if (slot <= 0) Spend(); var own = w.Units.Where(u => u.Side == Side && u.Lorry == null && u.Def.Category != "log").ToList(); if (slot <= 0) { Ambush(own); Launch(own); }
         foreach (var u in own)
         {
+            if (slot >= 0 && u.Id % 10 != slot) continue;
             if (u.State == US.Routed) { u.Ai.Task = ""; continue; } if (Battered(u) && !u.Ai.Task.StartsWith("withdraw")) { Withdraw(u); continue; } if (u.Ai.Task.StartsWith("escort")) Escort(u, own); if (u.Order == OT.Attack) continue;
             if (u.Path.Count == 0 && !u.Armored && u.Dig == null && !u.Ai.Dug && u.Ai.Task.StartsWith("garrison")) { w.OrderDig(new[] { u }); u.Ai.Dug = true; } if (u.Ai.Task == "" || w.Time > u.Ai.Until || !Valid(u)) Assign(u, own);
         }

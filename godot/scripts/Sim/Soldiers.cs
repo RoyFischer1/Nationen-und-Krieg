@@ -11,7 +11,7 @@ public enum SS { Ok, Wounded, Stable, Dead, Gone }
 public class Soldier
 {
     /// <summary>Lage im letzten Schritt (die Darstellung blendet dazwischen über) und Zustand der Figur im Bild</summary>
-    public double PX, PY; public object? View;
+    public double PX, PY; public object? View; public bool Riding; public int MountI = -1, Burst, BurstT; public double BurstAt, BurstM, KX, KY;
     public int Id, Cover = -1, Weapon, Rescue, Dig = -1, Gren; public double X, Y, Face; public SS State; public double Bleed, Cool, LastFired = -99, RescueT;
     public bool Prone, Moving, Crawl, Kneel, HasFly; public double FlyX, FlyY, FlyT, FlyDur, Daze, Dive, Reload, ThrowAt = -99; public int? Mag; public double? VCool, GCool;
     public double Pace = 1, Lag, Nerve = 0.5, OffL, OffB, RushUntil, LieUntil, LookAt, Sp, Stam = 1; public double? LookDir;
@@ -121,10 +121,12 @@ public static class Men
         {
             var s = u.Men[i]; if (s.State == SS.Dead || s.State == SS.Gone) continue;
             if (s.State == SS.Wounded) { if (!w.MedicNear(u.Side, s.X, s.Y)) s.Bleed -= dt; s.Prone = true; s.Moving = false; if (s.Bleed <= 0) w.SoldierDies(u, s); continue; }
+            if (w.Realistic && w.Seated(u, s, i, dt)) continue;
             if (s.State == SS.Stable) { s.Prone = true; if (Hyp(s.X - u.X, s.Y - u.Y) > 60) s.State = SS.Gone; continue; }
             if (s.Daze > w.Time || s.Dive > w.Time) { s.Moving = false; continue; }
             double tx, ty;
-            if (s.Dig >= 0 && !u.Moving && s.Rescue == 0)
+            if (w.Realistic && w.MountGoal(u, s, i, out tx, out ty)) { }
+            else if (s.Dig >= 0 && !u.Moving && s.Rescue == 0)
             {
                 var wk = w.Works[s.Dig];
                 if (Hyp(s.X - wk.X, s.Y - wk.Y) < 0.7)
@@ -166,8 +168,8 @@ public static class Men
                 if (s.LookAt < t) { s.LookAt = t + 2 + rng.Next() * 6; s.LookDir = u.Threat + (rng.Next() - 0.5) * (u.Alert ? 1.2 : 2.6); }
                 s.Face = s.LookDir ?? u.Threat; continue;
             }
-            s.Kneel = false; s.Moving = true; int terr = m.TerrainAt(s.X, s.Y); double spd = u.Def.Speed * u.RunK, vv = spd * Math.Max(0.3, GameMap.Speed[0][terr]);
-            if (mob is "horse" or "wheel") vv = spd * Math.Max(0.2, GameMap.Speed[u.Def.Mob][terr]);
+            s.Kneel = false; s.Moving = true; int terr = m.TerrainAt(s.X, s.Y); double spd = (w.Realistic && !s.Riding && (mob == "horse" || mob == "wheel") ? 2.3 : u.Def.Speed) * u.RunK, vv = spd * Math.Max(0.3, GameMap.Speed[0][terr]);
+            if (mob is "horse" or "wheel" && (s.Riding || !w.Realistic)) vv = spd * Math.Max(0.2, GameMap.Speed[u.Def.Mob][terr]);
             s.Crawl = pinned && !crew && mob == "foot"; if (pinned) vv *= s.Crawl ? 0.3 : 0.4; vv *= s.Pace;
             if (d > 25 && !s.Crawl) vv *= 1.5; else if (underFire && u.Moving && d > 6 && !s.Crawl) vv *= 1.3;
             s.Prone = (pinned && !u.Moving) || s.Crawl; vv *= 0.62 + 0.38 * s.Stam; bool run = vv > u.Def.Speed * 1.15 && mob == "foot"; s.Stam = Math.Max(0, Math.Min(1, s.Stam + (run ? -0.07 : 0.015) * dt));
@@ -236,7 +238,7 @@ public static class Men
             var u = w.Units[ui]; if (u.Side == side || u.Dead || u.Armored || Hyp(u.X - x, u.Y - y) > aoe * 3 + 50) continue; double near = 0;
             foreach (var s in u.Men)
             {
-                if (s.State == SS.Dead || s.State == SS.Gone) continue; double d = Hyp(s.X - x, s.Y - y); if (d > aoe * 3) continue; near = Math.Max(near, 1 - d / (aoe * 3)); double tr = aoe * 1.4;
+                if (s.State == SS.Dead || s.State == SS.Gone) continue; double d = Hyp(s.X - x, s.Y - y); if (d > aoe * 3) continue; near = Math.Max(near, 1 - d / (aoe * 3)); if (w.Realistic && s.Id != direct && w.Shielded(x, y, s)) continue; double tr = aoe * 1.4;
                 if (d < tr && s.State == SS.Ok && !s.HasFly)
                 {
                     double k = 1 - d / tr, dist = k * Math.Min(6, aoe * 0.4) * (0.6 + 0.4 * rng.Next());
@@ -257,7 +259,7 @@ public static class Men
         if (u.State == US.Routed) return; var rng = w.Rng; double T = w.Time;
         foreach (var s in u.Men)
         {
-            if (!Able(s) || s.Weapon < 0 || s.Rescue != 0 || s.Daze > T || s.Dive > T) continue; var ws = u.Weapons[s.Weapon]; var wp = ws.W;
+            if (!Able(s) || s.Weapon < 0 || s.Riding || s.Rescue != 0 || s.Daze > T || s.Dive > T) continue; var ws = u.Weapons[s.Weapon]; var wp = ws.W;
             s.GCool = (s.GCool ?? rng.Range(0, 3)) - dt;
             if (s.Gren > 0 && s.GCool <= 0 && !s.Moving && !u.HoldFire && wp.Squad)
             {
@@ -268,6 +270,7 @@ public static class Men
                     if (d < 28 && d > 6 && T - u.GrenAt > 5 && rng.Next() < 0.3) { u.GrenAt = T; double sp = 0.6 + d * 0.09, gx = ax + rng.Gauss() * sp, gy = ay + rng.Gauss() * sp; w.ThrowGrenade(u, s.X, s.Y, gx, gy); s.Gren--; s.ThrowAt = T; s.Face = Math.Atan2(ay - s.Y, ax - s.X); s.Cool = Math.Max(s.Cool, 2.5); continue; }
                 }
             }
+            if (w.Realistic) { w.FireR(u, ws, s, dt); continue; }
             if (wp.Squad && ws.Target >= 0 && !u.HoldFire && !(s.Reload > T) && !s.Moving)
             {
                 s.VCool = (s.VCool ?? rng.Range(0, 6)) - dt;

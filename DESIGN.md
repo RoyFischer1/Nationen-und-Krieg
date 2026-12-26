@@ -302,3 +302,13 @@ tests         automatische Tests inkl. KI-gegen-KI-Stichprobe
 - KI-Fehler behoben (nur 3D): Angriffe wurden nach 60–90 s abgebrochen, seit die Infanterie langsamer geht, reichte das nicht mehr bis zum Ziel. Jetzt 260–340 s, und wer näher als 190 m ist, greift weiter an.
 - Zehn Testgefechte KI gegen KI (Karten 1–10): Deutschland 4, Polen 3, 3 bis zum Zeitlimit von 45 Minuten.
 - Offen: Gefechte dauern lange; Soldaten im Haus sind nicht zu sehen; Uniformen und Panzer aus der Nähe noch glatt; Bildrate auf echter Grafikkarte nicht gemessen.
+
+## 0.31 – Wege, Zugmittel, echte Geschosse
+
+- **Wegnetz** (`Sim/Nav.cs`): 4-m-Raster statt 25 m, getrennt nach Fuss, Pferd, Rad, Kette und Zug. Kennt Hausabstände, Mauern, Hecken, Wracks, Lager; Rechtsverkehr auf Strassen; im Stau macht ein Fahrzeug Platz, Festgefahrene setzen zurück. Drei Testgefechte: festsitzende Einheiten (kein Fortschritt in 40 s) von 250 auf rund 10 gesenkt.
+- **Zugmittel** (`Sim/Tow.cs`): LKW und Gespann sind eigene Fahrzeuge. Heranfahren, Aufsitzen, Ziehen als Anhänger, Abprotzen, Wegfahren in Deckung. Verloren = die Bedienung muss schieben. Unter 55 m wird geschoben. Pferde und Kräder bleiben beim Absitzen stehen und müssen wieder erreicht werden.
+- **Geschosse** (`Sim/Ballistics.cs`): Jeder Schuss fliegt mit Streuung (aus den alten Trefferwerten zurückgerechnet) und trifft, was im Weg steht: Mann je nach Haltung, Wanne, Turm, Schild, Haus, Mauer, Baum, Boden. Panzertreffer nach Seite, Auftreffwinkel und Ort (Kette, Motor, Turm), Abpraller. Artillerie wirkt erst beim Einschlag. Eigene Truppen werden von Direktfeuer nicht getroffen (bewusst). Häuser und Wracks versperren die Schusslinie.
+- Stellgrössen: `World.Hitting` 3.2, `World.Pressing` 0.85.
+- Zehn Testgefechte (Karten 1–10): Deutschland 5, Polen 3, 2 bis zum Zeitlimit.
+- Der Vergleichslauf ohne `Realistic` ist weiterhin identisch mit TypeScript (erste 400 s, Karte 1939).
+- Offen: Ton nur berechnet, nicht angehört; Bildrate auf echter Grafikkarte nicht gemessen; gezogene Geschütze streifen selten ein anderes Fahrzeug.

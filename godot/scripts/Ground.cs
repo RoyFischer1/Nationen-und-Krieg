@@ -210,6 +210,8 @@ public partial class Ground : Node3D
         }
     }
     readonly List<(MeshInstance3D n, Vector3 axis, float a, float v)> falling = new();
+    /// <summary>Druckwelle wirft Bäume vom Einschlag weg um</summary>
+    public void Blow(float x, float z, float rad) { for (int k = 0; k < 8; k++) { float a = Mathf.Tau * k / 8; Fell(x + MathF.Cos(a) * rad * 0.5f, z + MathF.Sin(a) * rad * 0.5f, a, rad * 0.5f, rad * 0.32f, null); } }
     /// <summary>Panzer drückt Bäume um, die er mit dem Rumpf berührt</summary>
     public void Fell(float x, float z, float heading, float half, float wide, Action<Vector3>? onFell)
     {
@@ -220,23 +222,23 @@ public partial class Ground : Node3D
         }
     }
 
-    MultiMeshInstance3D fences = new(), planks = new(); int fenceRev = -1; Mesh fenceMesh = null!;
+    MultiMeshInstance3D walls = new(); Mesh wallMesh = null!; MultiMeshInstance3D fences = new(), planks = new(); int fenceRev = -1; Mesh fenceMesh = null!;
     void Barriers()
     {
         Color wood = new(0.20f, 0.15f, 0.10f), stone = new(0.23f, 0.22f, 0.20f); var r = new RandomNumberGenerator { Seed = 3 }; var k = new MeshKit();
         k.Box(-0.06, 0.06, -0.06, 0.06, -0.4, 1.2, wood.Darkened(0.2f), 0.01); foreach (double q in new[] { 0.35, 0.9 }) k.Box(-0.05, 2.55, 0.05, 0.09, q, q + 0.08, wood, 0.006); for (double x = 0.05; x < 2.45; x += 0.165) { double t = 1.12 + 0.05 * Math.Sin(x * 40); k.Extrude(new Vector2[] { new((float)x, 0.05f), new((float)x + 0.1f, 0.05f), new((float)x + 0.1f, (float)t), new((float)x + 0.05f, (float)t + 0.07f), new((float)x, (float)t) }, -0.012, 0.012, wood.Lightened((float)Math.Sin(x * 91) * 0.06f + 0.05f), 0.004); }
-        fenceMesh = k.Build(Mat(0.25f, 0.5f)); AddChild(fences); AddChild(planks); Fences();
+        fenceMesh = k.Build(Mat(0.25f, 0.5f)); AddChild(fences); AddChild(planks);
         var w = new MeshKit(); var g = new Random(4); for (int row = 0; row < 5; row++) for (double x = row % 2 * -0.2; x < 2; x += 0.42) w.Box(x + 0.01, x + 0.41, -0.22 + g.NextDouble() * 0.04, 0.22 - g.NextDouble() * 0.04, -0.25 + row * 0.27, -0.25 + row * 0.27 + 0.262, stone.Darkened((float)g.NextDouble() * 0.35f), 0.03); w.Box(-0.05, 2.05, -0.27, 0.27, 1.1, 1.2, stone.Lightened(0.05f), 0.03);
-        var wall = new List<Transform3D>(); var hedge = new Kind { Hi = Bush(21, new(0.95f, 1.45f, 0.75f), 620, false, new(0.05f, 0.085f, 0.03f), new(0.13f, 0.155f, 0.05f)), Lo = Bush(21, new(0.95f, 1.45f, 0.75f), 620, true, new(0.05f, 0.085f, 0.03f), new(0.13f, 0.155f, 0.05f)) };
-        foreach (var b in M.Barriers) { if (b.Kind == "wall") wall.AddRange(Along(b, 2)); if (b.Kind == "hedge") { double L = M_.Hyp(b.X1 - b.X0, b.Y1 - b.Y0); float a = MathF.Atan2((float)(b.Y1 - b.Y0), (float)(b.X1 - b.X0)); for (double d = 0.5; d < L; d += 1.15) { double f = d / L; hedge.List.Add((At(b.X0 + (b.X1 - b.X0) * f, b.Y0 + (b.Y1 - b.Y0) * f) + Vector3.Down * 0.1f, -a + (r.Randf() < 0.5f ? 0 : Mathf.Pi) + r.Randfn(0, 0.15f), r.RandfRange(0.82f, 1.15f), -1)); } } }
-        Tiles(hedge, 60, 110); AddChild(new MultiMeshInstance3D { Multimesh = MM(w.Build(Mat(0.4f, 0.4f)), wall) });
+        wallMesh = w.Build(Mat(0.4f, 0.4f)); AddChild(walls); var hedge = new Kind { Hi = Bush(21, new(0.95f, 1.45f, 0.75f), 620, false, new(0.05f, 0.085f, 0.03f), new(0.13f, 0.155f, 0.05f)), Lo = Bush(21, new(0.95f, 1.45f, 0.75f), 620, true, new(0.05f, 0.085f, 0.03f), new(0.13f, 0.155f, 0.05f)) };
+        foreach (var b in M.Barriers) { if (b.Kind == "hedge") { double L = M_.Hyp(b.X1 - b.X0, b.Y1 - b.Y0); float a = MathF.Atan2((float)(b.Y1 - b.Y0), (float)(b.X1 - b.X0)); for (double d = 0.5; d < L; d += 1.15) { double f = d / L; hedge.List.Add((At(b.X0 + (b.X1 - b.X0) * f, b.Y0 + (b.Y1 - b.Y0) * f) + Vector3.Down * 0.1f, -a + (r.Randf() < 0.5f ? 0 : Mathf.Pi) + r.Randfn(0, 0.15f), r.RandfRange(0.82f, 1.15f), -1)); } } }
+        Tiles(hedge, 60, 110);
     }
     static class M_ { public static double Hyp(double a, double b) => Math.Sqrt(a * a + b * b); }
     static MultiMesh MM(Mesh m, List<Transform3D> t) { var mm = new MultiMesh { TransformFormat = MultiMesh.TransformFormatEnum.Transform3D, Mesh = m, InstanceCount = t.Count }; for (int i = 0; i < t.Count; i++) mm.SetInstanceTransform(i, t[i]); return mm; }
     IEnumerable<Transform3D> Along(Barrier b, double seg) { double L = M_.Hyp(b.X1 - b.X0, b.Y1 - b.Y0); int n = Math.Max(1, (int)Math.Round(L / seg)); for (int i = 0; i < n; i++) { var p = At(b.X0 + (b.X1 - b.X0) * i / n, b.Y0 + (b.Y1 - b.Y0) * i / n); var q = At(b.X0 + (b.X1 - b.X0) * (i + 1) / n, b.Y0 + (b.Y1 - b.Y0) * (i + 1) / n); var f = (q - p) / (float)seg; var z = f.Cross(Vector3.Up).Normalized(); yield return new Transform3D(f, Vector3.Up, z, p); } }
     void Fences()
     {
-        if (fenceRev == M.BarrierRev) return; fenceRev = M.BarrierRev; fences.Multimesh = MM(fenceMesh, M.Barriers.Where(b => b.Kind == "fence").SelectMany(b => Along(b, 2.5)).ToList());
+        if (fenceRev == M.BarrierRev) return; fenceRev = M.BarrierRev; walls.Multimesh = MM(wallMesh, M.Barriers.Where(b => b.Kind == "wall").SelectMany(b => Along(b, 2)).ToList()); fences.Multimesh = MM(fenceMesh, M.Barriers.Where(b => b.Kind == "fence").SelectMany(b => Along(b, 2.5)).ToList());
         planks.Multimesh = MM(fenceMesh, M.Flattened.SelectMany(f => Along(new Barrier { X0 = f.X0, Y0 = f.Y0, X1 = f.X1, Y1 = f.Y1 }, 2.5).Select(t => { var fw = t.Basis.X; var up = new Vector3(MathF.Cos((float)f.A), 0, MathF.Sin((float)f.A)); up = (up - fw * up.Dot(fw) / fw.LengthSquared()).Normalized(); return new Transform3D(fw, up, fw.Normalized().Cross(up), t.Origin + Vector3.Up * 0.1f); })).ToList());
     }
 
