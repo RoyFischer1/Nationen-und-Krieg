@@ -1,0 +1,339 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using static NationenUndKrieg.Sim.M;
+
+namespace NationenUndKrieg.Sim;
+
+public partial class World
+{
+    public static readonly (double x, double y) Wind = (0.55, -0.18);
+
+    // ------------------------------------------------------------ Schäden, Brände, Rauch
+
+    void AddCrater(double x, double y, double r, double t0)
+    {
+        AddFx(new Fx { Kind = "crater", X0 = x, Y0 = y, X1 = x, Y1 = y, T0 = t0, Dur = 900, R = r }); if (r >= 1.4) Cover.Add(x, y, 0.5, 0.45, 0, 0, "crater");
+        if (++craters > 400) { int i = FxList.FindIndex(f => f.Kind == "crater"); if (i >= 0) FxList.RemoveAt(i); craters--; }
+    }
+    public void DamageHouses(double x, double y, double aoe)
+    {
+        for (int hi = 0; hi < Map.Houses.Count; hi++)
+        {
+            var h = Map.Houses[hi]; if (h.Ruin) continue; double ca = Math.Cos(h.A), sa = Math.Sin(h.A), lx = (x - h.X) * ca + (y - h.Y) * sa, ly = -(x - h.X) * sa + (y - h.Y) * ca, d = Hyp(Math.Max(0, Math.Abs(lx) - h.W / 2), Math.Max(0, Math.Abs(ly) - h.H / 2)), R = aoe * 0.4; if (d > R) continue;
+            double dmg = aoe * 2 * (1 - d / (R + 0.01)); h.Hp -= dmg; h.Rev++; bool inside = Math.Abs(lx) < h.W / 2 && Math.Abs(ly) < h.H / 2;
+            h.Hits.Add(new Hit { Lx = Math.Max(-h.W / 2, Math.Min(h.W / 2, lx)), Ly = Math.Max(-h.H / 2, Math.Min(h.H / 2, ly)), R = Math.Min(2.4, 0.5 + aoe * 0.06), Roof = inside && Rng.Next() < 0.8 }); if (h.Hits.Count > 14) h.Hits.RemoveAt(0);
+            double p = h.Style == "thatch" || h.Kind == "barn" ? 0.4 : h.Style == "wood" ? 0.22 : 0.06; if (h.Fire == 0 && Rng.Next() < p * (dmg / 40)) h.Fire = 0.15; if (h.Hp <= 0) Collapse(hi);
+        }
+    }
+    void Collapse(int hi)
+    {
+        var h = Map.Houses[hi]; if (h.Ruin) return; h.Ruin = true; h.Rev++; h.Hp = 0; if (h.Fire > 0) h.Burnt = true; double big = Math.Max(h.W, h.H) * 0.7; AddFx(new Fx { Kind = "boom", X0 = h.X, Y0 = h.Y, X1 = h.X, Y1 = h.Y, T0 = Time, Dur = 1.2, R = big, Hit = true }); Smokes.Add(new Smoke { X = h.X, Y = h.Y, R = big, T0 = Time, Dur = 14, Dens = 0.7, Kind = "dust" });
+        var inside = new HashSet<int>(); for (int ci = 0; ci < Cover.Points.Count; ci++) { var c = Cover.Points[ci]; if (c.House != hi) continue; inside.Add(ci); c.Kind = "rubble"; c.Q = 0.45; c.QHe = 0.5; c.House = -1; }
+        foreach (var u in Units) { bool hit = false; foreach (var s in u.Men) if (s.State == SS.Ok && inside.Contains(s.Cover)) { hit = true; if (Rng.Next() < 0.35) Casualty(u, s); } if (hit) { u.Supp += 45; if (u.Side == Player) Log($"{u.Def.Short}: Haus eingestürzt!", u.Side); } }
+    }
+    public List<(Unit unit, int n)> HouseCrew(int hi) { var r = new List<(Unit, int)>(); foreach (var u in Units) { int n = 0; foreach (var s in u.Men) if (s.State != SS.Dead && s.State != SS.Gone && s.Cover >= 0 && Cover.Points[s.Cover].House == hi) n++; if (n > 0) r.Add((u, n)); } return r; }
+    void UpdateFires(double dt)
+    {
+        fireTimer += dt; if (fireTimer < 0.5) return; double t = fireTimer; fireTimer = 0; Smokes.RemoveAll(s => Time - s.T0 >= s.Dur); var hs = Map.Houses;
+        for (int hi = 0; hi < hs.Count; hi++)
+        {
+            var h = hs[hi]; if (h.Fire == 0) continue; if (h.Ruin) { h.Fire = Math.Max(0, h.Fire - t / 60); continue; } double fuel = h.Style == "thatch" || h.Kind == "barn" ? 1.6 : h.Style == "wood" ? 1.2 : 0.6;
+            if (h.Fire > 0.35 && Rng.Next() < t / 3) AddSmoke(h.X + Wind.x * 6, h.Y + Wind.y * 6, "fire", Math.Max(h.W, h.H) * 0.6); h.Fire = Math.Min(1, h.Fire + t * 0.03 * fuel); h.Hp -= t * h.Fire * 2.2 * fuel; if (h.Hp <= 0) { h.Burnt = true; Collapse(hi); continue; }
+            if (h.Fire > 0.5) foreach (var o in hs) { if (o == h || o.Ruin || o.Fire > 0) continue; double gap = Hyp(o.X - h.X, o.Y - h.Y) - (Math.Max(o.W, o.H) + Math.Max(h.W, h.H)) / 2, p = (o.Style == "thatch" || o.Kind == "barn" ? 0.03 : o.Style == "wood" ? 0.015 : 0.003) * t; if (gap < 9 && Rng.Next() < p) o.Fire = 0.1; }
+            foreach (var (u, _) in HouseCrew(hi)) { u.Supp += t * 10 * h.Fire; if (h.Fire > 0.25 && u.Order != OT.Move) { double ang = Math.Atan2(u.Y - h.Y, u.X - h.X), r = Math.Max(h.W, h.H) / 2 + 14; OrderMove(new[] { u }, h.X + Math.Cos(ang) * r, h.Y + Math.Sin(ang) * r); if (u.Side == Player) Log($"{u.Def.Short}: Haus brennt, Gruppe räumt es.", u.Side); } }
+        }
+    }
+    void CrushFences(Unit u)
+    {
+        double L = (u.Def.Look.Len ?? 4.5) / 2 + 0.8; var bs = Map.Barriers;
+        for (int i = bs.Count - 1; i >= 0; i--)
+        {
+            var b = bs[i]; if (b.Kind != "fence" || Math.Max(b.X0, b.X1) < u.X - 30 || Math.Min(b.X0, b.X1) > u.X + 30 || Math.Max(b.Y0, b.Y1) < u.Y - 30 || Math.Min(b.Y0, b.Y1) > u.Y + 30) continue;
+            double dx = b.X1 - b.X0, dy = b.Y1 - b.Y0, l2 = Or(dx * dx + dy * dy, 1), t = Math.Max(0, Math.Min(1, ((u.X - b.X0) * dx + (u.Y - b.Y0) * dy) / l2)), qx = b.X0 + dx * t, qy = b.Y0 + dy * t; if (Hyp(u.X - qx, u.Y - qy) > L) continue;
+            double len = Math.Sqrt(l2), cut = 2.6 / len; bs.RemoveAt(i); int at = i; if (t - cut > 0.02) bs.Insert(at++, new Barrier { X0 = b.X0, Y0 = b.Y0, X1 = b.X0 + dx * (t - cut), Y1 = b.Y0 + dy * (t - cut), Kind = b.Kind }); if (t + cut < 0.98) bs.Insert(at, new Barrier { X0 = b.X0 + dx * (t + cut), Y0 = b.Y0 + dy * (t + cut), X1 = b.X1, Y1 = b.Y1, Kind = b.Kind });
+            Map.BarrierRev++; Map.Flattened.Add(new Flat { X0 = qx - dx / len * 2.6, Y0 = qy - dy / len * 2.6, X1 = qx + dx / len * 2.6, Y1 = qy + dy / len * 2.6, A = u.Heading });
+            foreach (var c in Cover.Points) if (c.Kind == "fence" && Hyp(c.X - qx, c.Y - qy) < 3.2) { c.Q = 1; c.QHe = 1; }
+        }
+    }
+    public void AddSmoke(double x, double y, string kind, double? r = null)
+    {
+        var (r0, dur, dens) = kind == "grenade" ? (7.0, 45.0, 1.0) : kind == "fire" ? (6.0, 22.0, 0.55) : (r ?? 5, 8.0, 0.4); Smokes.Add(new Smoke { X = x, Y = y, R = r ?? r0, T0 = Time, Dur = dur, Dens = dens, Kind = kind }); if (Smokes.Count > 120) Smokes.RemoveRange(0, Smokes.Count - 120);
+    }
+    public (double x, double y, double r, double d)? SmokeNow(Smoke s)
+    {
+        double age = Time - s.T0; if (age < 0 || age > s.Dur) return null; bool g = s.Kind == "grenade"; double f = age / s.Dur, ramp = g ? Math.Min(1, age / 2.5) : Math.Min(1, age / 0.6), fade = f > 0.65 ? 1 - (f - 0.65) / 0.35 : 1, drift = g ? 0.35 : 1; return (s.X + Wind.x * age * drift, s.Y + Wind.y * age * drift, s.R * (1 + f * (g ? 0.9 : 1.6)), s.Dens * ramp * fade);
+    }
+    bool SmokeBlocks(double ax, double ay, double bx, double by)
+    {
+        double sum = 0, dx = bx - ax, dy = by - ay, l2 = Or(dx * dx + dy * dy, 1); foreach (var s in Smokes) { if (SmokeNow(s) is not { } n || n.d < 0.05) continue; double t = Math.Max(0, Math.Min(1, ((n.x - ax) * dx + (n.y - ay) * dy) / l2)), d = Hyp(ax + dx * t - n.x, ay + dy * t - n.y); if (d >= n.r) continue; sum += n.d * 1.6 * (1 - d / n.r * (d / n.r)); if (sum >= 1) return true; }
+        return false;
+    }
+    public void ThrowGrenade(Unit u, double x0, double y0, double x1, double y1) { Grenades.Add(new Grenade { X0 = x0, Y0 = y0, X1 = x1, Y1 = y1, T0 = Time, Dur = 0.8 + Hyp(x1 - x0, y1 - y0) * 0.035, Side = u.Side, Stick = u.Side == Nation.DE }); u.ShoutAt = Math.Min(u.ShoutAt, Time - 4); Shout(u, "throw"); }
+    void UpdateGrenades()
+    {
+        if (Grenades.Count == 0) return; var cur = Grenades; var left = new List<Grenade>();
+        foreach (var g in cur)
+        {
+            double k = (Time - g.T0) / g.Dur;
+            if (!g.Warned && k > 0.35)
+            {
+                g.Warned = true; foreach (var u in Units) { if (u.Side == g.Side || u.Armored || u.Dead) continue; bool near = false; foreach (var s in u.Men) { if (s.State != SS.Ok || Hyp(s.X - g.X1, s.Y - g.Y1) > 7) continue; near = true; if (Rng.Next() > 0.7 || s.Daze > Time) continue; Men.DiveAway(this, s, g.X1, g.Y1, g.T0 + g.Dur + 0.6); } if (near) { u.ShoutAt = Math.Min(u.ShoutAt, Time - 4); Shout(u, "grenade"); } }
+            }
+            if (k >= 1) { AddFx(new Fx { Kind = "boom", X0 = g.X1, Y0 = g.Y1, X1 = g.X1, Y1 = g.Y1, T0 = Time, Dur = 0.4, R = 5, Hit = true, Side = g.Side }); Men.Blast(this, g.X1, g.Y1, GrenadeW, g.Side); DamageHouses(g.X1, g.Y1, 4); } else left.Add(g);
+        }
+        Grenades = left;
+    }
+    public void Shout(Unit u, string kind) { if (Time - u.ShoutAt < 4 || u.Lorry != null) return; u.ShoutAt = Time; var men = u.Men.Where(Men.Able).ToList(); var s = men.Count > 0 ? men[(int)Math.Floor(Rng.Next() * men.Count)] : null; Shouts.Add(new Shout { X = s?.X ?? u.X, Y = s?.Y ?? u.Y, Side = u.Side, Kind = kind, T = Time }); if (Shouts.Count > 80) Shouts.RemoveAt(0); }
+
+    // ------------------------------------------------------------ Verluste
+
+    void Kill(Unit u)
+    {
+        u.Dead = true; OnKilled?.Invoke(u); if (u.Lorry != null) { S(u.Side).Morale -= 0.5; if (u.Side == Player) Log("Nachschublastwagen verloren!", u.Side); return; }
+        if (u.Armored) S(u.Side).Morale -= Rules.VehicleLoss; foreach (var s in u.Men) if (s.State is SS.Wounded or SS.Stable) AddBody(u, s); S(u.Side).Lost += u.Def.Cost; S(Enemy(u.Side)).Destroyed += u.Def.Cost;
+        if (u.Armored)
+        {
+            BailOut(u); AddFx(new Fx { Kind = "wreck", X0 = u.X, Y0 = u.Y, X1 = u.X, Y1 = u.Y, T0 = Time, Dur = 1e9, R = 10, Hit = true, Side = u.Side, DefId = u.Def.Id, Heading = u.Heading, UnitId = u.Id });
+            for (int k = 0; k < 4; k++) { double a = u.Heading + k * Math.PI / 2; Cover.Add(u.X + Math.Cos(a) * 6, u.Y + Math.Sin(a) * 6, 0.35, 0.5, -Math.Cos(a), -Math.Sin(a), "wreck"); }
+        }
+        Log($"{(u.Side == Player ? "Verloren" : "Vernichtet")}: {u.Def.Name}", u.Side);
+    }
+    void BailOut(Unit u)
+    {
+        double crew = Or(u.Def.Crew, 3); int n = Rng.Next() < 0.35 ? 0 : (int)Math.Max(0, Math.Min(crew, M.Round(crew * Rng.Range(0.3, 0.9)))); if (n == 0) return; var c = Spawn(Data.ById(u.Side == Nation.DE ? "de_besatzung" : "pl_zaloga"), u.Side, u.X - Math.Cos(u.Heading) * 4, u.Y - Math.Sin(u.Heading) * 4);
+        c.Men = c.Men.Take(n).ToList(); c.Strength = n; c.Supp = 70; SetPath(c, Hq(u.Side)); c.Order = OT.Move; if (u.Side == Player) Log($"{u.Def.Short}: {n} Mann der Besatzung ausgestiegen.", u.Side);
+    }
+    static bool IsBailed(Unit u) => u.Def.Id is "de_besatzung" or "pl_zaloga";
+    void Crews() { foreach (var u in Units) { if (u.Dead || !IsBailed(u)) continue; var hq = Hq(u.Side); if (Hyp(u.X - hq.X, u.Y - hq.Y) < 45) { S(u.Side).Men += u.Men.Count(Men.Able); u.Dead = true; } else if (u.Path.Count == 0 && u.State != US.Routed && Time >= u.RepathAt) { u.RepathAt = Time + 5; SetPath(u, hq); u.Order = OT.Move; } } }
+    void TankFear()
+    {
+        foreach (var u in Units)
+        {
+            if (u.Armored || u.Lorry != null || u.Def.Mobility == "towed" || u.State == US.Routed || u.Def.Weapons.Any(w => w.Ap >= 20)) continue; double f = 0;
+            foreach (var t in Units) { if (t.Side == u.Side || !t.Armored || !t.Visible[(int)u.Side] || t.Def.Weapons.All(w => w.Ap < 8)) continue; double d = Hyp(t.X - u.X, t.Y - u.Y); if (d < 200) f = Math.Max(f, 1 - d / 200); }
+            if (f > 0 && u.Supp < Rules.Pinned - 8) u.Supp = Math.Min(Rules.Pinned - 8, u.Supp + 6 * f);
+        }
+    }
+    public void Casualty(Unit u, Soldier s)
+    {
+        if (s.State != SS.Ok) return; if (Rng.Next() < 0.45) SoldierDies(u, s);
+        else { s.State = SS.Wounded; u.ShoutAt = Math.Min(u.ShoutAt, Time - 4); Shout(u, "medic"); s.Bleed = Rng.Range(90, 115); s.Rescue = 0; FreeCover(s); u.Supp += 6; }
+        u.Strength = u.Men.Count(Men.Able);
+    }
+    void FreeCover(Soldier s) { if (s.Cover < 0) return; var c = Cover.Points[s.Cover]; if (c.Occ == s.Id) c.Occ = 0; s.Cover = -1; }
+    public void SoldierDies(Unit u, Soldier s) { s.State = SS.Dead; FreeCover(s); AddBody(u, s); S(u.Side).Morale -= Rules.ManLoss; u.Supp += 10; foreach (var o in Units) if (o != u && o.Side == u.Side && Hyp(o.X - u.X, o.Y - u.Y) < 40) o.Supp += 3; u.Strength = u.Men.Count(Men.Able); }
+    void AddBody(Unit u, Soldier s) { AddFx(new Fx { Kind = "body", X0 = s.X, Y0 = s.Y, X1 = s.X, Y1 = s.Y, T0 = Time, Dur = 1200, R = 1, Side = u.Side, Heading = s.Face + Rng.Range(-1, 1), DefId = u.Def.Id }); if (++bodies > 500) { int i = FxList.FindIndex(f => f.Kind == "body"); if (i >= 0) FxList.RemoveAt(i); bodies--; } }
+
+    // ------------------------------------------------------------ Sicht und Ziele
+
+    bool Los(Unit a, Unit b) { long key = a.Id < b.Id ? a.Id * 100000L + b.Id : b.Id * 100000L + a.Id; if (!losCache.TryGetValue(key, out bool v)) losCache[key] = v = Map.LineOfSight(a.X, a.Y, b.X, b.Y) && !(Smokes.Count > 0 && SmokeBlocks(a.X, a.Y, b.X, b.Y)); return v; }
+    double DetectRange(Unit o, Unit t)
+    {
+        double c = t.Def.Stealth * GameMap.Conceal[Map.TerrainAt(t.X, t.Y)]; if (t.Moving) c *= 1.25; if (Time - t.LastFired < 4) c *= 1.8; if (t.Armored && t.Moving) c *= 1.2; if (!t.Armored) c *= 1 - 0.35 * t.CoverRatio; double eye = o.Armored ? (o.CmdrLost ? 0.62 : o.Unbuttoned ? 1.12 : 0.78) : 1; return Math.Max(60, o.Def.Vision * eye * Math.Min(1.2, c));
+    }
+    void UpdateSpotting()
+    {
+        foreach (var b in Buildings) { var en = Enemy(b.Side); if (!b.Seen[(int)en] && Units.Any(u => u.Side == en && Hyp(u.X - b.X, u.Y - b.Y) < 250)) b.Seen[(int)en] = true; }
+        foreach (var side in Both) foreach (var t in Units)
+        {
+            if (t.Side == side) continue; bool seen = false, was = t.Visible[(int)side];
+            foreach (var o in Units) { if (o.Side != side) continue; double d = Hyp(o.X - t.X, o.Y - t.Y); if (d > o.Def.Vision * 1.4) continue; if (d <= DetectRange(o, t) && Los(o, t)) { seen = true; if (!was && Phase == "battle") Shout(o, t.Armored ? "tank" : "contact"); break; } }
+            t.Visible[(int)side] = seen; if (seen) t.LastSeen[(int)side] = new Pt(t.X, t.Y);
+        }
+    }
+    double Effectiveness(Weapon w, Unit s, Unit t, double d) { if (t.Armored) return w.Ap * (1 - 0.35 * d / w.Range) >= FacingArmor(s.X, s.Y, t) ? w.Dmg / t.Def.Strength : 0; return w.He * (w.Squad ? s.Ratio : 1) + w.Supp * 0.02; }
+    static double FacingArmor(double sx, double sy, Unit t) => Math.Abs(AngleDiff(Math.Atan2(sy - t.Y, sx - t.X), t.Heading)) < Math.PI / 4 ? t.Def.ArmorFront : t.Def.ArmorSide;
+    void UpdateTargets()
+    {
+        foreach (var u in Units) { var forced = u.Order == OT.Attack ? Get(u.OrderTarget) : null; foreach (var ws in u.Weapons) { ws.Target = -1; if (ws.W.Indirect) continue; int best = -1; double bs = 0; foreach (var t in Units) { if (t.Side == u.Side || !t.Visible[(int)u.Side]) continue; double d = Hyp(t.X - u.X, t.Y - u.Y); if (d > ws.W.Range) continue; double eff = Effectiveness(ws.W, u, t, d); if (eff <= 0 || !Los(u, t)) continue; double sc = eff / (0.3 + d / ws.W.Range); if (forced == t) sc *= 100; if (sc > bs) { bs = sc; best = t.Id; } } ws.Target = best; } }
+    }
+    void UpdateMorale(Unit u, double dt)
+    {
+        u.Supp = Math.Max(0, u.Supp - (Time - u.LastShotAt > 5 ? 7 : 1.5) * dt); if (u.Armored) u.Supp = Math.Min(u.Supp, Rules.Routed - 1);
+        if (u.State == US.Routed) { if (u.Supp < Rules.Rallied) { u.State = US.Ok; u.Path = new(); u.Order = OT.None; if (u.Side == Player) Log($"{u.Def.Short} hat sich wieder gesammelt.", u.Side); } return; }
+        if (u.Supp >= Rules.Routed) { Shout(u, "retreat"); u.State = US.Routed; u.Order = OT.None; ClearExtras(u); var home = Hq(u.Side); double dx = home.X - u.X, dy = home.Y - u.Y, l = Or(Hyp(dx, dy), 1); SetPath(u, u.X + dx / l * Math.Min(l, 350), u.Y + dy / l * Math.Min(l, 350)); if (u.Side == Player) Log($"{u.Def.Short} weicht zurück!", u.Side); return; }
+        var ns = u.Supp >= Rules.Pinned ? US.Pinned : US.Ok; if (ns == US.Pinned && u.State == US.Ok) Shout(u, "cover"); u.State = ns;
+    }
+    void UpdateOrder(Unit u)
+    {
+        if (u.Order != OT.Attack || u.State == US.Routed) return; var t = Get(u.OrderTarget); if (t == null || t.Dead) { u.Order = OT.None; u.Path = new(); return; } double d = Hyp(t.X - u.X, t.Y - u.Y), range = 0; foreach (var w in u.Def.Weapons) if (!w.Indirect) range = Math.Max(range, w.Range);
+        // reine Steilfeuerwaffen gehen auf ihre eigene Schussweite, statt in den Feind zu laufen
+        if (Realistic && range == 0 && u.Indirect && d <= u.MaxRange * 0.95) { u.Path = new(); return; }
+        if (t.Visible[(int)u.Side] && d <= range * 0.9 && Los(u, t)) u.Path = new(); else if (Time >= u.RepathAt) { u.RepathAt = Time + 2; var p = t.Visible[(int)u.Side] ? new Pt(t.X, t.Y) : t.LastSeen[(int)u.Side]; if (p != null) SetPath(u, p); }
+    }
+    void UpdateThreat(Unit u)
+    {
+        Unit? best = null; double bd = 1200; foreach (var t in Units) { if (t.Side == u.Side || !t.Visible[(int)u.Side]) continue; double d = Hyp(t.X - u.X, t.Y - u.Y); if (d < bd) { bd = d; best = t; } }
+        if (u.Order == OT.Fire) u.Threat = Math.Atan2(u.OrderY - u.Y, u.OrderX - u.X); else if (Realistic && u.Face is double f && !u.Moving && Time - u.LastShotAt > 5 && bd > 350) u.Threat = f; else if (best != null) u.Threat = Math.Atan2(best.Y - u.Y, best.X - u.X); else if (u.Moving) u.Threat = u.Heading;
+    }
+
+    // ------------------------------------------------------------ Bewegung
+
+    static void Arrived(Unit u) { if (u.Path.Count == 0 && u.Order == OT.Move) u.Order = OT.None; }
+    void Move(Unit u, double dt)
+    {
+        if (Collide.IsVehicle(u)) { MoveVehicle(u, dt); return; } if (Men.IsCrew(u) && u.Def.Mobility == "towed") { MoveGun(u, dt); return; }
+        if (u.Path.Count == 0) { u.Moving = false; u.V = 0; u.SetupLeft = Math.Max(0, u.SetupLeft - dt); return; } u.Moving = true; u.SetupLeft = u.Def.Setup; var p = u.Path[0]; double dx = p.X - u.X, dy = p.Y - u.Y, d = Hyp(dx, dy), v = u.Def.Speed * u.RunK * Math.Max(0.15, GameMap.Speed[u.Def.Mob][Map.TerrainAt(u.X, u.Y)]);
+        if (u.State == US.Pinned) v *= 0.5; if (u.State == US.Routed) v *= 1.25; else if (u.Def.Mobility == "foot" && Time - u.LastShotAt < 5) v *= 0.75;
+        // die Gruppe wartet auf ihre langsamsten Leute, statt den Anker allein vorauszuschicken
+        if (Realistic && u.State != US.Routed && u.Men.Count > 0) { double lag = 0; int n = 0; foreach (var s in u.Men) if (Men.Able(s) && s.Rescue == 0) { lag += Hyp(s.X - u.X, s.Y - u.Y); n++; } if (n > 0 && lag / n > 22 + n * 2) v *= 0.45; }
+        u.V = v; double st = v * dt; u.Heading = Math.Atan2(dy, dx); if (d <= st) { u.X = p.X; u.Y = p.Y; u.Path.RemoveAt(0); Arrived(u); } else { u.X += dx / d * st; u.Y += dy / d * st; }
+    }
+
+    void MoveVehicle(Unit u, double dt)
+    {
+        var dr = u.Def.Drive; bool tracked = u.Def.Mobility == "track"; var sp = GameMap.Speed[u.Def.Mob]; int terr = Map.TerrainAt(u.X, u.Y); double tf = Math.Max(0.15, sp[terr]), vt = 0; double? turnWant = null; bool immob = Time < u.ImmobUntil;
+        if (u.Path.Count > 0)
+        {
+            var p = u.Path[0]; double dx = p.X - u.X, dy = p.Y - u.Y, dist = Hyp(dx, dy), rest = dist; for (int i = 1; i < Math.Min(u.Path.Count, 6); i++) rest += Hyp(u.Path[i].X - u.Path[i - 1].X, u.Path[i].Y - u.Path[i - 1].Y); if (u.Path.Count > 6) rest += 200;
+            if (u.Path.Count > 1 && Collide.HousesNear(Map, p.X, p.Y, 8).Any(k => Collide.HouseGap(Map.Houses[k], p.X, p.Y, 2).g < 0)) { u.Path.RemoveAt(0); return; }
+            double toP = Math.Atan2(dy, dx); bool wantRev = u.Reverse || (Math.Abs(AngleDiff(toP, u.Heading)) > 2.3 && rest < 70); if (wantRev != u.Reversing && u.V < 0.3) u.Reversing = wantRev; bool modeOk = wantRev == u.Reversing; double want = u.Reversing ? toP + Math.PI : toP; turnWant = want; double diff = Math.Abs(AngleDiff(want, u.Heading)), vmax = u.Def.Speed * tf;
+            if (u.Reversing) vmax *= tracked ? 0.32 : 0.4; if (u.State == US.Pinned) vmax *= 0.6; if (u.CmdrLost) vmax *= 0.85; vt = Math.Min(vmax, Math.Sqrt(2 * dr.Brake * 0.8 * Math.Max(0, rest - 1.5)));
+            if (u.Path.Count > 1) { var q = u.Path[1]; double tn = Math.Abs(AngleDiff(Math.Atan2(q.Y - p.Y, q.X - p.X), want)), vc = vmax * Math.Max(0.25, 1 - tn / 1.7); vt = Math.Min(vt, Math.Sqrt(vc * vc + 2 * dr.Brake * 0.8 * Math.Max(0, dist - 5))); }
+            if (tracked) vt = Math.Min(vt, vmax * Math.Max(0, 1 - Math.Max(0, diff - 0.35) / 0.7)); else vt = Math.Min(vt, Math.Max(1.2, vmax * (1 - diff / 1.6))); if (Time < u.HaltUntil || immob || !modeOk) vt = 0;
+            double md = u.Reversing ? u.Heading + Math.PI : u.Heading, ahead = dx * Math.Cos(md) + dy * Math.Sin(md), reach = Math.Max(2.5, u.V * dt * 2); bool last = u.Path.Count == 1;
+            if (dist < reach || (ahead < 0 && dist < (last ? 4 : 10)) || (!tracked && dist < dr.Radius * 0.9 && diff > 1.1)) { u.Path.RemoveAt(0); Arrived(u); }
+        }
+        else
+        {
+            u.SetupLeft = Math.Max(0, u.SetupLeft - dt); if (tracked && u.V < 0.3) { Unit? t = null; foreach (var ws in u.Weapons) if (ws.Target >= 0) { t = Get(ws.Target); break; } if (t != null) turnWant = Math.Atan2(t.Y - u.Y, t.X - u.X); else if (Realistic && u.Face is double f && Math.Abs(AngleDiff(f, u.Heading)) > 0.02) turnWant = f; }
+        }
+        var me = Collide.Of(u);
+        if (me != null && (vt > 0 || u.V > 0.05))
+        {
+            double dir = u.Reversing ? u.Heading + Math.PI : u.Heading, look = u.V * u.V / (2 * dr.Brake) + 5; if (Time >= u.LookAt || u.LookRev != u.Reversing) { u.LookAt = Time + 0.15; u.LookRev = u.Reversing; u.LookOdo = u.Odo; u.LookFa = Collide.FreeAhead(me, CollBodies, dir, look); u.LookHa = Collide.HouseAhead(me, Map, dir, look); }
+            double moved = Math.Abs(u.Odo - u.LookOdo); var fa = u.LookFa; if (fa.who != null) { fa.free = Math.Max(0, fa.free - moved); if (Time < u.GhostUntil && fa.who.Id == u.GhostId) fa = (look, null); } var ha = u.LookHa; if (ha.k >= 0) { ha.free = Math.Max(0, ha.free - moved); vt = Math.Min(vt, Math.Max(1.2, Math.Sqrt(2 * dr.Brake * Math.Max(0, ha.free - 0.4)))); }
+            if (u.Path.Count > 0)
+            {
+                double dNow = Hyp(u.Path[0].X - u.X, u.Path[0].Y - u.Y); if (dNow < u.ProgD - 1 || u.Path[0] != u.ProgP) { u.ProgD = dNow; u.ProgP = u.Path[0]; u.HouseT = 0; } else u.HouseT += dt;
+                if (u.HouseT > 4 && Time >= u.RepathAt && Time >= u.ImmobUntil) { u.RepathAt = Time + 3; var goal = u.Path[^1]; if (u.HouseT > 9) { double bx = u.X - Math.Cos(dir) * 8, by = u.Y - Math.Sin(dir) * 8; SetPath(u, goal); u.Path.Insert(0, new Pt(bx, by)); u.HouseT = 0; } else SetPath(u, goal); u.ProgD = double.PositiveInfinity; }
+            }
+            if (fa.who != null)
+            {
+                vt = Math.Min(vt, Math.Sqrt(2 * dr.Brake * Math.Max(0, fa.free - 0.6))); var other = fa.who.Id >= 0 ? Get(fa.who.Id) : null; bool still = fa.who.Id < 0 || other == null || other.V < 0.5; u.BlockedT = Math.Max(0, u.BlockedT + (vt < 0.4 ? dt : -dt)); bool headOn = other != null && other.V > 0.5 && Math.Cos(AngleDiff(other.Reversing ? other.Heading + Math.PI : other.Heading, dir)) < -0.5; var goal = u.Path.Count > 0 ? u.Path[^1] : null;
+                if (goal != null && u.BlockedT > 2.5 && Hyp(goal.X - u.X, goal.Y - u.Y) < me.A + me.R + 22) { u.Path = new(); if (u.Order == OT.Move) u.Order = OT.None; u.BlockedT = 0; }
+                else if (u.BlockedT > 6) { u.GhostId = fa.who.Id; u.GhostUntil = Time + 5; u.BlockedT = 0; }
+                else if (u.Path.Count > 0 && !u.Path[0].Detour && u.BlockedT > (headOn ? 0.6 : still ? 2 : 4) && Time >= u.DetourTry)
+                {
+                    u.DetourTry = Time + 3; var o = fa.who; double off = me.R + o.R + Math.Max(o.A, me.A) * 0.6 + 2, past = o.A + o.R + me.A + me.R + 3, ca = Math.Cos(dir), sa = Math.Sin(dir);
+                    foreach (int side in new[] { 1, -1 })
+                    {
+                        double rx = -sa * side, ry = ca * side; Pt p1 = new(o.X + rx * off - ca * (o.A * 0.5), o.Y + ry * off - sa * (o.A * 0.5), true), p2 = new(o.X + rx * off + ca * past, o.Y + ry * off + sa * past, true);
+                        bool OkP(Pt p) => sp[Map.TerrainAt(p.X, p.Y)] > 0 && !CollBodies.Any(b => b.Id != u.Id && b.Id != o.Id && Hyp(b.X - p.X, b.Y - p.Y) < b.A + b.R + me.R) && !Collide.HousesNear(Map, p.X, p.Y, me.R + 3).Any(k => Collide.HouseGap(Map.Houses[k], p.X, p.Y, me.R + 1).g < 0);
+                        if (OkP(p1) && OkP(p2)) { u.Reversing = false; u.Path.Insert(0, p2); u.Path.Insert(0, p1); break; }
+                    }
+                }
+            }
+            else u.BlockedT = Math.Max(0, u.BlockedT - dt);
+            if (vt > 2 && Time >= u.MenAt)
+            {
+                u.MenAt = Time + 0.3; bool men = false; double cd = Math.Cos(dir), sd = Math.Sin(dir);
+                foreach (var o in Units) { if (o.Dead || o == u || o.Men.Count == 0 || Math.Abs(o.X - u.X) > 45 || Math.Abs(o.Y - u.Y) > 45) continue; foreach (var m in o.Men) { if (m.State != SS.Ok) continue; double ah = (m.X - u.X) * cd + (m.Y - u.Y) * sd; if (ah < 0 || ah > me.A + me.R + 8) continue; if (Collide.PointGap(me, m.X, m.Y, 0.5).g < 2.5) { men = true; break; } } if (men) break; }
+                u.MenAhead = men;
+            }
+            if (u.MenAhead && vt > 2) vt = 2;
+        }
+        double accel = dr.Acc * (0.45 + 0.55 * tf), v0 = u.V; if (vt > u.V) u.V = Math.Min(vt, u.V + accel * dt); else u.V = Math.Max(vt, u.V - dr.Brake * dt); double a = (u.V - v0) / Math.Max(dt, 1e-3), rate = 0;
+        if (turnWant is double tw)
+        {
+            double diff = AngleDiff(tw, u.Heading); rate = tracked ? dr.Pivot * (u.V < 1 ? 1 : 0.7) * (u.Def.Speed > 0 ? Math.Max(0.5, 1 - u.V / (u.Def.Speed * 2.5)) : 1) : u.V / Math.Max(2, dr.Radius); if (tracked && u.Path.Count == 0 && u.V >= 0.3) rate = 0; if (immob) rate = 0; double turn = Math.Max(-rate * dt, Math.Min(rate * dt, diff)); u.Heading += turn; rate = turn / Math.Max(dt, 1e-3);
+        }
+        double step = u.V * dt; int sgn = u.Reversing ? -1 : 1; if (u.Path.Count == 0 && u.V < 0.05) { u.Reversing = false; if (Realistic && u.Side == Player && !S(u.Side).Ai) u.Reverse = false; }
+        if (step > 0)
+        {
+            double nx = u.X + Math.Cos(u.Heading) * step * sgn, ny = u.Y + Math.Sin(u.Heading) * step * sgn; if (sp[Map.TerrainAt(nx, ny)] > 0) { u.X = nx; u.Y = ny; }
+            else { u.V = 0; if (u.Path.Count > 0 && !tracked) { var p = u.Path[0]; double dd = Or(Hyp(p.X - u.X, p.Y - u.Y), 1); u.X += (p.X - u.X) / dd * 0.8 * dt; u.Y += (p.Y - u.Y) / dd * 0.8 * dt; u.Heading += AngleDiff(Math.Atan2(p.Y - u.Y, p.X - u.X), u.Heading) * Math.Min(1, dt * 0.6); } }
+            u.Odo += step * sgn;
+        }
+        u.Acc = a; u.Moving = (u.Path.Count > 0 && !immob) || u.V > 0.3; if (u.Moving) u.SetupLeft = u.Def.Setup; if (tracked && u.V > 0.5 && (u.CrushAt -= dt) <= 0) { u.CrushAt = 0.3; CrushFences(u); }
+        double rough = terr == 0 ? 1 : terr == 1 ? 1.6 : 0.3, bump = u.V > 0.5 ? Math.Sin(u.Odo * 1.3 + u.Id) * Math.Sin(u.Odo * 0.37) * 0.012 * rough : 0; Spring(u, a * sgn * 0.03 * dr.Sway + bump * dr.Sway, u.V * sgn * rate * 0.035 * dr.Sway, dt);
+        if (u.Armored)
+        {
+            bool close = Time - u.LastShotAt < 15; if (!close && Time - u.BtnAt > 1) { u.BtnAt = Time; foreach (var e in Units) { if (e.Side == u.Side || e.Armored || !e.Visible[(int)u.Side] || e.Lorry != null) continue; if (Hyp(e.X - u.X, e.Y - u.Y) < 150) { close = true; break; } } u.InfClose = close; } else if (!close) close = u.InfClose; u.Unbuttoned = !close && !u.CmdrLost;
+        }
+    }
+    static void Spring(Unit u, double pT, double rT, double dt)
+    {
+        const double w0 = 5.5, z = 0.32; int n = Math.Max(1, (int)Math.Ceiling(dt / 0.02)); double h = dt / n; for (int i = 0; i < n; i++) { u.PitchV += ((pT - u.Pitch) * w0 * w0 - 2 * z * w0 * u.PitchV) * h; u.Pitch += u.PitchV * h; u.RollV += ((rT - u.Roll) * w0 * w0 - 2 * z * w0 * u.RollV) * h; u.Roll += u.RollV * h; }
+        u.Pitch = Math.Max(-0.08, Math.Min(0.08, u.Pitch)); u.Roll = Math.Max(-0.06, Math.Min(0.06, u.Roll));
+    }
+    void MoveGun(Unit u, double dt)
+    {
+        var dr = u.Def.Drive;
+        if (u.Path.Count == 0)
+        {
+            if (u.Limbered) { u.Limbered = false; u.LimberLeft = dr.Limber ?? 0; u.SetupLeft = u.Def.Setup; u.Limbering = false; } u.Moving = false; u.V = 0; if (u.LimberLeft > 0) { u.LimberLeft = Math.Max(0, u.LimberLeft - dt); return; } u.SetupLeft = Math.Max(0, u.SetupLeft - dt);
+            if (Realistic && u.Face is double f && !u.Shifting && AimWant(u) == null) { double df = AngleDiff(f, u.Heading), r = (dr.Shift ?? 0.2) * dt; if (Math.Abs(df) > 0.03) u.Heading += Math.Max(-r, Math.Min(r, df)); } return;
+        }
+        double rest = 0, px = u.X, py = u.Y; foreach (var q in u.Path) { rest += Hyp(q.X - px, q.Y - py); px = q.X; py = q.Y; }
+        if (!u.Limbered && dr.Team != null && rest > 70) { if (u.LimberLeft <= 0 && !u.Moving) { u.LimberLeft = dr.Limber ?? 10; u.Limbering = true; } u.LimberLeft -= dt; u.Moving = false; u.SetupLeft = u.Def.Setup; if (u.LimberLeft > 0) return; u.LimberLeft = 0; u.Limbered = true; }
+        u.Moving = true; u.SetupLeft = u.Def.Setup; var p = u.Path[0]; double dx = p.X - u.X, dy = p.Y - u.Y, d = Hyp(dx, dy); int terr = Map.TerrainAt(u.X, u.Y); double tf = Math.Max(0.15, GameMap.Speed[4][terr]), want = Math.Atan2(dy, dx), diff = AngleDiff(want, u.Heading), vt;
+        if (u.Limbered) { vt = Math.Min((dr.TowSpeed ?? u.Def.Speed) * tf, Math.Sqrt(2 * 1.2 * Math.Max(0, rest - 1))); double rate = Math.Max(0.15, u.V / 6); u.Heading += Math.Max(-rate * dt, Math.Min(rate * dt, diff)); vt = Math.Min(vt, Math.Max(0.8, vt * (1 - Math.Abs(diff) / 1.6))); }
+        else { vt = (dr.Push ?? 1) * Math.Max(0.3, GameMap.Speed[0][terr]); if (u.State == US.Pinned) vt *= 0.3; double rate = (dr.Shift ?? 0.3) * 2; u.Heading += Math.Max(-rate * dt, Math.Min(rate * dt, diff)); if (Math.Abs(diff) > 0.6) vt *= 0.3; }
+        if (vt > u.V) u.V = Math.Min(vt, u.V + 0.5 * dt); else u.V = Math.Max(vt, u.V - 1.5 * dt); double step = u.V * dt; if (d <= Math.Max(step, 1.5)) { u.Path.RemoveAt(0); Arrived(u); }
+        double nx = u.X + Math.Cos(u.Heading) * step, ny = u.Y + Math.Sin(u.Heading) * step; if (GameMap.Speed[4][Map.TerrainAt(nx, ny)] > 0) { u.X = nx; u.Y = ny; } else { u.X += dx / Or(d, 1) * step * 0.5; u.Y += dy / Or(d, 1) * step * 0.5; } u.Odo += step;
+    }
+
+    // ------------------------------------------------------------ Richten und Feuern
+
+    Pt? AimWant(Unit u)
+    {
+        foreach (var ws in u.Weapons) if (ws.Target >= 0 && !ws.W.Indirect) { var t = Get(ws.Target); if (t != null) return new Pt(t.X, t.Y); break; } if (u.Order == OT.Fire) return new Pt(u.OrderX, u.OrderY); if (u.Order == OT.Attack) { var a = Get(u.OrderTarget); if (a != null) return new Pt(a.X, a.Y); } return u.AimPt;
+    }
+    void UpdateAim(Unit u, double dt)
+    {
+        var dr = u.Def.Drive; bool gun = Men.IsCrew(u) && dr.Arc != null; if (!u.Armored && !gun) return; var p = AimWant(u); void TurnTo(double want, double rate) { u.Aim += Math.Max(-rate * dt, Math.Min(rate * dt, AngleDiff(want, u.Aim))); } double elWant = 0;
+        if (p != null && u.Indirect) { double d = Hyp(p.X - u.X, p.Y - u.Y), v0 = dr.V0 ?? 450; elWant = u.Def.Look.Kind == "mortar" ? Math.PI / 2 - 0.5 * Math.Asin(Math.Min(1, 9.81 * d / (211 * 211))) : 0.5 * Math.Asin(Math.Min(1, 9.81 * d * 1.6 / (v0 * v0))); }
+        if (u.Armored) { if (dr.Turret > 0) TurnTo(p != null ? Math.Atan2(p.Y - u.Y, p.X - u.X) : u.Heading, dr.Turret); else u.Aim = u.Heading; return; }
+        if (u.Moving || u.Limbered || u.LimberLeft > 0) { u.Aim = u.Heading; u.Shifting = false; u.AimEl += (0 - u.AimEl) * Math.Min(1, dt * 0.5); return; }
+        u.AimEl += Math.Max(-0.05 * dt, Math.Min(0.05 * dt, elWant - u.AimEl)); if (p == null) { u.Shifting = false; TurnTo(u.Heading, dr.Turret); return; }
+        double wantA = Math.Atan2(p.Y - u.Y, p.X - u.X), rel = AngleDiff(wantA, u.Heading), arc = dr.Arc!.Value; if (Math.Abs(rel) > arc * 0.95) { u.Shifting = true; double r = dr.Shift ?? 0.2; u.Heading += Math.Max(-r * dt, Math.Min(r * dt, rel)); u.SetupLeft = Math.Max(u.SetupLeft, Math.Min(4, u.Def.Setup * 0.4)); } else u.Shifting = false;
+        TurnTo(u.Heading + Math.Max(-arc, Math.Min(arc, AngleDiff(wantA, u.Heading))), dr.Turret);
+    }
+    public bool AimedAt(Unit u, double x, double y) { var dr = u.Def.Drive; bool gun = Men.IsCrew(u) && dr.Arc != null; if (!u.Armored && !gun) return true; if (gun && (u.Shifting || u.Limbered || u.LimberLeft > 0)) return false; return Math.Abs(AngleDiff(Math.Atan2(y - u.Y, x - u.X), u.Aim)) < (u.Armored && dr.Turret == 0 ? 0.3 : 0.05); }
+    void FireVehicle(Unit u, double dt)
+    {
+        if (u.State == US.Routed) return;
+        foreach (var ws in u.Weapons)
+        {
+            ws.Cooldown -= dt; if (ws.Cooldown > 0 || ws.Ammo <= 0 || u.SetupLeft > 0) continue;
+            if (ws.W.Indirect) { if (u.Moving) continue; var p = IndirectTarget(u, ws.W); if (p == null) continue; u.AimPt = p; if (!AimedAt(u, p.X, p.Y)) continue; ShootIndirect(u, ws, p); }
+            else
+            {
+                if (ws.Target < 0) continue; bool forced = u.Order == OT.Attack && u.OrderTarget == ws.Target; if (u.HoldFire && !forced) continue; var t = Get(ws.Target); if (t == null || t.Dead || !AimedAt(u, t.X, t.Y)) continue; bool main = ws.W.Ap >= 20 || ws.W.He >= 0.4;
+                if (main && u.Moving && (u.Side != Player || u.Order == OT.Attack)) { if (Time >= u.NextHalt) { u.HaltUntil = Time + 3.5; u.NextHalt = Time + 11; } if (Time < u.HaltUntil && u.V > 0.4) continue; } ShootDirect(u, ws, t, u.X, u.Y, 1, u.Moving);
+            }
+            ws.Cooldown = 60 / ws.W.Rof * Rng.Range(0.8, 1.2);
+        }
+    }
+    public Pt? IndirectTarget(Unit u, Weapon w)
+    {
+        if (u.Order == OT.Fire) { double d = Hyp(u.OrderX - u.X, u.OrderY - u.Y); return d <= w.Range && d >= w.MinRange ? new Pt(u.OrderX, u.OrderY) : null; } if (u.HoldFire && u.Order != OT.Attack) return null; Unit? best = null; double bs = 0;
+        foreach (var t in Units) { if (t.Side == u.Side || !t.Visible[(int)u.Side]) continue; double d = Hyp(t.X - u.X, t.Y - u.Y); if (d > w.Range || d < w.MinRange) continue; double sc = t.Armored ? 0.2 : 1; if (!t.Moving) sc *= 1.5; if (u.Order == OT.Attack && u.OrderTarget == t.Id) sc *= 100; sc /= 0.5 + d / w.Range; if (sc > bs) { bs = sc; best = t; } }
+        return best != null ? new Pt(best.X, best.Y) : null;
+    }
+    public void ShootDirect(Unit u, WeaponState ws, Unit t, double ox, double oy, double share, bool moving)
+    {
+        var w = ws.W; double d = Hyp(t.X - ox, t.Y - oy), acc = w.Acc * (1 - 0.55 * d / w.Range); bool big = w.He >= 1 || w.Ap >= 30; if (big) { ws.Streak = ws.LastT == t.Id && !moving ? Math.Min(3, ws.Streak + 1) : 0; ws.LastT = t.Id; acc *= 1 + 0.18 * ws.Streak; }
+        if (u.Armored && u.CmdrLost) acc *= 0.85; if (moving) acc *= u.Armored ? 0.5 : 0.35; acc *= 1 - u.Supp / 160; if (t.Def.Stealth < 0.5) acc *= 0.85; u.LastFired = Time;
+        if (u.Def.Mobility == "towed" && share >= 1) Smokes.Add(new Smoke { X = u.X + Math.Cos(u.Aim) * 4, Y = u.Y + Math.Sin(u.Aim) * 4, R = 3.5, T0 = Time, Dur = 4, Dens = 0.08, Kind = "dust" }); t.LastShotAt = Time; ws.Ammo -= 1;
+        if (t.Armored)
+        {
+            acc *= Math.Sqrt(GameMap.CoverHit[Map.TerrainAt(t.X, t.Y)]); if (t.Moving) acc *= 0.8; bool hit = Rng.Next() < acc; AddFx(new Fx { Kind = "tracer", X0 = ox, Y0 = oy, X1 = t.X + Rng.Range(-4, 4), Y1 = t.Y + Rng.Range(-4, 4), T0 = Time, Dur = big ? 0.25 : 0.12, R = big ? 2 : 1, Hit = hit, Side = u.Side, UnitId = u.Id }); if (!hit) return;
+            bool through = w.Ap * (1 - 0.35 * d / w.Range) >= FacingArmor(ox, oy, t); if (through) { t.Strength -= w.Dmg; t.Supp += 20; if (big) AddFx(new Fx { Kind = "boom", X0 = t.X, Y0 = t.Y, X1 = t.X, Y1 = t.Y, T0 = Time, Dur = 0.5, R = 8, Hit = true, Side = u.Side }); } else t.Supp += big ? 6 : 0.5;
+            if (big && t.Strength > 0.01 && Time >= t.ImmobUntil && Rng.Next() < (through ? 0.22 : 0.07)) { t.ImmobUntil = Time + Rng.Range(40, 75); t.Path = new(); if (t.Side == Player) Log($"{t.Def.Short}: {(t.Def.Mobility == "track" ? "Kette getroffen" : "Fahrwerk beschädigt")}, Reparatur läuft.", t.Side); }
+            if (!big && t.Unbuttoned && !t.CmdrLost && Rng.Next() < 0.05) { t.CmdrLost = true; t.Unbuttoned = false; if (t.Side == Player) Log($"{t.Def.Short}: Kommandant ausgefallen.", t.Side); } if (t.Strength <= 0.01 && !t.Dead) u.Kills++; return;
+        }
+        var r = Men.ShootSoft(this, ox, oy, u.Side, t, w, acc, share); AddFx(new Fx { Kind = "tracer", X0 = ox, Y0 = oy, X1 = r.x + Rng.Range(-2, 2), Y1 = r.y + Rng.Range(-2, 2), T0 = Time, Dur = big ? 0.25 : 0.12, R = big ? 2 : 1, Hit = r.hit, Side = u.Side, UnitId = u.Id });
+        if (w.Aoe > 0) AddFx(new Fx { Kind = "boom", X0 = r.x, Y0 = r.y, X1 = r.x, Y1 = r.y, T0 = Time, Dur = 0.4, R = w.Aoe, Hit = true, Side = u.Side }); if (w.Aoe >= 10) { AddCrater(r.x, r.y, 0.8 + w.Aoe * 0.08, Time); AddSmoke(r.x, r.y, "dust", w.Aoe * 0.4); DamageHouses(r.x, r.y, w.Aoe); } else if (big && !w.Squad) DamageHouses(r.x, r.y, Math.Max(w.Aoe, 5)); if (t.Strength <= 0 && !t.Dead) u.Kills++;
+    }
+    public void ShootIndirect(Unit u, WeaponState ws, Pt p)
+    {
+        var w = ws.W; double d = Hyp(p.X - u.X, p.Y - u.Y), disp = 8 + 0.02 * d, ix = p.X + Rng.Gauss() * disp, iy = p.Y + Rng.Gauss() * disp, aoe = Or(w.Aoe, 10); ws.Ammo -= 1; u.LastFired = Time; AddFx(new Fx { Kind = "muzzle", X0 = u.X, Y0 = u.Y, X1 = ix, Y1 = iy, T0 = Time, Dur = 0.3, R = 4, Side = u.Side, UnitId = u.Id });
+        if (u.Def.Mobility == "towed") Smokes.Add(new Smoke { X = u.X + Math.Cos(u.Aim) * 6, Y = u.Y + Math.Sin(u.Aim) * 6, R = 5, T0 = Time, Dur = 5, Dens = 0.12, Kind = "dust" }); double ti = Time + Math.Min(3, d / 600); AddFx(new Fx { Kind = "boom", X0 = ix, Y0 = iy, X1 = ix, Y1 = iy, T0 = ti, Dur = 0.7, R = aoe, Hit = true, Side = u.Side });
+        AddCrater(ix, iy, 0.8 + aoe * 0.08, ti); if (aoe >= 10) Smokes.Add(new Smoke { X = ix, Y = iy, R = aoe * 0.45, T0 = ti, Dur = 9, Dens = 0.35, Kind = "dust" }); DamageHouses(ix, iy, aoe); if (ws.Ammo == 0 && u.Side == Player) Log($"{u.Def.Short}: keine Munition mehr.", u.Side);
+        foreach (var t in Units) { if (t.Side == u.Side || t.Dead || !t.Armored) continue; double dd = Hyp(t.X - ix, t.Y - iy); if (dd > aoe * 3) continue; t.LastShotAt = Time; if (dd < aoe * 0.25 && w.Ap >= t.Def.ArmorTop) t.Strength -= w.Dmg; t.Supp += w.Supp * 0.3 * (1 - dd / (3 * aoe)); if (t.Strength <= 0.01 && !t.Dead) u.Kills++; }
+        Men.Blast(this, ix, iy, w, u.Side);
+    }
+}

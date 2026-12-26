@@ -1,0 +1,292 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
+using static NationenUndKrieg.Sim.M;
+
+namespace NationenUndKrieg.Sim;
+
+public enum SS { Ok, Wounded, Stable, Dead, Gone }
+
+public class Soldier
+{
+    public int Id, Cover = -1, Weapon, Rescue, Dig = -1, Gren; public double X, Y, Face; public SS State; public double Bleed, Cool, LastFired = -99, RescueT;
+    public bool Prone, Moving, Crawl, Kneel, HasFly; public double FlyX, FlyY, FlyT, FlyDur, Daze, Dive, Reload, ThrowAt = -99; public int? Mag; public double? VCool, GCool;
+    public double Pace = 1, Lag, Nerve = 0.5, OffL, OffB, RushUntil, LieUntil, LookAt, Sp, Stam = 1; public double? LookDir;
+}
+
+/// <summary>Erdarbeit: Schützenloch oder ein 3-m-Stück Graben</summary>
+public class Work { public double X, Y, A, Progress; public bool Trench, Done; public int Digger, Unit; }
+public class DigJob { public bool Trench; public HashSet<int> Assigned = new(); public List<int> Works = new(); }
+
+/// <summary>Verhalten der einzelnen Soldaten</summary>
+public static class Men
+{
+    static readonly HashSet<string> Crew = new() { "atgun", "fieldgun", "howitzer", "mortar", "mg", "atrifle" };
+    public static bool IsCrew(Unit u) => Crew.Contains(u.Def.Look.Kind);
+    public static bool Able(Soldier s) => s.State == SS.Ok;
+
+    static (int n, double t) MagOf(Weapon w)
+    {
+        if (w.Indirect) return (1000, 0);
+        if (Regex.IsMatch(w.Name, @"MG ?34|ckm|rkm|wz\. ?28|wz\. ?30", RegexOptions.IgnoreCase)) return (50, 6);
+        if (Regex.IsMatch(w.Name, "MP|Pistole|Thompson|PM", RegexOptions.IgnoreCase)) return (32, 3);
+        if (Regex.IsMatch(w.Name, @"wz\. ?35|PzB|Ur", RegexOptions.IgnoreCase)) return (4, 5);
+        return w.Squad ? (5, 3.5) : (1000, 0);
+    }
+
+    static void Fly(Soldier s, double t, double dur) { s.HasFly = true; s.FlyX = s.X; s.FlyY = s.Y; s.FlyT = t; s.FlyDur = dur; }
+
+    public static void DiveAway(World w, Soldier s, double gx, double gy, double until)
+    {
+        double a = Math.Atan2(s.Y - gy, s.X - gx) + w.Rng.Range(-0.5, 0.5), dist = w.Rng.Range(2.5, 4); Fly(s, w.Time, 0.35);
+        double nx = s.X + Math.Cos(a) * dist, ny = s.Y + Math.Sin(a) * dist; if (GameMap.Speed[0][w.Map.TerrainAt(nx, ny)] > 0) { s.X = nx; s.Y = ny; }
+        s.Face = a; Release(w, s); s.Prone = true; s.Moving = false; s.Dive = until;
+    }
+
+    static int[] AssignWeapons(Unit u)
+    {
+        int n = u.Def.Strength; var o = new int[n]; Array.Fill(o, -1); int squad = Array.FindIndex(u.Def.Weapons, w => w.Squad), k = IsCrew(u) ? 0 : 1;
+        for (int i = 0; i < u.Def.Weapons.Length; i++) if (!u.Def.Weapons[i].Squad && k < n) o[k++] = i;
+        if (squad >= 0) for (int i = 0; i < n; i++) if (o[i] == -1) o[i] = squad;
+        return o;
+    }
+
+    public static void Init(World w, Unit u)
+    {
+        if (u.Armored) return; var ws = AssignWeapons(u); var r = w.Rng;
+        foreach (int wp in ws)
+        {
+            var s = new Soldier { Id = w.NextSoldierId(), X = u.X, Y = u.Y, Face = u.Heading, Weapon = wp, Cool = r.Range(0, 3), Gren = (u.Def.Category is "inf" or "recon") && wp >= 0 && u.Def.Weapons[wp].Squad ? 1 : 0 };
+            s.Pace = 0.9 + r.Next() * 0.2; double l1 = r.Next(), l2 = r.Next(); s.Lag = 0.15 + l1 * l2 * 1.6; s.Nerve = r.Next(); s.OffL = (r.Next() - 0.5) * 3; s.OffB = (r.Next() - 0.5) * 3; u.Men.Add(s);
+        }
+        u.Carriers = u.Def.Weapons.Select((_, i) => Math.Max(1, ws.Count(x => x == i))).ToArray(); Place(w, u);
+    }
+
+    public static void Place(World w, Unit u)
+    {
+        u.Trail.Clear(); for (int i = 0; i < u.Men.Count; i++) { var s = u.Men[i]; var p = HaltSlot(u, i, u.Men.Count); s.X = p.x; s.Y = p.y; s.Face = u.Threat; Release(w, s); }
+    }
+
+    static void Release(World w, Soldier s) { if (s.Cover < 0) return; var c = w.Cover.Points[s.Cover]; if (c.Occ == s.Id) c.Occ = 0; s.Cover = -1; }
+
+    public static (double x, double y) HaltSlot(Unit u, int i, int n) => HaltSlot(u, i, n, u.X, u.Y, u.Threat, u.Files);
+    /// <summary>Platz des i-ten Mannes; files = Männer je Glied (0 = Vorgabe), beim Aufziehen einer Formation gewählt</summary>
+    public static (double x, double y) HaltSlot(Unit u, int i, int n, double ux, double uy, double a, int files)
+    {
+        double fx = Math.Cos(a), fy = Math.Sin(a);
+        if (IsCrew(u)) { if (i == 0) return (ux - fx * 2, uy - fy * 2); double bk = -4 - (i - 1) / 2 * 4, lt = (i % 2 != 0 ? 1 : -1) * 6; return (ux + fx * bk - fy * lt, uy + fy * bk + fx * lt); }
+        int per = files > 0 ? Math.Min(files, n) : n > 8 ? (int)Math.Ceiling(n / 2.0) : n, row = i / per, col = i % per; var s = i < u.Men.Count ? u.Men[i] : null;
+        double lat = (col - (per - 1) / 2.0) * 5 + (files > 0 ? (row % 2) * 2.5 : row > 0 ? 2.5 : 0) + (s?.OffL ?? 0), back = -row * 6 + (s?.OffB ?? 0); return (ux + fx * back - fy * lat, uy + fy * back + fx * lat);
+    }
+
+    static (double x, double y) MarchSlot(Unit u, int i, double t)
+    {
+        var sm = u.Men[i]; double dist = (i + 1) * 4 + sm.OffB * 0.6 + Math.Sin(t * 0.23 + i * 1.7) * 0.8, acc = 0, px = u.X, py = u.Y;
+        for (int k = u.Trail.Count - 1; k >= 0; k--)
+        {
+            var p = u.Trail[k]; double d = Hyp(p.X - px, p.Y - py);
+            if (acc + d >= dist) { double q = (dist - acc) / Or(d, 1), x = px + (p.X - px) * q, y = py + (p.Y - py) * q, side = (i % 2 != 0 ? 1.2 : -1.2) + sm.OffL * 0.5 + Math.Sin(q * 0.31 + i * 2.3) * 0.5; return (x - Math.Sin(u.Heading) * side, y + Math.Cos(u.Heading) * side); }
+            acc += d; px = p.X; py = p.Y;
+        }
+        return (px - Math.Cos(u.Heading) * (dist - acc), py - Math.Sin(u.Heading) * (dist - acc));
+    }
+
+    public static void Update(World w, Unit u, double dt)
+    {
+        if (u.Armored) return; var m = w.Map; var rng = w.Rng; double t = w.Time; string mob = u.Def.Mobility;
+        if (u.Trail.Count == 0 || Hyp(u.Trail[^1].X - u.X, u.Trail[^1].Y - u.Y) > 2) { u.Trail.Add(new Pt(u.X, u.Y)); if (u.Trail.Count > 40) u.Trail.RemoveAt(0); }
+        if (u.Moving && !u.WasMoving) u.MoveStart = t; u.WasMoving = u.Moving;
+        bool underFire = t - u.LastShotAt < 5; u.Alert = underFire || t - u.LastShotAt < 25 || u.Weapons.Any(x => x.Target >= 0) || u.State != US.Ok;
+        var alive = u.Men.Where(s => s.State != SS.Dead && s.State != SS.Gone).ToList(); var fit = alive.Where(Able).ToList(); bool pinned = u.State == US.Pinned, routed = u.State == US.Routed, crew = IsCrew(u);
+        if (!u.Moving && t >= u.CoverAt && !routed) { u.CoverAt = t + 3; FindCover(w, u, fit); }
+        if (u.Moving) foreach (var s in fit) { Release(w, s); if (s.Dig >= 0) { var wk = w.Works[s.Dig]; if (wk.Digger == s.Id) wk.Digger = 0; s.Dig = -1; } }
+        if (u.Dig != null && !u.Moving && !routed) AssignDigs(w, u, fit);
+        if (t >= u.RescueAt)
+        {
+            u.RescueAt = t + 1;
+            foreach (var v in alive)
+            {
+                if (v.State != SS.Wounded || fit.Any(s => s.Rescue == v.Id) || routed || u.Supp >= 60) continue;
+                Soldier? best = null; double bd = 50; foreach (var s in fit) { if (s.Rescue != 0 || (crew && s.Weapon >= 0)) continue; double d = Hyp(s.X - v.X, s.Y - v.Y); if (d < bd) { bd = d; best = s; } }
+                if (best == null) continue; best.Rescue = v.Id; best.RescueT = 0; Release(w, best);
+                if (u.Smoke > 0 && w.Time - u.LastShotAt < 5) { w.AddSmoke(v.X + Math.Cos(u.Threat) * 12, v.Y + Math.Sin(u.Threat) * 12, "grenade"); u.Smoke--; w.Shout(u, "cover"); }
+            }
+        }
+        for (int wi = 0; wi < u.Def.Weapons.Length; wi++) { if (u.Def.Weapons[wi].Squad || fit.Any(s => s.Weapon == wi)) continue; var tk = fit.FirstOrDefault(s => s.Weapon == -1 || u.Def.Weapons[s.Weapon].Squad); if (tk != null) { tk.Weapon = wi; tk.Cool = 3; } }
+
+        for (int i = 0; i < u.Men.Count; i++)
+        {
+            var s = u.Men[i]; if (s.State == SS.Dead || s.State == SS.Gone) continue;
+            if (s.State == SS.Wounded) { if (!w.MedicNear(u.Side, s.X, s.Y)) s.Bleed -= dt; s.Prone = true; s.Moving = false; if (s.Bleed <= 0) w.SoldierDies(u, s); continue; }
+            if (s.State == SS.Stable) { s.Prone = true; if (Hyp(s.X - u.X, s.Y - u.Y) > 60) s.State = SS.Gone; continue; }
+            if (s.Daze > w.Time || s.Dive > w.Time) { s.Moving = false; continue; }
+            double tx, ty;
+            if (s.Dig >= 0 && !u.Moving && s.Rescue == 0)
+            {
+                var wk = w.Works[s.Dig];
+                if (Hyp(s.X - wk.X, s.Y - wk.Y) < 0.7)
+                {
+                    s.Moving = false; s.Prone = false; s.Face = u.Threat; double rate = 1.0 / (wk.Trench ? 9 : 20); if (pinned) rate *= 0.3; if (w.Time - s.LastFired < 2) rate *= 0.3;
+                    wk.Progress += rate * dt; if (wk.Progress >= 1) FinishWork(w, u, s); continue;
+                }
+                tx = wk.X; ty = wk.Y;
+            }
+            else if (s.Rescue != 0)
+            {
+                var v = u.Men.Find(o => o.Id == s.Rescue); if (v == null || v.State != SS.Wounded) { s.Rescue = 0; continue; }
+                tx = v.X + 0.9; ty = v.Y;
+                if (Hyp(s.X - tx, s.Y - ty) < 1.5) { s.Moving = false; s.Prone = true; s.RescueT += dt; if (s.RescueT >= (w.MedicNear(u.Side, s.X, s.Y) ? 6 : 11.5)) { v.State = SS.Stable; s.Rescue = 0; } continue; }
+            }
+            else if (u.Moving)
+            {
+                if (t - u.MoveStart < s.Lag && !routed) { s.Moving = false; continue; }
+                if (underFire && !pinned && !routed && !crew && mob == "foot")
+                {
+                    if (s.LieUntil > t) { s.Moving = false; s.Prone = true; s.Face = u.Threat; continue; }
+                    if (s.RushUntil < t) { if (s.LieUntil > t - 0.3) s.RushUntil = t + 2.5 + rng.Next() * 2.5; else { s.LieUntil = t + 1.2 + rng.Next() * 2 * (1.3 - s.Nerve); continue; } }
+                }
+                (tx, ty) = MarchSlot(u, i, t);
+            }
+            else if (s.Cover >= 0) { var c = w.Cover.Points[s.Cover]; tx = c.X; ty = c.Y; }
+            else (tx, ty) = HaltSlot(u, i, u.Men.Count);
+            double dx = tx - s.X, dy = ty - s.Y, d = Hyp(dx, dy);
+            if (d < 0.4)
+            {
+                s.Moving = false; s.Sp = 0; s.Stam = Math.Min(1, s.Stam + 0.05 * dt); string? ck = s.Cover >= 0 ? w.Cover.Points[s.Cover].Kind : null; bool hard = ck is "house" or "wall" or "corner" or "rubble";
+                if (crew)
+                {
+                    var k = u.Def.Look.Kind;
+                    if (k is "mg" or "atrifle") { s.Prone = pinned || s.Weapon >= 0 || u.Alert; s.Kneel = !s.Prone; s.Face = u.Aim; if (s.Weapon >= 0 || u.Alert) s.Face = u.Threat; } else s.Prone = pinned;
+                }
+                else if (u.Alert) { s.Prone = !hard && (underFire || u.Supp > 15 + s.Nerve * 25 || s.Nerve < 0.6); s.Kneel = !s.Prone && !hard; }
+                else { s.Prone = false; s.Kneel = s.Nerve > 0.55; }
+                if (s.LookAt < t) { s.LookAt = t + 2 + rng.Next() * 6; s.LookDir = u.Threat + (rng.Next() - 0.5) * (u.Alert ? 1.2 : 2.6); }
+                s.Face = s.LookDir ?? u.Threat; continue;
+            }
+            s.Kneel = false; s.Moving = true; int terr = m.TerrainAt(s.X, s.Y); double spd = u.Def.Speed * u.RunK, vv = spd * Math.Max(0.3, GameMap.Speed[0][terr]);
+            if (mob is "horse" or "wheel") vv = spd * Math.Max(0.2, GameMap.Speed[u.Def.Mob][terr]);
+            s.Crawl = pinned && !crew && mob == "foot"; if (pinned) vv *= s.Crawl ? 0.3 : 0.4; vv *= s.Pace;
+            if (d > 25 && !s.Crawl) vv *= 1.5; else if (underFire && u.Moving && d > 6 && !s.Crawl) vv *= 1.3;
+            s.Prone = (pinned && !u.Moving) || s.Crawl; vv *= 0.62 + 0.38 * s.Stam; bool run = vv > u.Def.Speed * 1.15 && mob == "foot"; s.Stam = Math.Max(0, Math.Min(1, s.Stam + (run ? -0.07 : 0.015) * dt));
+            double vt = Math.Min(vv, Math.Sqrt(2 * 3 * Math.Max(0, d - 0.3)) + 0.3), accM = mob == "horse" ? 1.6 : mob == "wheel" ? 1.8 : 3.2; s.Sp = vt > s.Sp ? Math.Min(vt, s.Sp + accM * dt) : Math.Max(vt, s.Sp - 5 * dt);
+            double step = Math.Min(d, s.Sp * dt), nx = s.X + dx / d * step, ny = s.Y + dy / d * step;
+            if (GameMap.Speed[0][m.TerrainAt(nx, ny)] > 0) { s.X = nx; s.Y = ny; } else { double ax = u.X - s.X, ay = u.Y - s.Y, al = Or(Hyp(ax, ay), 1); s.X += ax / al * step; s.Y += ay / al * step; }
+            double fd = AngleDiff(Math.Atan2(dy, dx), s.Face), fr = (mob == "horse" ? 1.8 : 5) * dt; s.Face += Math.Max(-fr, Math.Min(fr, fd));
+        }
+        int n = 0, inC = 0; foreach (var s in u.Men) if (Able(s)) { n++; if (s.Cover >= 0 && !s.Moving) inC++; } u.Strength = n; u.CoverRatio = n > 0 ? (double)inC / n : 0;
+    }
+
+    static void AssignDigs(World w, Unit u, List<Soldier> fit)
+    {
+        var d = u.Dig!; int open = 0;
+        for (int i = 0; i < fit.Count; i++)
+        {
+            var s = fit[i]; if (s.Rescue != 0) continue; if (s.Dig >= 0) { open++; continue; }
+            if (!d.Trench)
+            {
+                if (s.Cover >= 0 && w.Cover.Points[s.Cover].Kind == "trench") continue; if (!d.Assigned.Add(s.Id)) continue; double x, y; if (s.Cover >= 0) { var c = w.Cover.Points[s.Cover]; x = c.X; y = c.Y; } else (x, y) = HaltSlot(u, i, u.Men.Count);
+                Release(w, s); s.Dig = w.AddWork(x, y, false, u.Threat, u.Id); w.Works[s.Dig].Digger = s.Id; open++;
+            }
+            else { int k = d.Works.FindIndex(wi => !w.Works[wi].Done && w.Works[wi].Digger == 0); if (k < 0) continue; Release(w, s); s.Dig = d.Works[k]; w.Works[s.Dig].Digger = s.Id; open++; }
+        }
+        if (open == 0 && !(d.Trench && d.Works.Any(wi => !w.Works[wi].Done))) { u.Dig = null; u.CoverAt = 0; }
+    }
+
+    static void FinishWork(World w, Unit u, Soldier s)
+    {
+        var wk = w.Works[s.Dig]; wk.Done = true; wk.Digger = 0; wk.Progress = 1; int ci = w.Cover.Add(wk.X, wk.Y, 0.25, 0.25, 0, 0, "trench"); s.Dig = -1;
+        if (!wk.Trench && ci >= 0) { Release(w, s); w.Cover.Points[ci].Occ = s.Id; s.Cover = ci; } u.CoverAt = 0;
+    }
+
+    static void FindCover(World w, Unit u, List<Soldier> fit)
+    {
+        if (IsCrew(u)) return; var g = w.Cover; double sx = u.X + Math.Cos(u.Threat) * 300, sy = u.Y + Math.Sin(u.Threat) * 300; var hs = w.Map.Houses;
+        int house = hs.FindIndex(h => !h.Ruin && Hyp(h.X - u.X, h.Y - u.Y) < Math.Max(h.W, h.H) / 2 + 6 && h.Kind != "barn"); if (u.Def.Mobility == "horse" && w.Realistic) house = -1;
+        for (int i = 0; i < fit.Count; i++)
+        {
+            var s = fit[i]; if (s.Rescue != 0 || s.Dig >= 0) continue; var (lx, ly) = HaltSlot(u, i, u.Men.Count);
+            if (s.Cover >= 0) { if (g.Protection(s.Cover, sx, sy) < 0.8) continue; Release(w, s); }
+            int best = -1; double bs = 0.85; var cands = g.Near(lx, ly, 16); if (house >= 0) { var c0 = g.Near(hs[house].X, hs[house].Y, 18); c0.AddRange(cands); cands = c0; }
+            foreach (int ci in cands) { var c = g.Points[ci]; if (c.Occ != 0 || (c.Kind == "house" && house >= 0 && c.House != house)) continue; if (c.Kind == "house" && u.Def.Mobility == "horse" && w.Realistic) continue; double sc = g.Protection(ci, sx, sy) + Hyp(c.X - lx, c.Y - ly) * 0.012; if (house >= 0 && c.House == house) sc -= 0.2; if (sc < bs) { bs = sc; best = ci; } }
+            if (best >= 0) { g.Points[best].Occ = s.Id; s.Cover = best; }
+        }
+    }
+
+    static (double hit, double he) Exposure(World w, Soldier s, double sx, double sy)
+    {
+        if (s.Cover >= 0 && !s.Moving) { var c = w.Cover.Points[s.Cover]; if (Hyp(c.X - s.X, c.Y - s.Y) < 1.5) return (w.Cover.Protection(s.Cover, sx, sy), c.QHe); }
+        double th = GameMap.CoverHit[w.Map.TerrainAt(s.X, s.Y)]; return ((s.Prone ? 0.6 : 1) * (th < 1 ? 0.85 : 1) * (s.Moving ? 0.9 : 1), s.Prone ? 0.6 : 1);
+    }
+
+    public static (bool hit, double x, double y) ShootSoft(World w, double ox, double oy, Nation side, Unit t, Weapon wp, double acc, double share)
+    {
+        var fit = t.Men.Where(Able).ToList(); if (fit.Count == 0) return (false, t.X, t.Y); var s = fit[(int)Math.Floor(w.Rng.Next() * fit.Count)]; double p = Math.Min(0.95, acc * Exposure(w, s, ox, oy).hit * wp.He * Rules.Lethality); bool hit = w.Rng.Next() < p; double supp = wp.Supp * share * (1 - 0.35 * t.CoverRatio); t.LastShotAt = w.Time;
+        if (wp.Aoe >= 4) { double off = hit ? 0 : 6 + w.Rng.Next() * 10, a = w.Rng.Next() * 6.28, ix = s.X + Math.Cos(a) * off, iy = s.Y + Math.Sin(a) * off; Blast(w, ix, iy, wp, side, hit ? s.Id : 0); t.Supp += supp; return (hit, ix, iy); }
+        if (hit) { w.Casualty(t, s); t.Supp += supp; } else t.Supp += supp * 0.5; return (hit, s.X, s.Y);
+    }
+
+    public static void Blast(World w, double x, double y, Weapon wp, Nation side, int direct = 0)
+    {
+        double aoe = Or(wp.Aoe, 8), center = Math.Min(0.9, 0.15 + wp.He * 0.1); var rng = w.Rng;
+        for (int ui = 0; ui < w.Units.Count; ui++)
+        {
+            var u = w.Units[ui]; if (u.Side == side || u.Dead || u.Armored || Hyp(u.X - x, u.Y - y) > aoe * 3 + 50) continue; double near = 0;
+            foreach (var s in u.Men)
+            {
+                if (s.State == SS.Dead || s.State == SS.Gone) continue; double d = Hyp(s.X - x, s.Y - y); if (d > aoe * 3) continue; near = Math.Max(near, 1 - d / (aoe * 3)); double tr = aoe * 1.4;
+                if (d < tr && s.State == SS.Ok && !s.HasFly)
+                {
+                    double k = 1 - d / tr, dist = k * Math.Min(6, aoe * 0.4) * (0.6 + 0.4 * rng.Next());
+                    if (dist > 0.8) { double ang = d > 0.2 ? Math.Atan2(s.Y - y, s.X - x) : rng.Range(0, Math.PI * 2); Fly(s, w.Time, 0.35 + dist * 0.07); s.X = Math.Max(1, Math.Min(w.Map.Width - 1, s.X + Math.Cos(ang) * dist)); s.Y = Math.Max(1, Math.Min(w.Map.Height - 1, s.Y + Math.Sin(ang) * dist)); s.Face = ang; Release(w, s); s.Prone = true; s.Daze = w.Time + 1.5 + k * 3.5; }
+                    else if (k > 0.2) s.Daze = w.Time + 0.8 + k * 2;
+                }
+                if (d > aoe && s.Id != direct) continue; double p = s.Id == direct ? 0.85 : center * Math.Pow(1 - d / aoe, 1.2); p *= Exposure(w, s, x, y).he;
+                if (s.State == SS.Ok && rng.Next() < p) w.Casualty(u, s); else if (s.State != SS.Ok && rng.Next() < p * 0.5) w.SoldierDies(u, s);
+            }
+            if (near > 0) { u.Supp += wp.Supp * near * (1 - 0.3 * u.CoverRatio); u.LastShotAt = w.Time; }
+        }
+    }
+
+    static (double x, double y) RandomMan(World w, Unit t) { int n = t.Men.Count(Able); if (n == 0) return (t.X, t.Y); int k = (int)Math.Floor(w.Rng.Next() * n); foreach (var m in t.Men) if (Able(m) && k-- == 0) return (m.X, m.Y); return (t.X, t.Y); }
+
+    public static void Fire(World w, Unit u, double dt)
+    {
+        if (u.State == US.Routed) return; var rng = w.Rng; double T = w.Time;
+        foreach (var s in u.Men)
+        {
+            if (!Able(s) || s.Weapon < 0 || s.Rescue != 0 || s.Daze > T || s.Dive > T) continue; var ws = u.Weapons[s.Weapon]; var wp = ws.W;
+            s.GCool = (s.GCool ?? rng.Range(0, 3)) - dt;
+            if (s.Gren > 0 && s.GCool <= 0 && !s.Moving && !u.HoldFire && wp.Squad)
+            {
+                s.GCool = rng.Range(1.5, 3); var t = ws.Target >= 0 ? w.Get(ws.Target) : null;
+                if (t != null && !t.Dead && !t.Armored)
+                {
+                    var (ax, ay) = RandomMan(w, t); double d = Hyp(ax - s.X, ay - s.Y);
+                    if (d < 28 && d > 6 && T - u.GrenAt > 5 && rng.Next() < 0.3) { u.GrenAt = T; double sp = 0.6 + d * 0.09, gx = ax + rng.Gauss() * sp, gy = ay + rng.Gauss() * sp; w.ThrowGrenade(u, s.X, s.Y, gx, gy); s.Gren--; s.ThrowAt = T; s.Face = Math.Atan2(ay - s.Y, ax - s.X); s.Cool = Math.Max(s.Cool, 2.5); continue; }
+                }
+            }
+            if (wp.Squad && ws.Target >= 0 && !u.HoldFire && !(s.Reload > T) && !s.Moving)
+            {
+                s.VCool = (s.VCool ?? rng.Range(0, 6)) - dt;
+                if (s.VCool <= 0)
+                {
+                    s.VCool = rng.Range(3.5, 8); var t = w.Get(ws.Target);
+                    if (t != null && !t.Dead && Hyp(t.X - s.X, t.Y - s.Y) < wp.Range)
+                    {
+                        var (ax, ay) = RandomMan(w, t); double e1 = ax + rng.Gauss() * 1.5, e2 = ay + rng.Gauss() * 1.5; w.AddFx(new Fx { Kind = "tracer", X0 = s.X, Y0 = s.Y, X1 = e1, Y1 = e2, T0 = T, Dur = 0.12, R = 1, Side = u.Side }); s.LastFired = T; s.Face = Math.Atan2(ay - s.Y, ax - s.X);
+                        var mg = MagOf(wp); s.Mag = (s.Mag ?? mg.n) - 1; if (s.Mag <= 0) { s.Mag = mg.n; s.Reload = T + mg.t; }
+                    }
+                }
+            }
+            s.Cool -= dt; if (s.Cool > 0 || ws.Ammo <= 0 || (u.Def.Setup > 0 && u.SetupLeft > 0)) continue; double rof = wp.Squad ? wp.Rof / u.Carriers[s.Weapon] : wp.Rof;
+            if (wp.Indirect) { if (u.Moving) continue; var p = w.IndirectTarget(u, wp); if (p == null) continue; u.AimPt = p; if (!w.AimedAt(u, p.X, p.Y)) continue; w.ShootIndirect(u, ws, p); }
+            else
+            {
+                if (ws.Target < 0) continue; bool forced = u.Order == OT.Attack && u.OrderTarget == ws.Target; if (u.HoldFire && !forced) continue; var t = w.Get(ws.Target); if (t == null || t.Dead || (u.Def.Mobility == "horse" && u.Moving) || !w.AimedAt(u, t.X, t.Y)) continue;
+                w.ShootDirect(u, ws, t, s.X, s.Y, wp.Squad ? 1.0 / u.Carriers[s.Weapon] : 1, s.Moving);
+            }
+            s.LastFired = T; s.Cool = 60 / rof * rng.Range(0.8, 1.2);
+        }
+    }
+}

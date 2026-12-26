@@ -1,0 +1,99 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using static NationenUndKrieg.Sim.M;
+
+namespace NationenUndKrieg.Sim;
+
+/// <summary>
+/// Gegner für den Modus Front. Alle 2 Sekunden: einkaufen, dann Aufgaben verteilen
+/// (Stützpunkte bauen, eigene besetzen, in Wellen angreifen, angeschlagene Einheiten zurückziehen).
+/// </summary>
+public class Ai
+{
+    static readonly Dictionary<string, double> Mix = new() { ["inf"] = 0.4, ["sup"] = 0.16, ["at"] = 0.12, ["recon"] = 0.06, ["tank"] = 0.18, ["art"] = 0.08, ["log"] = 0 };
+    class Wave { public Pt At = null!; public double Since = -1; }
+    readonly World w; public readonly Nation Side; double timer, nextBuy; readonly Dictionary<string, Wave> waves = new(); Nation En => Enemy(Side);
+    public Ai(World world, Nation side) { w = world; Side = side; }
+
+    UnitDef? PickDef()
+    {
+        var defs = w.DefsFor(Side).Where(d => w.CannotBuy(Side, d) == null).ToList(); if (defs.Count == 0) return null; var own = w.Units.Where(u => u.Side == Side && u.Lorry == null).ToList();
+        if (w.Map.Zones.Any(z => z.Base == null || (z.Base.Side == Side && z.Base.Built < 1)) && !own.Any(w.IsEngineer)) { var e = defs.Find(d => d.Fn == "UCE---"); if (e != null) return e; }
+        double total = own.Sum(u => u.Def.Cost) + 1; var cats = defs.Select(d => d.Category).Distinct().ToList(); var ws = cats.Select(c => Math.Max(0.02, Mix[c] - own.Where(u => u.Def.Category == c).Sum(u => u.Def.Cost) / total + 0.05)).ToList();
+        double r = w.Rng.Next() * ws.Aggregate(0.0, (a, b) => a + b); string cat = cats[0]; for (int i = 0; i < cats.Count; i++) { r -= ws[i]; if (r <= 0) { cat = cats[i]; break; } } return w.Rng.Pick(defs.Where(d => d.Category == cat).ToList());
+    }
+    public void Deploy() { double keep = w.S(Side).Points * 0.25; int guard = 0; while (w.S(Side).Points > keep && guard++ < 60) { var d = PickDef(); if (d == null || w.S(Side).Points - d.Cost < keep * 0.5) break; w.Buy(Side, d.Id); } }
+
+    public void Tick(double dt)
+    {
+        if (w.Phase != "battle") return; timer -= dt; if (timer > 0) return; timer = 2; Spend(); var own = w.Units.Where(u => u.Side == Side && u.Lorry == null && u.Def.Category != "log").ToList(); Ambush(own); Launch(own);
+        foreach (var u in own)
+        {
+            if (u.State == US.Routed) { u.Ai.Task = ""; continue; } if (Battered(u) && !u.Ai.Task.StartsWith("withdraw")) { Withdraw(u); continue; } if (u.Ai.Task.StartsWith("escort")) Escort(u, own); if (u.Order == OT.Attack) continue;
+            if (u.Path.Count == 0 && !u.Armored && u.Dig == null && !u.Ai.Dug && u.Ai.Task.StartsWith("garrison")) { w.OrderDig(new[] { u }); u.Ai.Dug = true; } if (u.Ai.Task == "" || w.Time > u.Ai.Until || !Valid(u)) Assign(u, own);
+        }
+    }
+    void Spend()
+    {
+        if (w.Time < nextBuy) return; var d = PickDef(); if (d == null || w.S(Side).Points < d.Cost + 20) return; var e = w.Hq(En); w.Train(Side, d.Id, w.Producers(Side, d).OrderBy(a => Hyp(a.X - e.X, a.Y - e.Y)).First().Key); nextBuy = w.Time + w.Rng.Range(6, 15);
+    }
+    static bool Battered(Unit u) => u.Def.Category != "art" && (u.Armored ? u.Ratio < 0.4 : u.Men.Count > 3 && (double)u.Men.Count(Men.Able) / u.Men.Count < 0.4);
+    void Withdraw(Unit u)
+    {
+        var e = w.Hq(En); var bases = w.Map.Zones.Where(z => z.Owner == Side).Select(z => z.Site).ToList(); bases.Add(w.Hq(Side)); double dE = Hyp(u.X - e.X, u.Y - e.Y); var back = bases.Where(b => Hyp(b.X - e.X, b.Y - e.Y) >= dE - 50).ToList(); var pick = (back.Count > 0 ? back : bases).OrderBy(a => Hyp(a.X - u.X, a.Y - u.Y)).First(); u.Ai.Task = "withdraw"; u.Ai.Until = w.Time + 90;
+        bool near = w.Units.Any(x => x.Side == En && x.Visible[(int)Side] && Hyp(x.X - u.X, x.Y - u.Y) < 350); u.Reverse = u.Armored && near && Hyp(pick.X - u.X, pick.Y - u.Y) < 160; double rx = w.Rng.Range(-20, 20), ry = w.Rng.Range(-20, 20); Go(u, pick.X + rx, pick.Y + ry);
+    }
+    void Ambush(List<Unit> own) { foreach (var u in own) { if (u.Def.Category != "at" || u.Armored) continue; double r = u.MaxRange; bool tank = w.Units.Any(e => e.Side == En && e.Armored && e.Visible[(int)Side] && Hyp(e.X - u.X, e.Y - u.Y) < r * 0.65); u.HoldFire = !tank && w.Time - u.LastShotAt > 8 && w.Time - u.LastFired > 6; } }
+    void Launch(List<Unit> own)
+    {
+        foreach (var (zid, wave) in waves.ToList())
+        {
+            var z = ZoneOf(zid); var group = own.Where(u => u.Ai.Task == "stage:" + zid).ToList(); if (z == null || z.Base?.Side != En) { foreach (var u in group) u.Ai.Task = ""; waves.Remove(zid); continue; }
+            var there = group.Where(u => Hyp(u.X - wave.At.X, u.Y - wave.At.Y) < 70 && u.Path.Count == 0).ToList(); if (there.Count > 0 && wave.Since < 0) wave.Since = w.Time; double waited = wave.Since >= 0 ? w.Time - wave.Since : 0;
+            if (there.Count >= 4 || (there.Count >= 2 && waited > 75) || (there.Count > 0 && waited > 140))
+            {
+                foreach (var u in there) { u.Ai.Until = w.Time + w.Rng.Range(60, 90); u.Ai.Task = (u.Armored ? "escort:" : "attack:") + zid; double a = w.Rng.Range(0, Math.PI * 2), d = w.Rng.Range(0, 25); Go(u, z.Site.X + Math.Cos(a) * d, z.Site.Y + Math.Sin(a) * d); } wave.Since = -1;
+            }
+        }
+    }
+    void Escort(Unit u, List<Unit> own)
+    {
+        string zid = u.Ai.Task.Split(':')[1]; var z = ZoneOf(zid); if (z == null) return; var inf = own.Where(o => !o.Armored && o.Def.Category == "inf" && o.Ai.Task == "attack:" + zid).ToList(); if (inf.Count == 0) return; double Dz(Unit p) => Hyp(p.X - z.Site.X, p.Y - z.Site.Y); double lead = inf.Min(Dz), me = Dz(u);
+        if (me < lead - 30 && u.Path.Count > 0) { u.Path = new(); u.Ai.Dest = null; } else if (me > lead + 80 && u.Path.Count == 0) { double a = w.Rng.Range(0, Math.PI * 2); Go(u, z.Site.X + Math.Cos(a) * 20, z.Site.Y + Math.Sin(a) * 20); }
+    }
+    Zone? ZoneOf(string id) => w.Map.Zones.Find(z => z.Id == id);
+    bool Valid(Unit u)
+    {
+        var t = u.Ai.Task.Split(':'); string kind = t[0]; string? id = t.Length > 1 ? t[1] : null; var z = id != null ? ZoneOf(id) : null; if (kind == "construct") return w.Buildings.Any(b => b.Id.ToString() == id && b.Built < 1); if (kind == "build") return z != null && (z.Base == null || (z.Base.Side == Side && z.Base.Built < 1)); if (kind == "garrison") return z != null && z.Owner == Side; if (kind is "attack" or "escort" or "stage") return z != null && z.Base?.Side == En; if (kind == "withdraw") return w.Time < u.Ai.Until || u.Path.Count > 0; return true;
+    }
+    void Assign(Unit u, List<Unit> own)
+    {
+        var m = w.Map; var rng = w.Rng; u.Ai.Until = w.Time + rng.Range(35, 60); var hq = w.Hq(Side); var held = m.Zones.Where(z => z.Owner == Side).ToList(); double Front(Zone p) { double d = Hyp(p.X - hq.X, p.Y - hq.Y); foreach (var z in held) d = Math.Min(d, Hyp(p.X - z.X, p.Y - z.Y)); return d; } string cat = u.Def.Category;
+        if (cat == "art") { u.Ai.Task = "hold"; if (!u.Ai.Dug) { w.OrderDig(new[] { u }); u.Ai.Dug = true; } return; } u.Ai.Dug = false; u.Reverse = false;
+        if (w.IsEngineer(u))
+        {
+            var sites = m.Zones.Where(z => z.Base == null || (z.Base.Side == Side && z.Base.Built < 1)).OrderBy(Front).ToList(); var z = sites.Find(s => !own.Any(o => o != u && o.Ai.Task == "build:" + s.Id)) ?? sites.FirstOrDefault(); if (z != null && w.OrderBuildBase(new[] { u }, z)) { u.Ai.Task = "build:" + z.Id; return; }
+            var open = w.Buildings.Find(b => b.Side == Side && b.Built < 1); if (open != null) { u.Ai.Task = "construct:" + open.Id; Go(u, open.X + 10, open.Y + 10); return; } var want = WantBuilding();
+            if (want != null) { var e = w.Hq(En); var c = held.OrderBy(a => Hyp(a.X - e.X, a.Y - e.Y)).FirstOrDefault()?.Site ?? hq; for (int t = 0; t < 30; t++) { double a = rng.Range(0, Math.PI * 2), d = rng.Range(40, 110), x = c.X + Math.Cos(a) * d, y = c.Y + Math.Sin(a) * d; if (w.CannotPlace(Side, want, x, y) == null && w.OrderBuilding(new[] { u }, want, x, y)) { u.Ai.Task = "construct:" + w.Buildings[^1].Id; return; } } }
+        }
+        if (!u.Armored && cat != "recon") foreach (var z in held) if (own.Count(o => o.Ai.Task == "garrison:" + z.Id) < 2) { u.Ai.Task = "garrison:" + z.Id; double a = rng.Range(0, Math.PI * 2), d = rng.Range(8, 35); Go(u, z.Site.X + Math.Cos(a) * d, z.Site.Y + Math.Sin(a) * d); return; }
+        var tz = m.Zones.Where(z => z.Base?.Side == En).OrderBy(Front).FirstOrDefault(); var tgt = tz != null ? tz.Site : w.Hq(En); u.Ai.Task = tz != null ? "attack:" + tz.Id : "attack-hq"; double dx = hq.X - tgt.X, dy = hq.Y - tgt.Y, l = Or(Hyp(dx, dy), 1);
+        Pt Back(double d) { double rx = rng.Range(-40, 40), ry = rng.Range(-40, 40); return new(tgt.X + dx / l * d + rx, tgt.Y + dy / l * d + ry); } void GoP(Pt p) => Go(u, p.X, p.Y);
+        if (cat == "at") GoP(Back(rng.Range(80, 150))); else if (cat == "sup") GoP(u.Indirect ? Back(rng.Range(300, 450)) : Back(rng.Range(60, 120))); else if (cat == "recon") GoP(Back(rng.Range(150, 220)));
+        else
+        {
+            if (tz != null && (cat == "inf" || u.Armored))
+            {
+                if (!waves.TryGetValue(tz.Id, out var wave)) { var best = Back(260); int bq = -1; for (int k = 0; k < 12; k++) { var c = Back(rng.Range(220, 320)); int t = m.TerrainAt(c.X, c.Y), q = t == 1 ? 3 : t == 2 ? 2 : t == 0 ? 1 : 0; if (q > bq) { bq = q; best = c; } } waves[tz.Id] = wave = new Wave { At = best }; }
+                u.Ai.Task = "stage:" + tz.Id; u.Ai.Until = w.Time + 200; double a1 = rng.Range(0, Math.PI * 2), d1 = rng.Range(5, 35); Go(u, wave.At.X + Math.Cos(a1) * d1, wave.At.Y + Math.Sin(a1) * d1); return;
+            }
+            double a2 = rng.Range(0, Math.PI * 2), d2 = rng.Range(0, 20); Go(u, tgt.X + Math.Cos(a2) * d2, tgt.Y + Math.Sin(a2) * d2);
+        }
+    }
+    string? WantBuilding() { bool Has(string k) => w.Buildings.Any(b => b.Side == Side && b.Kind == k); double p = w.S(Side).Points; if (!Has("barracks") && p > 150) return "barracks"; if (!Has("medic") && p > 120) return "medic"; if (!Has("depot") && p > 260) return "depot"; return null; }
+    void Go(Unit u, double x, double y)
+    {
+        double dx = Math.Min(w.Map.Width - 10, Math.Max(10, x)), dy = Math.Min(w.Map.Height - 10, Math.Max(10, y)); for (int i = 0; i < 8 && GameMap.Speed[0][w.Map.TerrainAt(dx, dy)] == 0; i++) dx += 25; u.Ai.Dest = new Pt(dx, dy); w.OrderMove(new[] { u }, dx, dy);
+    }
+}

@@ -1,0 +1,48 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace NationenUndKrieg.Sim;
+
+public static class Rules
+{
+    public static readonly double[] StartSupply = { 700, 900 }, StartMen = { 120, 170 }, MenPerMin = { 4, 6 };
+    public const double HqIncome = 25, TownIncome = 8, LorryEvery = 50, LorryLoad = 35, ArmyCap = 140, CaptureTime = 8, BuildTime = 60, SiteRadius = 30, BaseLoss = 12, BleedStart = 600, BleedPerBase = 2, HqLoss = 6, ManLoss = 0.06, VehicleLoss = 0.6, MaxTime = 45 * 60, SpotInterval = 0.5, Pinned = 60, Routed = 100, Rallied = 40, Lethality = 1.5;
+}
+
+public enum US { Ok, Pinned, Routed }
+public enum OT { None, Move, Attack, Fire }
+
+public class WeaponState { public Weapon W = null!; public double Cooldown, Ammo; public int Target = -1, LastT = -1, Streak; }
+public class AiState { public string Task = ""; public double Until; public Pt? Dest; public bool Dug; }
+/// <summary>Eingereihter Marschbefehl (Umschalt + Rechtsklick)</summary>
+public struct Waypoint { public double X, Y; public double? Face; public int Files; }
+
+public class Unit
+{
+    public readonly int Id; public readonly UnitDef Def; public readonly Nation Side; public double X, Y, Heading, Strength, Supp; public US State; public List<Pt> Path = new(); public OT Order; public int OrderTarget; public double OrderX, OrderY; public WeaponState[] Weapons;
+    public double SetupLeft, LastFired = -99, ShoutAt = -99, MoveStart, GrenAt = -99, CrushAt, LastShotAt = -99, RepathAt; public bool Moving, WasMoving, Alert, HoldFire, Dead; public int Smoke, Kills; public readonly bool[] Visible = new bool[2]; public readonly Pt?[] LastSeen = new Pt?[2]; public AiState Ai = new();
+    public List<Soldier> Men = new(); public int[] Carriers = Array.Empty<int>(); public List<Pt> Trail = new(); public double Threat, CoverAt, RescueAt, CoverRatio, RefillAt; public DigJob? Dig; public string? Lorry;
+    public double V, Aim, AimEl, Pitch, PitchV, Roll, RollV, Odo, HaltUntil, NextHalt, LimberLeft, ImmobUntil, BtnAt, BlockedT, HouseT, ProgD = double.PositiveInfinity, LookAt, LookOdo, DetourTry, GhostUntil, MenAt, Acc; public Pt? AimPt, ProgP; public bool Limbered, Unbuttoned = true, CmdrLost, InfClose, LookRev, MenAhead, Reversing, Reverse, Limbering, Shifting; public int GhostId = -1;
+    public (double free, Body? who) LookFa = (99, null); public (double free, int k) LookHa = (99, -1);
+    // ---- Bedienung wie in Total War (nur 3D-Fassung): Blickrichtung und Breite der Formation, Laufschritt, Wegpunkte
+    public double? Face; public int Files; public bool Run; public List<Waypoint> Queue = new(); public int Group;
+    public double RunK => Run && State != US.Routed && (Def.Mobility is "foot" or "horse") ? 1.6 : 1;
+
+    public Unit(int id, UnitDef def, Nation side, double x, double y)
+    {
+        Id = id; Def = def; Side = side; X = x; Y = y; Heading = side == Nation.DE ? 0 : Math.PI; Aim = Threat = Heading; Strength = def.Strength;
+        Weapons = def.Weapons.Select(w => new WeaponState { W = w, Ammo = w.Ammo ?? double.PositiveInfinity }).ToArray();
+    }
+    public bool Armored => Def.Armored; public double Ratio => Strength / Def.Strength; public double MaxRange => Def.Weapons.Length == 0 ? 0 : Def.Weapons.Max(w => w.Range); public bool Indirect => Def.Weapons.Any(w => w.Indirect);
+}
+
+public class Smoke { public double X, Y, R, T0, Dur, Dens; public string Kind = ""; }
+public class Shout { public double X, Y, T; public Nation Side; public string Kind = ""; }
+public class Grenade { public double X0, Y0, X1, Y1, T0, Dur; public Nation Side; public bool Warned, Stick; }
+public class Fx { public string Kind = ""; public double X0, Y0, X1, Y1, T0, Dur, R, Heading; public bool Hit; public Nation Side; public string? DefId; public int UnitId; }
+public class SideState { public double Points, Men, Morale = 100, Income, Lost, Destroyed; public bool Ai; }
+public class Building { public int Id; public Nation Side; public string Kind = ""; public double X, Y, A, Built, Raze; public readonly bool[] Seen = new bool[2]; }
+public class BuildSpec { public string Name = "", Text = ""; public double Cost, Time, W, H; }
+public class TrainJob { public string DefId = ""; public double Left, Total; }
+public class Producer { public string Key = "", Name = ""; public double X, Y; }
