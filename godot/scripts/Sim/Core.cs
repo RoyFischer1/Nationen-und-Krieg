@@ -49,13 +49,15 @@ public class Drive
     public double Acc, Brake, Pivot, Radius, Turret, Sway; public double? Arc, Shift, TowSpeed, Limber, Push, Recoil, V0; public string? Team;
 }
 
+/// <summary>Platz eines Mannes am Geschütz: vorn, rechts, Aufgabe, Blickrichtung gegen das Rohr, Sitzhöhe; Turns = wandert mit dem Rohr</summary>
+public class GunPost { public double F, S, Face, Seat; public string Role = ""; public bool Turns; public bool Kneels => Role is "richt" or "lade" or "reicht" or "kniet" or "sitzt"; }
 public class UnitDef
 {
     public string Id = "", Name = "", Short = "", Category = "", Fn = "", Mobility = "", Note = ""; public Nation Nation;
     public double Cost, Speed, Vision, Stealth, Setup; public int Strength, Crew; public double ArmorFront, ArmorSide, ArmorTop;
     public Weapon[] Weapons = Array.Empty<Weapon>(); public Look Look = new(); public int Mob; public Drive Drive = new();
     /// <summary>Zeitraum, Gewicht in t, Häufigkeit im Einkauf der KI, Höchstzahl; Sitzplätze für Mitfahrer, Anhängelast in t; Funktionen</summary>
-    public int From = 1939, To = 1941, Max, Seats; public double Tons, Freq = 1, Hitch; public bool New, Radio, Observer, Command; /** Uniform, Fahrzeugfamilie im Kaufmenü; Preis des 2D-Prototyps; Handgranaten je Mann, geballte Ladungen je Gruppe */ public string Uniform = "", Family = ""; public double Cost2D; public int Gren = 2, Charges; public Hull? Box;
+    public int From = 1939, To = 1941, Max, Seats; public double Tons, Freq = 1, Hitch; public bool New, Radio, Observer, Command; /** Plätze der Bedienung; Rohrhöhe, Mündungsabstand, Holmlänge */ public GunPost[] Posts = Array.Empty<GunPost>(); public double GunH, GunM, GunTl; /** Uniform, Fahrzeugfamilie im Kaufmenü; Preis des 2D-Prototyps; Handgranaten je Mann, geballte Ladungen je Gruppe */ public string Uniform = "", Family = ""; public double Cost2D; public int Gren = 2, Charges; public Hull? Box;
     public bool Armored => ArmorFront > 0;
     /// <summary>Männer aus dem Pool</summary>
     public int MenCost => Armored ? Crew : Strength;
@@ -89,7 +91,7 @@ public static class Data
                 Look = new Look { Kind = S(lk, "kind"), Len = N(lk, "len"), Wid = N(lk, "wid") },
                 Weapons = e.GetProperty("weapons").EnumerateArray().Select(w => new Weapon { Name = S(w, "name"), Range = D(w, "range"), MinRange = D(w, "minRange"), Rof = D(w, "rof"), Acc = D(w, "acc"), He = D(w, "he"), Ap = D(w, "ap"), Dmg = D(w, "dmg"), Supp = D(w, "supp"), Aoe = D(w, "aoe"), Indirect = B(w, "indirect"), Squad = B(w, "squad"), Ammo = N(w, "ammo"), Sitz = S(w, "sitz"), Cx = D(w, "cx"), Cy = D(w, "cy"), Mx = D(w, "mx"), My = D(w, "my"), Mz = D(w, "mz"), New = B(w, "neu"), Mesh = S(w, "bild"), Art = S(w, "art"), Count = (int)D(w, "zahl", 1), Mag = (int)D(w, "mag"), Mrad = D(w, "mrad") }).ToArray(),
             };
-            u.From = (int)D(e, "von", 1939); u.To = (int)D(e, "bis", 1941); u.Max = (int)D(e, "max"); u.Seats = (int)D(e, "seats"); u.Tons = D(e, "tons"); u.Freq = D(e, "haeufig", 1); u.Hitch = D(e, "hitch"); u.New = B(e, "neu"); u.Uniform = S(e, "uniform"); u.Family = S(e, "familie"); u.Cost2D = u.Cost; u.Cost = D(e, "preis", u.Cost); u.Gren = (int)D(e, "gren", 2); u.Charges = (int)D(e, "ladungen", u.Category == "inf" ? 2 : 0); u.Radio = D(e, "radio") > 0; u.Observer = D(e, "observer") > 0; u.Command = D(e, "command") > 0;
+            u.From = (int)D(e, "von", 1939); u.To = (int)D(e, "bis", 1941); u.Max = (int)D(e, "max"); u.Seats = (int)D(e, "seats"); u.Tons = D(e, "tons"); u.Freq = D(e, "haeufig", 1); u.Hitch = D(e, "hitch"); u.New = B(e, "neu"); u.Uniform = S(e, "uniform"); if (e.TryGetProperty("posten", out var po)) u.Posts = po.EnumerateArray().Select(q => new GunPost { F = q[0].GetDouble(), S = q[1].GetDouble(), Role = q[2].GetString()!, Face = q[3].GetDouble() * Math.PI / 180, Turns = q[4].GetInt32() == 1, Seat = q.GetArrayLength() > 5 ? q[5].GetDouble() : 0 }).ToArray(); if (e.TryGetProperty("rohr", out var ro)) { u.GunH = ro[0].GetDouble(); u.GunM = ro[1].GetDouble(); } u.GunTl = D(e, "holm"); u.Family = S(e, "familie"); u.Cost2D = u.Cost; u.Cost = D(e, "preis", u.Cost); u.Gren = (int)D(e, "gren", 2); u.Charges = (int)D(e, "ladungen", u.Category == "inf" ? 2 : 0); u.Radio = D(e, "radio") > 0; u.Observer = D(e, "observer") > 0; u.Command = D(e, "command") > 0;
             if (e.TryGetProperty("box", out var bx)) u.Box = new Hull { H1 = D(bx, "h1"), H2 = D(bx, "h2"), TL = D(bx, "tl"), TW = D(bx, "tw"), TX = D(bx, "tx") };
             u.Mob = Array.IndexOf(Mobs, u.Mobility);
             if (drv.TryGetProperty(u.Id, out var d))

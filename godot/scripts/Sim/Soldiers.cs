@@ -12,7 +12,7 @@ public class Soldier
 {
     /// <summary>Lage im letzten Schritt (die Darstellung blendet dazwischen über) und Zustand der Figur im Bild</summary>
     public double PX, PY; public object? View; public bool Riding; /** letzter naher Einschlag */ public double Near = -99; public int MountI = -1, Burst, BurstT; public double BurstAt, BurstM, KX, KY;
-    public int Id, Cover = -1, Weapon, Rescue, Dig = -1, Gren, Charge, Hunt; public bool Big; public double X, Y, Face; public SS State; public double Bleed, Cool, LastFired = -99, RescueT;
+    public int Id, Cover = -1, Weapon, Rescue, Dig = -1, Gren, Charge, Hunt, Post = -1; public bool Big; public double X, Y, Face; public SS State; public double Bleed, Cool, LastFired = -99, RescueT;
     public bool Prone, Moving, Crawl, Kneel, HasFly; public double FlyX, FlyY, FlyT, FlyDur, Daze, Dive, Reload, ThrowAt = -99; public int? Mag; public double? VCool, GCool;
     public double Pace = 1, Lag, Nerve = 0.5, OffL, OffB, RushUntil, LieUntil, LookAt, Sp, Stam = 1; public double? LookDir; /** Übersteigen eines Hindernisses */ public string ClimbK = ""; public double ClimbT, ClimbDur, ClX0, ClY0, ClX1, ClY1; public bool Climbing => ClimbDur > 0; /** Platz hinter einem Fahrzeug */ public int LeeId, LeeI;
     /** Haltung: liegt er wirklich, seit wann, bis wann bleibt er liegen, bis wann dauert der Wechsel */ public bool Lay, LastKneel, Blind; public double LayT = -99, HoldT, BusyT, KneelT = -99; /** Schussplatz: Haltung 0 liegend, 1 kniend, 2 stehend, -1 keiner; Schützenstufe */ public int Stance = -1; public double PoseAt, FireUntil = -99, FireX, FireY, BaseX, BaseY, TgX, TgY, Lift;
@@ -75,26 +75,39 @@ public static class Men
     public static void Free(World w, Soldier s) => Release(w, s);
     static void Release(World w, Soldier s) { if (s.Cover < 0) return; var c = w.Cover.Points[s.Cover]; if (c.Occ == s.Id) c.Occ = 0; s.Cover = -1; }
 
-    public static (double x, double y) HaltSlot(Unit u, int i, int n) => HaltSlot(u, i, n, u.X, u.Y, u.Real && u.Def.Mobility == "towed" ? u.Heading : u.Threat, u.Files);
+    public static (double x, double y) HaltSlot(Unit u, int i, int n) => HaltSlot(u, i, n, u.X, u.Y, u.Real && u.Def.Mobility == "towed" ? u.Heading : u.Real && u.Def.Posts.Length > 0 ? u.Aim : u.Threat, u.Files);
     static readonly (double f, double s)[] SGun = { (-0.95, -0.62), (-1.15, 0.62), (-2.1, 1.15), (-2.7, -1.3), (-3.9, 1.7), (-4.6, -1.9), (-5.6, 0.8) }, SMg = { (-0.78, 0), (-0.5, 0.85), (-2.2, -1.2), (-2.6, 1.6), (-4.4, -2.4), (-4.9, 2.6), (-6, 0) }, SMor = { (-0.35, -0.75), (0.1, 0.85), (-1.3, 1.1), (-2.4, -1), (-3.6, 1.6), (-4.4, -1.6), (-5.2, 0.4) }, SPush = { (-1.1, -0.75), (-1.1, 0.75), (-2.1, -0.5), (-2.1, 0.5), (-3.3, -1.0), (-3.6, 1.0), (-4.8, 0) };
     static (double x, double y) Loc(double x, double y, double a, (double f, double s) q) => (x + Math.Cos(a) * q.f - Math.Sin(a) * q.s, y + Math.Sin(a) * q.f + Math.Cos(a) * q.s);
     /// <summary>Platz beim Schieben eines Geschützes: Räder und Holme</summary>
     public static (double x, double y) PushSlot(Unit u, int i)
     {
         // 0/1 am Holmende, 2/3 an den Rädern, 4/5 am Zugseil vorn, Rest geht hinterher
-        bool at = u.Def.Category == "at"; double tl = u.Def.Look.Kind switch { "howitzer" => 3.9, "fieldgun" => 2.95, _ => 2.35 }, wy = at ? 0.92 : 1.12; return Loc(u.X, u.Y, u.Heading, i switch { 0 => (-tl - 0.42, at ? -0.32 : -0.38), 1 => (-tl - 0.42, at ? 0.32 : 0.38), 2 => (-0.62, -wy), 3 => (-0.62, wy), 4 => (at ? 2.3 : 3.2, -0.95), 5 => (at ? 2.6 : 3.5, 0.95), _ => (-tl - 2.0, i % 2 == 0 ? -0.9 : 0.9) });
+        if (i < u.Men.Count && u.Men[i].Post >= 0) i = u.Men[i].Post; bool at = u.Def.Category == "at"; double tl = u.Def.GunTl > 0 ? u.Def.GunTl : u.Def.Look.Kind switch { "howitzer" => 3.9, "fieldgun" => 2.95, _ => 2.35 }, wy = at ? 0.92 : 1.12; return Loc(u.X, u.Y, u.Heading, i switch { 0 => (-tl - 0.42, at ? -0.32 : -0.38), 1 => (-tl - 0.42, at ? 0.32 : 0.38), 2 => (-0.62, -wy), 3 => (-0.62, wy), 4 => (at ? 2.3 : 3.2, -0.95), 5 => (at ? 2.6 : 3.5, 0.95), _ => (-tl - 2.0, i % 2 == 0 ? -0.9 : 0.9) });
     }
     /// <summary>0 Holm, 1 Rad links vom Geschütz (Rad zur Rechten), 2 Rad rechts, 3 Seil</summary>
-    public static int PushRole(Unit u, int i) => i < 2 ? 0 : i == 2 ? 1 : i == 3 ? 2 : 3;
+    public static int PushRole(Unit u, int i) => (i = i < u.Men.Count && u.Men[i].Post >= 0 ? u.Men[i].Post : i) < 2 ? 0 : i == 2 ? 1 : i == 3 ? 2 : 3;
     /// <summary>Platz des i-ten Mannes; files = Männer je Glied (0 = Vorgabe), beim Aufziehen einer Formation gewählt</summary>
     public static (double x, double y) HaltSlot(Unit u, int i, int n, double ux, double uy, double a, int files)
     {
         double fx = Math.Cos(a), fy = Math.Sin(a);
+        if (u.Real && u.Def.Posts.Length > 0 && i < u.Men.Count && !u.Moving) return PostAt(u, Math.Max(0, u.Men[i].Post), ux, uy, a);
         if (u.Real && IsCrew(u) && u.Def.Look.Kind != "atrifle") return Loc(ux, uy, a, (u.Def.Look.Kind switch { "mg" => SMg, "mortar" => SMor, _ => SGun })[Math.Min(i, 6)]);
         if (IsCrew(u)) { if (i == 0) return (ux - fx * 2, uy - fy * 2); double bk = -4 - (i - 1) / 2 * 4, lt = (i % 2 != 0 ? 1 : -1) * 6; return (ux + fx * bk - fy * lt, uy + fy * bk + fx * lt); }
         int per = files > 0 ? Math.Min(files, n) : n > 8 ? (int)Math.Ceiling(n / 2.0) : n, row = i / per, col = i % per; var s = i < u.Men.Count ? u.Men[i] : null;
         double lat = (col - (per - 1) / 2.0) * 5 + (files > 0 ? (row % 2) * 2.5 : row > 0 ? 2.5 : 0) + (s?.OffL ?? 0), back = -row * 6 + (s?.OffB ?? 0); return (ux + fx * back - fy * lat, uy + fy * back + fx * lat);
     }
+
+    /// <summary>Platz p am Geschütz. Wer am Rohr arbeitet, geht mit dem Rohr mit, die übrigen bleiben bei der Lafette</summary>
+    public static (double x, double y) PostAt(Unit u, int p, double ux, double uy, double a) { var q = u.Def.Posts[Math.Min(p, u.Def.Posts.Length - 1)]; return Loc(ux, uy, q.Turns && !u.Limbered && ux == u.X && uy == u.Y ? u.Aim : a, (q.F, q.S)); }
+    /// <summary>Fällt ein Mann aus, rückt der hinterste nach: Richtschütze und Ladeschütze sind immer zuerst besetzt</summary>
+    static void Posts(World w, Unit u, List<Soldier> fit)
+    {
+        if (u.Def.Posts.Length == 0 || w.Time < u.PostAt) return; u.PostAt = w.Time + 0.5; var can = fit.Where(s => s.Rescue == 0).ToList(); if (can.Count == 0) can = fit; foreach (var s in u.Men) if (!can.Contains(s)) s.Post = -1;
+        for (int p = 0; p < can.Count; p++) { if (can.Any(s => s.Post == p)) continue; var s = can.Where(s => s.Post < 0 || s.Post > p).OrderByDescending(s => s.Post < 0 ? 1000 : s.Post).FirstOrDefault(); if (s != null) s.Post = p; }
+        var g = can.FirstOrDefault(s => s.Post == 0); if (g != null && g.Weapon != 0) { foreach (var s in u.Men) if (s.Weapon == 0) { s.Weapon = g.Weapon; s.Burst = 0; } g.Weapon = 0; g.Cool = Math.Max(g.Cool, 1.5); }
+    }
+    /// <summary>Sitzt oder kniet der Richtschütze an seinem Platz?</summary>
+    public static bool AtGun(Unit u, Soldier s) { if (u.Def.Posts.Length == 0) return true; if (s.Post != 0 || s.State != SS.Ok || s.Daze > 0 && s.Moving) return false; var q = PostAt(u, 0, u.X, u.Y, u.Def.Mobility == "towed" ? u.Heading : u.Aim); return Hyp(q.x - s.X, q.y - s.Y) < 1.1; }
 
     static (double x, double y) MarchSlot(Unit u, int i, double t)
     {
@@ -143,6 +156,7 @@ public static class Men
                 if (u.Smoke > 0 && w.Time - u.LastShotAt < 5) { w.AddSmoke(v.X + Math.Cos(u.Threat) * 12, v.Y + Math.Sin(u.Threat) * 12, "grenade"); u.Smoke--; w.Shout(u, "cover"); }
             }
         }
+        if (w.Realistic) Posts(w, u, fit);
         for (int wi = 0; wi < u.Def.Weapons.Length; wi++) { if (u.Def.Weapons[wi].Squad || fit.Any(s => s.Weapon == wi)) continue; var tk = fit.FirstOrDefault(s => s.Weapon == -1 || u.Def.Weapons[s.Weapon].Squad); if (tk != null) { tk.Weapon = wi; tk.Cool = 3; } }
 
         Span<double> ox0 = stackalloc double[64], oy0 = stackalloc double[64];
@@ -204,7 +218,7 @@ public static class Men
                 if (crew)
                 {
                     var k = u.Def.Look.Kind;
-                    if (k is "mg" or "atrifle") { s.Prone = pinned || s.Weapon >= 0 || u.Alert; s.Kneel = !s.Prone; s.Face = u.Aim; if (s.Weapon >= 0 || u.Alert) s.Face = u.Threat; } else s.Prone = pinned;
+                    if (k is "mg" or "atrifle") { s.Prone = pinned || s.Weapon >= 0 || u.Alert; s.Kneel = !s.Prone; s.Face = u.Aim; if (s.Weapon >= 0 || u.Alert) s.Face = u.Threat; if (w.Realistic && k == "mg") { s.Face = u.Aim; continue; } } else { s.Prone = pinned; if (w.Realistic && u.Def.Posts.Length > 0 && s.Post >= 0) { var gp = u.Def.Posts[Math.Min(s.Post, u.Def.Posts.Length - 1)]; s.Kneel = !pinned && gp.Kneels; s.Face = u.Aim + gp.Face; continue; } }
                 }
                 else if (u.Alert) { s.Prone = !hard && (underFire || w.Realistic && s.Lay && t - u.LastShotAt < 16 || u.Supp > 15 + s.Nerve * 25 || s.Nerve < 0.6); s.Kneel = !s.Prone && !hard; }
                 else { s.Prone = false; s.Kneel = s.Nerve > 0.55; } if (hard && w.Realistic && u.Alert) s.Kneel = ck is not ("trench" or "house" or "hauswand") || ck == "hauswand" && s.Nerve < 0.5;

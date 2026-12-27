@@ -19,7 +19,7 @@ public class Mount { public double X, Y, H, V, Odo, PX, PY, PH; public bool Bike
 
 public partial class World
 {
-    static double TrailOf(Unit u) => u.Def.Look.Kind switch { "howitzer" => 4.0, "fieldgun" => 2.9, _ => 2.3 };
+    static double TrailOf(Unit u) => u.Def.GunTl > 0 ? u.Def.GunTl : u.Def.Look.Kind switch { "howitzer" => 4.0, "fieldgun" => 2.9, _ => 2.3 };
 
     public void InitTransport(Unit u)
     {

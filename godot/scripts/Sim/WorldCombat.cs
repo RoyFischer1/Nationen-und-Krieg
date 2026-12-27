@@ -77,7 +77,7 @@ public partial class World
         double sum = 0, dx = bx - ax, dy = by - ay, l2 = Or(dx * dx + dy * dy, 1); foreach (var s in Smokes) { if (SmokeNow(s) is not { } n || n.d < 0.05) continue; double t = Math.Max(0, Math.Min(1, ((n.x - ax) * dx + (n.y - ay) * dy) / l2)), d = Hyp(ax + dx * t - n.x, ay + dy * t - n.y); if (d >= n.r) continue; sum += n.d * 1.6 * (1 - d / n.r * (d / n.r)); if (sum >= 1) return true; }
         return false;
     }
-    public void ThrowGrenade(Unit u, double x0, double y0, double x1, double y1) { Grenades.Add(new Grenade { X0 = x0, Y0 = y0, X1 = x1, Y1 = y1, T0 = Time, Dur = 0.8 + Hyp(x1 - x0, y1 - y0) * 0.035, Side = u.Side, Stick = u.Side == Nation.DE }); u.ShoutAt = Math.Min(u.ShoutAt, Time - 4); Shout(u, "throw"); }
+    public void ThrowGrenade(Unit u, double x0, double y0, double x1, double y1) { Grenades.Add(new Grenade { By = u, X0 = x0, Y0 = y0, X1 = x1, Y1 = y1, T0 = Time, Dur = 0.8 + Hyp(x1 - x0, y1 - y0) * 0.035, Side = u.Side, Stick = u.Side == Nation.DE }); u.ShoutAt = Math.Min(u.ShoutAt, Time - 4); Shout(u, "throw"); }
     void UpdateGrenades()
     {
         if (Grenades.Count == 0) return; var cur = Grenades; var left = new List<Grenade>();
@@ -88,8 +88,8 @@ public partial class World
             {
                 g.Warned = true; foreach (var u in Units) { if (u.Side == g.Side || u.Armored || u.Dead) continue; bool near = false; foreach (var s in u.Men) { if (s.State != SS.Ok || Hyp(s.X - g.X1, s.Y - g.Y1) > 7) continue; near = true; if (Rng.Next() > 0.7 || s.Daze > Time) continue; Men.DiveAway(this, s, g.X1, g.Y1, g.T0 + g.Dur + 0.6); } if (near) { u.ShoutAt = Math.Min(u.ShoutAt, Time - 4); Shout(u, "grenade"); } }
             }
-            if (k >= 1 && g.Big) { BigBlast(g); continue; }
-            if (k >= 1) { AddFx(new Fx { Kind = "boom", X0 = g.X1, Y0 = g.Y1, X1 = g.X1, Y1 = g.Y1, T0 = Time, Dur = 0.4, R = 5, Hit = true, Side = g.Side }); Men.Blast(this, g.X1, g.Y1, GrenadeW, g.Side); DamageHouses(g.X1, g.Y1, 4); } else left.Add(g);
+            By = g.By; if (k >= 1 && g.Big) { BigBlast(g); By = null; continue; }
+            if (k >= 1) { AddFx(new Fx { Kind = "boom", X0 = g.X1, Y0 = g.Y1, X1 = g.X1, Y1 = g.Y1, T0 = Time, Dur = 0.4, R = 5, Hit = true, Side = g.Side }); Men.Blast(this, g.X1, g.Y1, GrenadeW, g.Side); DamageHouses(g.X1, g.Y1, 4); } else left.Add(g); By = null;
         }
         Grenades = left;
     }
@@ -97,9 +97,11 @@ public partial class World
 
     // ------------------------------------------------------------ Verluste
 
+    /// <summary>Einheit, deren Schuss, Wurf oder Sprengung gerade wirkt: ihr werden Verluste gutgeschrieben</summary>
+    public Unit? By;
     void Kill(Unit u)
     {
-        u.Dead = true; OnKilled?.Invoke(u); if (u.Lorry != null) { S(u.Side).Morale -= 0.5; if (u.Side == Player) Log("Nachschublastwagen verloren!", u.Side); return; }
+        u.Dead = true; if (Realistic && Collide.IsVehicle(u) && (u.HitBy ?? By) is { } killer && killer.Side != u.Side) { killer.KillVeh++; S(killer.Side).KillVeh++; } OnKilled?.Invoke(u); if (u.Lorry != null) { S(u.Side).Morale -= 0.5; if (u.Side == Player) Log("Nachschublastwagen verloren!", u.Side); return; }
         if (u.Load.Count > 0) Unload(u, true); if (u.Armored) S(u.Side).Morale -= Rules.VehicleLoss * (u.Def.Category == "trans" ? 0.35 : 1); foreach (var s in u.Men) if (s.State is SS.Wounded or SS.Stable) AddBody(u, s); S(u.Side).Lost += u.Def.Cost; S(Enemy(u.Side)).Destroyed += u.Def.Cost;
         if (u.Armored)
         {
@@ -127,7 +129,7 @@ public partial class World
     }
     public void Casualty(Unit u, Soldier s, double kx = 0, double ky = 0)
     {
-        if (s.State != SS.Ok) return; s.Riding = false; s.Burst = 0; s.KX = kx; s.KY = ky; if (Rng.Next() < 0.45) SoldierDies(u, s);
+        if (s.State != SS.Ok) return; if (By != null && By.Side != u.Side) { By.KillMen++; S(By.Side).KillMen++; } s.Riding = false; s.Burst = 0; s.KX = kx; s.KY = ky; if (Rng.Next() < 0.45) SoldierDies(u, s);
         else { s.State = SS.Wounded; u.ShoutAt = Math.Min(u.ShoutAt, Time - 4); Shout(u, "medic"); s.Bleed = Rng.Range(90, 115); s.Rescue = 0; FreeCover(s); u.Supp += 6; }
         u.Strength = u.Men.Count(Men.Able);
     }
@@ -343,8 +345,17 @@ public partial class World
 
     // ------------------------------------------------------------ Richten und Feuern
 
+    /// <summary>Richtpunkt eines Geschützes: ein bestimmter Mann der Gruppe, damit das Rohr dorthin zeigt, wohin geschossen wird</summary>
+    Pt AimPoint(Unit u, Unit t)
+    {
+        if (t.Armored || t.Men.Count == 0) return new Pt(t.X, t.Y); Soldier? m = null; foreach (var s in t.Men) if (s.Id == u.AimMan && Men.Able(s)) { m = s; break; } if (m == null) { int n = t.Men.Count(Men.Able); if (n == 0) return new Pt(t.X, t.Y); int k = (int)(Rng.Next() * n); foreach (var s in t.Men) if (Men.Able(s) && k-- == 0) { m = s; break; } u.AimMan = m!.Id; } return new Pt(m.X, m.Y);
+    }
+    /// <summary>Neigung des schweren MG zum Ziel</summary>
+    public double MgTilt(Unit u) { foreach (var ws in u.Weapons) if (Get(ws.Target) is { } t) { double d = Math.Max(5, Hyp(t.X - u.X, t.Y - u.Y)); return (GH(t.X, t.Y) + 0.8 - GH(u.X, u.Y) - 0.4) / d; } return 0.01; }
+    public static bool GunLaid(Unit u) => u.Real && u.Def.Posts.Length > 0;
     Pt? AimWant(Unit u)
     {
+        if (GunLaid(u)) foreach (var ws in u.Weapons) if (ws.Target >= 0 && !ws.W.Indirect && !ws.W.Squad && Get(ws.Target) is { } gt) return AimPoint(u, gt);
         foreach (var ws in u.Weapons) if (ws.Target >= 0 && !ws.W.Indirect && !(Realistic && ws.W.Own)) { var t = Get(ws.Target); if (t != null) return new Pt(t.X, t.Y); break; } if (u.Order == OT.Fire) return new Pt(u.OrderX, u.OrderY); if (u.Order == OT.Attack) { var a = Get(u.OrderTarget); if (a != null) return new Pt(a.X, a.Y); } return u.AimPt;
     }
     /// <summary>Mitte des eigenen Schwenkbereichs einer Waffe</summary>
@@ -358,15 +369,18 @@ public partial class World
     void UpdateAim(Unit u, double dt)
     {
         if (Realistic && u.Armored) AimMounts(u, dt);
+        if (GunLaid(u) && u.Def.Look.Kind == "mg") { double w0 = u.Threat; if (!u.Moving && AimWant(u) is { } mp) w0 = Math.Atan2(mp.Y - u.Y, mp.X - u.X); double r0 = (u.Moving ? 3 : 0.8) * dt; u.Aim += Clamp(AngleDiff(w0, u.Aim), -r0, r0); return; }
         var dr = u.Def.Drive; bool gun = Men.IsCrew(u) && dr.Arc != null; if (!u.Armored && !gun) return; var p = AimWant(u); void TurnTo(double want, double rate) { u.Aim += Math.Max(-rate * dt, Math.Min(rate * dt, AngleDiff(want, u.Aim))); } double elWant = 0;
         if (p != null && u.Indirect) { double d = Hyp(p.X - u.X, p.Y - u.Y), v0 = dr.V0 ?? 450; elWant = u.Def.Look.Kind == "mortar" ? Math.PI / 2 - 0.5 * Math.Asin(Math.Min(1, 9.81 * d / (211 * 211))) : 0.5 * Math.Asin(Math.Min(1, 9.81 * d * 1.6 / (v0 * v0))); }
         if (u.Armored) { if (dr.Turret > 0) TurnTo(p != null ? Math.Atan2(p.Y - u.Y, p.X - u.X) : u.Heading, dr.Turret); else if (Realistic) { double w0 = p != null ? AngleDiff(Math.Atan2(p.Y - u.Y, p.X - u.X), u.Heading) : 0, off = AngleDiff(u.Aim, u.Heading); if (Math.Abs(w0) > HullArc) w0 = p != null && Math.Abs(w0) < 1.2 ? Math.Sign(w0) * HullArc : 0; off += Clamp(w0 - off, -0.7 * dt, 0.7 * dt); u.Aim = u.Heading + Clamp(off, -HullArc, HullArc); } else u.Aim = u.Heading; return; }
+        if (GunLaid(u) && p != null && !u.Indirect) { double d = Math.Max(5, Hyp(p.X - u.X, p.Y - u.Y)); elWant = Clamp((GH(p.X, p.Y) + 0.9 - GH(u.X, u.Y) - u.Def.GunH) / d + 0.5 * 9.81 * d / ((dr.V0 ?? 700) * (dr.V0 ?? 700)), -0.12, 0.35); u.AimEl += Clamp(elWant - u.AimEl, -0.2 * dt, 0.2 * dt); }
+        if (GunLaid(u) && (u.Moving || u.Limbered || u.LimberLeft > 0)) { u.Shifting = false; if (u.Limbered) u.Aim = u.Heading; else TurnTo(u.Heading, 1.4); u.AimEl += (0 - u.AimEl) * Math.Min(1, dt); return; }
         if (u.Moving || u.Limbered || u.LimberLeft > 0) { u.Aim = u.Heading; u.Shifting = false; u.AimEl += (0 - u.AimEl) * Math.Min(1, dt * 0.5); return; }
-        u.AimEl += Math.Max(-0.05 * dt, Math.Min(0.05 * dt, elWant - u.AimEl)); if (p == null) { u.Shifting = false; TurnTo(u.Heading, dr.Turret); return; }
-        double wantA = Math.Atan2(p.Y - u.Y, p.X - u.X), rel = AngleDiff(wantA, u.Heading), arc = dr.Arc!.Value; if (Math.Abs(rel) > arc * 0.95) { u.Shifting = true; double r = (dr.Shift ?? 0.2) * TrailHands(u); u.Heading += Math.Max(-r * dt, Math.Min(r * dt, rel)); u.SetupLeft = Math.Max(u.SetupLeft, Math.Min(4, u.Def.Setup * 0.4)); } else u.Shifting = false;
+        u.AimEl += Math.Max(-0.05 * dt, Math.Min(0.05 * dt, elWant - u.AimEl)); if (p == null) { u.Shifting = false; TurnTo(GunLaid(u) && dr.Arc >= 3 ? u.Threat : u.Heading, dr.Turret); return; }
+        double wantA = Math.Atan2(p.Y - u.Y, p.X - u.X), rel = AngleDiff(wantA, u.Heading), arc = dr.Arc!.Value; if (arc < 3 && Math.Abs(rel) > arc * 0.95) { u.Shifting = true; double r = (dr.Shift ?? 0.2) * TrailHands(u); u.Heading += Math.Max(-r * dt, Math.Min(r * dt, rel)); u.SetupLeft = Math.Max(u.SetupLeft, Math.Min(4, u.Def.Setup * 0.4)); } else u.Shifting = false;
         TurnTo(u.Heading + Math.Max(-arc, Math.Min(arc, AngleDiff(wantA, u.Heading))), dr.Turret);
     }
-    public bool AimedAt(Unit u, double x, double y) { var dr = u.Def.Drive; bool gun = Men.IsCrew(u) && dr.Arc != null; if (!u.Armored && !gun) return true; if (gun && (u.Shifting || u.Limbered || u.LimberLeft > 0)) return false; return Math.Abs(AngleDiff(Math.Atan2(y - u.Y, x - u.X), u.Aim)) < (u.Armored && dr.Turret == 0 && !Realistic ? 0.3 : 0.05); }
+    public bool AimedAt(Unit u, double x, double y) { if (GunLaid(u) && u.Def.Look.Kind == "mg") return !u.Moving && Math.Abs(AngleDiff(Math.Atan2(y - u.Y, x - u.X), u.Aim)) < 0.05; var dr = u.Def.Drive; bool gun = Men.IsCrew(u) && dr.Arc != null; if (!u.Armored && !gun) return true; if (gun && (u.Shifting || u.Limbered || u.LimberLeft > 0)) return false; return Math.Abs(AngleDiff(Math.Atan2(y - u.Y, x - u.X), u.Aim)) < (u.Armored && dr.Turret == 0 && !Realistic ? 0.3 : 0.05); }
     /// <summary>Schwenkbereich einer Bugwaffe (TKS: rund 24 Grad je Seite)</summary>
     public const double HullArc = 0.42;
     void FireVehicle(Unit u, double dt)
@@ -392,7 +406,7 @@ public partial class World
         return best != null ? new Pt(best.X, best.Y) : null;
     }
     public void ShootDirect(Unit u, WeaponState ws, Unit t, double ox, double oy, double share, bool moving)
-    {
+    { By = Realistic ? u : null; if (Realistic && t.Armored) t.HitBy = u;
         var w = ws.W; double d = Hyp(t.X - ox, t.Y - oy), acc = w.Acc * (1 - 0.55 * d / w.Range); bool big = w.He >= 1 || w.Ap >= 30; if (big) { ws.Streak = ws.LastT == t.Id && !moving ? Math.Min(3, ws.Streak + 1) : 0; ws.LastT = t.Id; acc *= 1 + 0.18 * ws.Streak; }
         if (u.Armored && u.CmdrLost) acc *= 0.85; if (moving) acc *= u.Armored ? 0.5 : 0.35; acc *= 1 - u.Supp / 160; if (t.Def.Stealth < 0.5) acc *= 0.85; u.LastFired = Time;
         if (u.Def.Mobility == "towed" && share >= 1) Smokes.Add(new Smoke { X = u.X + Math.Cos(u.Aim) * 4, Y = u.Y + Math.Sin(u.Aim) * 4, R = 3.5, T0 = Time, Dur = 4, Dens = 0.08, Kind = "dust" }); t.LastShotAt = Time; ws.Ammo -= 1;

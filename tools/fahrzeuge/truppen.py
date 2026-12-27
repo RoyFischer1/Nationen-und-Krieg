@@ -93,6 +93,25 @@ GG = {
  'pl_uk_2pfd': gun(.42, .14, .80, 0, 'cross', 1.55, 1.35, .13, .12, sch(.66, .30, 1.10), .32, .08, .84, -.55, 2.08, .10, .040, [-.55, .7, .075], sockel=.26),
  'pl_uk_25pfd': gun(.66, .22, .88, 0, 'box', 2.5, 0, .30, .24, sch(.84, .62, 1.62), .42, .08, 1.18, -.75, 2.35, .20, .0876, [-.75, 1.3, .15], scheibe=True),
  'de_legrw36': mor(.465, .062, .30, .26, .16, .22, .5), 'pl_granatnik': mor(.40, .058, .20, .20, .15, .20, .5), 'pl_fr_60': mor(.726, .070, .40, .32, .26, .42, .6), 'pl_uk_2zoll': mor(.50, .060, .16, .20, .01, .05, .2), 'pl_uk_3zoll': mor(1.19, .092, .50, .40, .34, .62, .62)}
+def posten(u, g):
+    """Plätze der Bedienung: vorn (m), rechts (m), Aufgabe, Blickwinkel gegen das Rohr (Grad), dreht mit dem Rohr mit (1) oder bleibt an der Lafette (0), Sitzhöhe"""
+    k, n = u['look']['kind'], u['strength']; o = []
+    if k == 'mg': o = [(-.78, 0, 'mg', 0, 1), (-.42, .72, 'gurt', -14, 1), (-1.9, -1.1, 'liegt', 0, 1), (-2.4, 1.5, 'liegt', 0, 1), (-3.9, -2.2, 'liegt', 8, 1), (-4.4, 2.4, 'liegt', -8, 1)]
+    elif k == 'mortar':
+        if g['tube']['len'] < .8: o = [(-.50, -.30, 'richt', 22, 1), (-.12, .62, 'lade', -78, 1), (-1.6, .9, 'reicht', -20, 1), (-2.2, -1.0, 'kniet', 0, 1)]
+        else: o = [(-.10, -.78, 'richt', 48, 1), (-.18, .74, 'lade', -72, 1), (-1.25, 1.15, 'reicht', -35, 1), (-2.2, -1.0, 'kniet', 0, 1), (-3.2, 1.7, 'kniet', 0, 1)]
+    else:
+        b, t = g['barrel'], g['trail']; h, x0, od, wy = b['h'], b['x0'], b['od'], g['wheels']['y']; y = .24 + od * .6; hoch = h > 1.05; R, Lx = ('richtS', 'ladeS') if hoch else ('richt', 'lade'); rs = 'reichtS' if hoch else 'reicht'; st = 'steht' if hoch else 'kniet'; br = x0 - .30
+        if t['kind'] == 'cross':
+            if g.get('sitz'): o = [(-.50, -.46, 'sitzt', 0, 1, round(h * .52 + .04, 3)), (-.50, .46, 'sitzt', 0, 1, round(h * .52 + .04, 3)), (br - .30, .62, 'ladeS', -32, 1), (br - 1.0, 1.35, 'reichtS', -25, 1), (br - 1.1, -1.25, 'steht', 0, 1), (br - 2.2, 1.9, 'kniet', 0, 0)]
+            elif h > 1.4: o = [(-.42, y + .42, 'richtS', 0, 1), (.10, y + .62, 'richtS', -55, 1), (br - .55, -.42, 'ladeS', 16, 1), (br - 1.25, -.85, 'reichtS', 10, 1), (br - 1.1, 1.5, 'steht', 0, 1), (br - 2.4, -1.5, 'reichtS', 12, 1), (br - 3.2, 1.9, 'kniet', 0, 0), (br - 3.8, -2.2, 'kniet', 0, 0), (br - 4.6, .4, 'kniet', 0, 0)]
+            else: o = [(-.62, -(y + .16), 'richt', 0, 1), (-.46, y + .24, 'richt', 0, 1), (br - .42, .42, 'lade', -18, 1), (br - 1.15, .95, 'reicht', -20, 1), (br - 1.2, -1.15, 'kniet', 0, 1), (br - 2.4, 1.6, 'kniet', 0, 0)]
+        else:
+            eng = min(wy - .30, y + .24); hand = -.30 - .46; tl = t['len']
+            o = [(hand, -eng, R, 0, 1), (br - .30, .50 if not hoch else .56, Lx, -32, 1), (br - 1.20, .98 if t['kind'] != 'split' else 1.15, rs, -22, 1), (br - .85, -1.25, st, 0, 0), (br - 2.5, 1.75, rs, -18, 0), (-tl - 1.0, -1.3, st, 0, 0), (-tl - 1.6, 1.1, 'kniet', 0, 0)]
+            if t['kind'] == 'pole' or t['kind'] == 'box': o[1] = (br - .34, .46, Lx, -26, 1)
+    while len(o) < n: q = o[-1]; o.append((q[0] - 1.1, -q[1], 'kniet', 0, 0))
+    return [[round(v, 2) if isinstance(v, float) else v for v in q] for q in o[:n]]
 def main():
     d = json.load(open(F)); neu = {t[0] for t in T}; U = [u for u in d['units'] if u['id'] not in neu]; by = {u['id']: u for u in U}
     for u in U:
@@ -114,5 +133,11 @@ def main():
     fam = {i: f for f, l in FAM.items() for i in l}
     for u in U:
         if u['id'] in fam: u['familie'] = fam[u['id']]
+    g = json.load(open(GEO)); g.update(GG)
+    for u in U:
+        k = u.get('look', {}).get('kind')
+        if k not in ('atgun', 'fieldgun', 'howitzer', 'mortar', 'mg'): continue
+        q = g.get(u['id']); u['posten'] = posten(u, q)
+        if q and k not in ('mg', 'mortar'): u['rohr'] = [q['barrel']['h'], round(q['barrel']['x0'] + q['barrel']['len'], 2)]; u['holm'] = round(q['trail']['len'] - q['trail']['x0'], 2)
     d['units'] = U; open(F, 'w').write('{"units":[\n' + ',\n'.join(json.dumps(u, ensure_ascii=False) for u in U) + '\n],\n"drive":{\n' + ',\n'.join(json.dumps(k) + ':' + json.dumps(v) for k, v in d['drive'].items()) + '\n}}\n'); g = json.load(open(GEO)); g.update(GG); json.dump(g, open(GEO, 'w'), ensure_ascii=False, indent=1); print(len(U), 'Einheiten;', {y: [sum(1 for u in U if u['nation'] == n and u.get('von', 1939) <= y <= u.get('bis', 1941) and u['category'] != 'log') for n in ('DE', 'PL')] for y in (1939, 1940, 1941)})
 if __name__ == '__main__': main()
