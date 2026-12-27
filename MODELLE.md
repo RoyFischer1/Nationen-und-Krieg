@@ -1,4 +1,4 @@
-> **Stand 0.34:** Die neun Modelle V3 aus dem Fahrzeugarchiv sind eingebaut (Achsen dort: +Z vorn, Knoten `Hull`, `Turret`, `Gun`, `Muzzle`). `tools/fahrzeuge/glb.py` liest sie direkt; dieses Format ist also auch in Ordnung.
+> **Stand 0.35:** Die neun Modelle V3 aus dem Fahrzeugarchiv sind eingebaut (Achsen dort: +Z vorn, Knoten `Hull`, `Turret`, `Gun`, `Muzzle`). `tools/fahrzeuge/glb.py` liest sie direkt; dieses Format ist also auch in Ordnung.
 > Neue oder bessere GLB-Dateien nach `tools/fahrzeuge/glb/<id>.glb` legen und `neun.py` erweitern. Räder und Kettenglieder als getrennte, nicht verschmolzene Körper lassen, dann drehen sie sich im Spiel.
 
 # Fahrzeugmodelle für «Nationen und Krieg»

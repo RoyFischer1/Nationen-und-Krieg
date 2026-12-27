@@ -351,3 +351,15 @@ tests         automatische Tests inkl. KI-gegen-KI-Stichprobe
 - **Testgefechte** (KI gegen KI, je 4 bis 6): 1939 Deutschland 1, Polen 1, 2 Zeitlimit; 1940 je 2 und 2 Zeitlimit; 1941 Deutschland 2, Polen 3, 1 Zeitlimit.
 - **Abstimmung**: ab 1940 schiesst die deutsche 3,7 cm unter 260 m mit Panzergranate 40 (Durchschlag × 1,35); deutsche Versorgung 1940 × 1,35, 1941 × 1,4.
 - **Archiv, geprüft**: `pl_fr_r35_1.jpg` zeigt Renault FT, nicht R35. Sd.Kfz. 8 steht dort nur bei 1941, gab es aber schon 1939. Panzer III F ist hier die Fassung mit 3,7 cm.
+
+## 0.35 – Infanterie, Bordwaffen, Durchbruch, Kaufmenü
+
+- **Haltung** (`Sim/Posture.cs`): Hinlegen und Aufstehen haben Mindestzeiten und eigene Bewegungen, wer liegt, kriecht statt aufzuspringen. In Deckung sucht jeder Schütze eine Stelle mit Schussfeld und kniet oder steht dafür am Rand.
+- **Hindernisse** (`Sim/Obstacles.cs`): Mauern, Zäune, Hecken und Bäume brechen nur auf der überfahrenen Breite. Das Fahrzeug bezahlt mit Bewegungsenergie und Schub; zu leichte Fahrzeuge bleiben hängen.
+- **Grabensysteme** (`Sim/Trenches.cs`): Pioniere (Taste P) heben Gräben mit MG-Nestern und Unterständen aus, höchstens 48 m je Gruppe. Auch die KI.
+- **Bordwaffen**: jede Waffe hat Sitz, Drehpunkt und Mündung (`sitz`, `cx…mz`). Bug-, Heck- und Zweitturmwaffen richten für sich, der Schuss beginnt an der eigenen Mündung. Luken öffnen und schliessen mit Deckel, danach oder davor bewegt sich der Kommandant.
+- **Nahkampf gegen Panzer** (`Sim/Assault.cs`): bis zu zwei Männer je Gruppe gehen einen nahen Panzer von der Seite oder von hinten an und werfen auf höchstens 14,5 m eine geballte Ladung.
+- **Truppen** (`tools/fahrzeuge/truppen.py`, nach `daten.py` ausführen): 44 neue Einheiten je Zeitraum. `preis` gilt in 3D, `cost` nur für den 2D-Vergleich. Armeegrenze 230.
+- **Figuren** (`Figure.cs`): 21 Uniformen, Körper und Waffe sind getrennte Netze, Faltenwurf im Abstandsfeld, drei Detailstufen, im Hintergrund vorgerechnet.
+- **Oberfläche**: Schrift Barlow (OFL, `fonts/`), Kaufmenü `BuyPanel.cs` mit Reitern und Familien (`familie`), einklappbar; Grösse im Pausenmenü einstellbar.
+- Werte der neuen Geschütze (Masse, Reichweiten, Preise) sind geschätzt und auf den Spielmassstab gestaucht.

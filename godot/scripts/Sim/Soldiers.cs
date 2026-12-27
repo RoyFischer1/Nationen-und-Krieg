@@ -162,7 +162,7 @@ public static class Men
                 var wk = w.Works[s.Dig];
                 if (Hyp(s.X - wk.X, s.Y - wk.Y) < 0.7)
                 {
-                    s.Moving = false; s.Prone = false; s.Face = u.Threat; double rate = 1.0 / (wk.Kind == World.TW.Shelter ? 34 : wk.Kind == World.TW.Nest ? 16 : wk.Trench ? 9 : 20); if (w.Realistic && w.IsEngineer(u)) rate *= 1.5; if (pinned) rate *= 0.3; if (w.Time - s.LastFired < 2) rate *= 0.3;
+                    s.Moving = false; s.Prone = false; s.Face = u.Threat; double rate = 1.0 / (wk.Kind == World.TW.Shelter ? 34 : wk.Kind == World.TW.Nest ? 16 : wk.Trench ? 9 : 20); if (w.Realistic && w.IsEngineer(u)) rate *= 1.15; if (pinned) rate *= 0.3; if (w.Time - s.LastFired < 2) rate *= 0.3;
                     wk.Progress += rate * dt; if (w.Realistic) w.WorkDent(wk); if (wk.Progress >= 1) FinishWork(w, u, s); continue;
                 }
                 tx = wk.X; ty = wk.Y;

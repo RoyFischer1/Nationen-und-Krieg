@@ -10,7 +10,7 @@ public partial class Main : Node3D
 {
     Node? cur; GameConfig? last; public static string? Arg(string k) => OS.GetCmdlineUserArgs().FirstOrDefault(a => a.StartsWith("--" + k + "="))?[(k.Length + 3)..];
     public static string Version => ProjectSettings.GetSetting("application/config/version").AsString();
-    public override void _Ready() { GetWindow().Title = "Nationen und Krieg " + Version; Light(); if (Arg("galerie") is string g) { AddChild(new Gallery { Dir = g }); return; } AddChild(new Portraits()); if (Arg("test") is string t) { AddChild(new SelfTest { Dir = t, Host = this }); return; } ShowMenu(); }
+    public override void _Ready() { GetWindow().Title = "Nationen und Krieg " + Version; Style.Zoom(GetWindow(), 0); Light(); if (Arg("galerie") is string g) { AddChild(new Gallery { Dir = g }); return; } AddChild(new Portraits()); if (Arg("test") is string t) { AddChild(new SelfTest { Dir = t, Host = this }); return; } ShowMenu(); }
     void Swap(Node n) { cur?.QueueFree(); cur = n; AddChild(n); }
     public void ShowMenu() => Swap(new Menu(c => Start(c), last));
     public Game Start(GameConfig c) { last = c; var g = new Game(c); g.OnMenu = () => CallDeferred(nameof(ShowMenu)); g.OnAgain = q => Callable.From(() => { Start(q); }).CallDeferred(); Swap(g); return g; }

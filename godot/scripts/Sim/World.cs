@@ -33,7 +33,7 @@ public partial class World
     }
 
     /// <summary>Nachschub der deutschen Seite: 1940 und 1941 höher, weil die gegnerischen Panzer deutlich stärker gepanzert sind</summary>
-    double PeriodK => !Realistic ? 1 : Year switch { 1940 => 1.2, 1941 => 1.32, _ => 1 };
+    double PeriodK => !Realistic ? 1 : Year switch { 1940 => 1.2, 1941 => 1.38, _ => 1.08 };
     static double MenStart(Nation n) => n == Nation.DE ? 230 : 290; /// <summary>Armeegrenze: in der 3D-Fassung deutlich mehr Infanterie</summary>
     public double ArmyCap => Realistic ? 230 : Rules.ArmyCap;
     public SideState S(Nation n) => Sides[(int)n]; public Pt Hq(Nation n) => Map.Hq[(int)n];
