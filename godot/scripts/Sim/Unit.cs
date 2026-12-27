@@ -44,5 +44,5 @@ public class Fx { public string Kind = ""; public double X0, Y0, X1, Y1, T0, Dur
 public class SideState { public int KillMen, KillVeh; public double Points, Men, Morale = 100, Income, Lost, Destroyed; public bool Ai; }
 public class Building { public int Id; public Nation Side; public string Kind = ""; public double X, Y, A, Built, Raze; public readonly bool[] Seen = new bool[2]; }
 public class BuildSpec { public string Name = "", Text = ""; public double Cost, Time, W, H; }
-public class TrainJob { public string DefId = ""; public double Left, Total; }
+public class TrainJob { public Nation Side; public string DefId = ""; public double Left, Total; }
 public class Producer { public string Key = "", Name = ""; public double X, Y; }

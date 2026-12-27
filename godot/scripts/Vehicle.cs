@@ -28,10 +28,10 @@ public partial class VehiclePlan
     static double[] A(JsonElement e) => e.EnumerateArray().Select(q => q.GetDouble()).ToArray();
     void Inst(int parent, MeshKit k, Material m) => Parts.Add(new Part { Parent = parent, Mesh = k.Build(m) });
 
-    static JsonElement root; public static JsonElement Geo(string id) { if (root.ValueKind == JsonValueKind.Undefined) root = JsonDocument.Parse(Godot.FileAccess.GetFileAsString("res://data/vehiclegeo.json")).RootElement; return root.GetProperty(id.Replace("_offen", "")); }
+    static JsonElement root; public static JsonElement Geo(string id) { if (root.ValueKind == JsonValueKind.Undefined) root = JsonDocument.Parse(Godot.FileAccess.GetFileAsString("res://data/vehiclegeo.json")).RootElement; return root.GetProperty(id.Contains("_lkw") && id[..2] != "de" ? "pl_lkw" : id.Replace("_offen", "")); }
     VehiclePlan(string id)
     {
-        this.id = id; german = id.StartsWith("de_"); Grey = german ? new(0.070f, 0.077f, 0.083f) : new(0.125f, 0.120f, 0.062f); var file = "res://data/modelle/" + id + ".mdl";
+        this.id = id; german = id.StartsWith("de_"); { var (r, g, b) = Sim.Armies.Paint(id); Grey = new(r, g, b); } var file = "res://data/modelle/" + id + ".mdl";
         if (Godot.FileAccess.FileExists(file)) Load(file); else Truck(Geo(id), Ground.Mat(1.15f, 0.6f), Ground.Mat(6f, 0.42f), id.EndsWith("_offen"));
     }
 

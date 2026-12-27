@@ -19,7 +19,7 @@ public class Soldier
 }
 
 /// <summary>Erdarbeit: Schützenloch oder ein 3-m-Stück Graben</summary>
-public class Work { public World.TW Kind; public Dent? Dent; public double X, Y, A, Progress; public bool Trench, Done; public int Digger, Unit; }
+public class Work { /** Richtung zum Feind; NaN bei Verbindungsgräben */ public double F = double.NaN; public World.TW Kind; public Dent? Dent; public double X, Y, A, Progress; public bool Trench, Done; public int Digger, Unit; }
 public class DigJob { public bool Trench; public HashSet<int> Assigned = new(); public List<int> Works = new(); }
 
 /// <summary>Verhalten der einzelnen Soldaten</summary>

@@ -3,6 +3,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json;
+using NationenUndKrieg.Sim;
 using static NationenUndKrieg.MeshKit;
 
 namespace NationenUndKrieg;
@@ -13,9 +14,9 @@ public partial class GunModel : Node3D
     class Plan { public Mesh Fixed = null!, Barrel = null!; public Mesh? Trail, Wheel, Shield, Side; public bool Cross; public double Leg; public double H, X0, Wy, Wr, Len, TrailX, TrailLen, Spread; public bool Split, Mortar; }
     static readonly Dictionary<string, Plan> plans = new(); readonly Plan p; public readonly Node3D Mount = new(), Barrel = new(), Slide = new(); readonly Node3D up = new(); readonly List<Node3D> trails = new(), wheels = new(), legs = new(); float roll, open = 1; public float Muzzle => (float)(p.X0 + p.Len); public float Height => (float)p.H; public float TrailLen => (float)p.TrailLen; public bool Mortar => p.Mortar;
 
-    public GunModel(string id)
+    public GunModel(string id, string? form = null)
     {
-        if (!plans.TryGetValue(id, out p!)) plans[id] = p = Make(id); AddChild(up); up.AddChild(new MeshInstance3D { Mesh = p.Fixed }); up.AddChild(Mount); if (p.Shield != null) Mount.AddChild(new MeshInstance3D { Mesh = p.Shield }); Barrel.Position = P(0, 0, p.H); Mount.AddChild(Barrel); Barrel.AddChild(Slide); Slide.AddChild(new MeshInstance3D { Mesh = p.Barrel });
+        if (!plans.TryGetValue(id, out p!)) plans[id] = p = Make(form is { Length: > 0 } ? form : id, id); AddChild(up); up.AddChild(new MeshInstance3D { Mesh = p.Fixed }); up.AddChild(Mount); if (p.Shield != null) Mount.AddChild(new MeshInstance3D { Mesh = p.Shield }); Barrel.Position = P(0, 0, p.H); Mount.AddChild(Barrel); Barrel.AddChild(Slide); Slide.AddChild(new MeshInstance3D { Mesh = p.Barrel });
         if (p.Cross) foreach (int s in new[] { -1, 1 }) { var n = new Node3D { Position = P(0, s * 0.22, p.Wr * 0.42), Rotation = new Vector3(0, s > 0 ? 0 : Mathf.Pi, 0) }; n.AddChild(new MeshInstance3D { Mesh = p.Side }); up.AddChild(n); legs.Add(n); }
         if (p.Trail != null) foreach (int s in p.Split ? new[] { -1, 1 } : new[] { 0 }) { var n = new MeshInstance3D { Mesh = p.Trail, Position = P(p.TrailX, s * 0.16, p.Wr) }; n.SetMeta("s", s); AddChild(n); trails.Add(n); }
         if (p.Wheel != null) foreach (double wx in p.Cross ? new[] { -p.TrailLen * 0.72, p.TrailLen * 0.72 } : new[] { 0.0 }) foreach (int s in new[] { -1, 1 }) { var n = new MeshInstance3D { Mesh = p.Wheel, Position = P(wx, s * p.Wy, p.Wr) }; AddChild(n); wheels.Add(n); } Set(0, 0.05f, 0, 1, 0);
@@ -29,9 +30,9 @@ public partial class GunModel : Node3D
     }
 
     static double D(JsonElement e, string k, double def = 0) => e.TryGetProperty(k, out var q) && q.ValueKind == JsonValueKind.Number ? q.GetDouble() : def;
-    static Plan Make(string id)
+    static Plan Make(string id, string farbe)
     {
-        bool de = id.StartsWith("de_"); Color c = de ? new(0.070f, 0.077f, 0.083f) : new(0.125f, 0.120f, 0.062f), dark = new(0.012f, 0.012f, 0.013f), steel = new(0.10f, 0.095f, 0.09f, 0.5f), rub = new(0.028f, 0.027f, 0.026f), wood = new(0.17f, 0.105f, 0.055f); var mat = Ground.Mat(0.5f, 0.55f); var pl = new Plan();
+        bool de = id.StartsWith("de_"); var (cr_, cg_, cb_) = Armies.Paint(farbe); Color c = new(cr_, cg_, cb_), dark = new(0.012f, 0.012f, 0.013f), steel = new(0.10f, 0.095f, 0.09f, 0.5f), rub = new(0.028f, 0.027f, 0.026f), wood = new(0.17f, 0.105f, 0.055f); var mat = Ground.Mat(0.5f, 0.55f); var pl = new Plan();
         if (id is "de_smg" or "pl_ckm" or "pl_fr_hotch" or "pl_uk_vickers")
         {
             // Dreibein mit MG: Lafette 34, wz. 34, Hotchkiss-Dreibein, Vickers Mk IV

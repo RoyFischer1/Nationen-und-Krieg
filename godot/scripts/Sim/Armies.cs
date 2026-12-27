@@ -1,0 +1,30 @@
+namespace NationenUndKrieg.Sim;
+
+/// <summary>Land einer Armee. Nation bleibt die Kartenseite (DE links, PL rechts), Country bestimmt, welche Truppen dort kämpfen</summary>
+public enum Country { DE, PL, FR, UK, IT }
+
+public static class Armies
+{
+    public static readonly Country[] Left = { Country.DE, Country.IT }, Right = { Country.PL, Country.FR, Country.UK };
+    public static string Title(this Country a) => a switch { Country.DE => "Deutschland", Country.IT => "Italien", Country.FR => "Frankreich", Country.UK => "Grossbritannien", _ => "Polen" };
+    public static string Trait(this Country a) => a switch { Country.DE => "Starke Panzer und Artillerie, weniger Männer", Country.IT => "Viele leichte Geschütze und Handgranaten, schwache Panzer", Country.FR => "Dick gepanzerte Panzer, beste Panzerabwehr, langsam", Country.UK => "Standfeste Infanterie, schnelle und schwere Panzer", _ => "Viele Männer, starke Panzerabwehr" };
+    public static string Code(this Country a) => a == Country.UK ? "GB" : a.ToString();
+    /// <summary>Männer zu Beginn und Obergrenze der Verstärkung</summary>
+    public static double Men(this Country a) => a switch { Country.DE => 255, Country.UK => 265, Country.IT => 285, _ => 290 };
+    /// <summary>Nachschub der linken Seite, damit die Paarung ungefähr ausgeglichen ist (aus Testgefechten der KI)</summary>
+    public static double Supply(Country l, Country r, int year) => (l, r, year) switch
+    {
+        (Country.DE, Country.PL, 1940) => 1.35, (Country.DE, Country.PL, 1941) => 1.45, (Country.DE, Country.PL, _) => 1.32,
+        (Country.DE, Country.FR, 1941) => 1.4, (Country.DE, Country.FR, _) => 1.55, (Country.DE, Country.UK, _) => 1.35, (Country.IT, Country.FR, _) => 1.65, (Country.IT, Country.UK, 1941) => 1.4, _ => 1.6
+    };
+    /// <summary>worum es in dieser Paarung geht; erfundene Lagen sind als solche benannt</summary>
+    public static string Scene(Country l, Country r, int year) => (l, r, year) switch
+    {
+        (Country.DE, Country.PL, 1939) => "Polen, September 1939", (Country.DE, Country.PL, 1940) => "Frankreich, Juni 1940", (Country.DE, Country.PL, _) => "Übungsgefecht, Herbst 1941",
+        (Country.DE, Country.FR, 1939) => "Saaroffensive, September 1939", (Country.DE, Country.FR, 1940) => "Westfeldzug, Mai 1940", (Country.DE, Country.UK, 1940) => "Westfeldzug, Mai 1940", (Country.DE, Country.UK, 1941) => "Nordafrika und Griechenland, 1941",
+        (Country.IT, Country.FR, 1940) => "Alpenfront, Juni 1940", (Country.IT, Country.UK, 1940) => "Nordafrika, Ende 1940", (Country.IT, Country.UK, 1941) => "Nordafrika, 1941", _ => $"Übungsgefecht {year}, erfunden"
+    };
+    public static string Match(this MapOptions o) => $"{o.Left.Title()} gegen {o.Right.Title()} · {Scene(o.Left, o.Right, o.Year)}";
+    /// <summary>Anstrich von Geschützen und Lastwagen nach dem Kürzel der Einheit</summary>
+    public static (float r, float g, float b) Paint(string id) => id[..2] switch { "de" => (0.070f, 0.077f, 0.083f), "fr" => (0.088f, 0.098f, 0.052f), "uk" => (0.105f, 0.100f, 0.055f), "it" => (0.120f, 0.118f, 0.078f), _ => (0.125f, 0.120f, 0.062f) };
+}

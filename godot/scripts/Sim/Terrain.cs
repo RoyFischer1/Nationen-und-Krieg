@@ -37,7 +37,27 @@ public partial class GameMap
         if (q.Kind == DK.Ditch) { double t = dd / q.R; return t >= 1.15 ? 0 : -q.D * (1 - SS(0.15, 1.15, t)); }
         if (dd > q.R + 1.25) return 0; double wall = q.R - 0.12; if (dd < q.R + 0.12) return -q.D + (q.D + q.Rim * 0.55) * SS(wall - 0.12, q.R + 0.12, dd); double k = (dd - q.R - 0.12) / 1.13; return q.Rim * (k < 0.3 ? 0.55 + 0.45 * SS(0, 0.3, k) : 1 - SS(0.3, 1, k)) * (0.85 + 0.25 * Math.Sin(u * 4 + q.Id));
     }
-    public double DentAt(double x, double y) { if (Dents.Count == 0 || !dentGrid.TryGetValue(DKey(x, y), out var g)) return 0; double lo = 0, hi = 0; foreach (var q in g) { double h = One(q, x, y); if (h < lo) lo = h; else if (h > hi) hi = h; } return lo < -0.05 ? lo : lo + hi; }
+    /// <summary>Gräben, Löcher und Unterstände gelten zusammen als ein Hohlraum: Abstand zur gemeinsamen Wand (negativ = drinnen). Darum gehen Stücke, Ecken und Einmündungen glatt ineinander über</summary>
+    static double Wall(List<Dent> g, double x, double y, out double depth, out double rim)
+    {
+        double sd = 9, w = 0; depth = rim = 0; foreach (var q in g)
+        {
+            if (q.Kind is not (DK.Trench or DK.Hole)) continue; double dx = x - q.X, dy = y - q.Y, c = Math.Cos(q.A), s = Math.Sin(q.A), u = Math.Max(0, Math.Abs(dx * c + dy * s) - q.L), v = -dx * s + dy * c, d = Math.Sqrt(u * u + v * v) - q.R; if (d > 1.5) continue;
+            double k = System.Math.Exp(-9 * Math.Max(d, -0.6)); depth += q.D * k; rim += q.Rim * k; w += k; const double K = 0.20; double h = Math.Max(K - Math.Abs(sd - d), 0) / K; sd = Math.Min(sd, d) - h * h * K * 0.25;
+        }
+        if (w > 0) { depth /= w; rim /= w; } return sd;
+    }
+    static double Profile(double sd, double D, double rim, double x, double y)
+    {
+        if (sd <= -0.07) return -D; if (sd >= 1.25) return 0; double r = rim * (1 + 0.10 * Math.Sin(x * 1.7) * Math.Sin(y * 1.9 + 1)); if (sd < 0.05) return -D + (D + r * 0.55) * (sd + 0.07) / 0.12; if (sd < 0.30) return r * (0.55 + 0.45 * SS(0.05, 0.30, sd)); return sd < 0.55 ? r : r * (1 - SS(0.55, 1.25, sd));
+    }
+    public double DentAt(double x, double y)
+    {
+        if (Dents.Count == 0 || !dentGrid.TryGetValue(DKey(x, y), out var g)) return 0; double lo = 0, hi = 0; bool tr = false; foreach (var q in g) { if (q.Kind is DK.Trench or DK.Hole) { tr = true; continue; } double h = One(q, x, y); if (h < lo) lo = h; else if (h > hi) hi = h; }
+        if (tr) { double sd = Wall(g, x, y, out double D, out double rim); if (sd < 1.25) { double h = Profile(sd, D, rim, x, y); if (h < lo) lo = h; else if (h > hi) hi = h; if (sd > 0.05 && lo > -0.05) return hi; } } return lo < -0.05 ? lo : lo + hi;
+    }
+    /// <summary>liegt die Stelle an einem Graben? dort ist das Bodennetz feiner</summary>
+    public bool NearTrench(double x, double y, double r) { if (Dents.Count == 0 || !dentGrid.TryGetValue(DKey(x, y), out var g)) return false; foreach (var q in g) if (q.Kind is DK.Trench or DK.Hole) { double c = Math.Cos(q.A), s = Math.Sin(q.A), dx = x - q.X, dy = y - q.Y, u = Math.Max(0, Math.Abs(dx * c + dy * s) - q.L), v = -dx * s + dy * c; if (Math.Sqrt(u * u + v * v) < q.R + r) return true; } return false; }
     /// <summary>nur was Räder und Ketten spüren: Trichter und Strassengräben, gedämpft</summary>
     public double RollAt(double x, double y) { if (Dents.Count == 0 || !dentGrid.TryGetValue(DKey(x, y), out var g)) return 0; double lo = 0; foreach (var q in g) { double h = One(q, x, y); lo = Math.Min(lo, q.Kind == DK.Pit ? h : q.Kind == DK.Crater ? h * 0.75 : q.Kind == DK.Ditch ? h * 0.8 : h * 0.12); } return lo; }
     public Dent? DentUnder(double x, double y, double deep = -0.25) { if (Dents.Count == 0 || !dentGrid.TryGetValue(DKey(x, y), out var g)) return null; Dent? b = null; double lo = deep; foreach (var q in g) { double h = One(q, x, y); if (h < lo) { lo = h; b = q; } } return b; }
@@ -125,7 +145,7 @@ public partial class World
             var pit = k.Dent ?? Map.Dents.Find(q => q.Kind == DK.Pit && Hyp(q.X - gu.X, q.Y - gu.Y) < 1.2); double D = 0.55 * step, R = gu.Def.Category == "at" ? 2.7 : 3.4; if (pit == null) pit = Map.AddDent(DK.Pit, gu.X, gu.Y, gu.Heading, 0, R, D, 0.5 * step); else if (pit.Kind == DK.Pit && D > pit.D + 0.02) { pit.D = D; pit.Rim = 0.5 * step; Map.Touch(pit); } k.Dent = pit; return;
         }
         if (k.Kind != TW.Trench) { double nd = (k.Kind == TW.Nest ? 1.15 : 1.55) * step; if (k.Dent == null) k.Dent = Map.AddDent(DK.Trench, k.X, k.Y, k.A, k.Kind == TW.Nest ? 0.55 : 1.5, k.Kind == TW.Nest ? 1.0 : 0.95, nd, 0.42 * step); else if (Math.Abs(k.Dent.D - nd) > 0.02) { k.Dent.D = nd; k.Dent.Rim = 0.42 * step; Map.Touch(k.Dent); } return; }
-        if (k.Dent == null) k.Dent = k.Trench ? Map.AddDent(DK.Trench, k.X, k.Y, k.A, 1.55, 0.46, 1.3 * step, 0.34 * step) : Map.AddDent(DK.Hole, k.X, k.Y, k.A + Math.PI / 2, 0.28, 0.46, 1.2 * step, 0.30 * step); else { double d = (k.Trench ? 1.3 : 1.2) * step; if (Math.Abs(k.Dent.D - d) < 0.02) return; k.Dent.D = d; k.Dent.Rim = (k.Trench ? 0.34 : 0.30) * step; Map.Touch(k.Dent); } }
+        if (k.Dent == null) k.Dent = k.Trench ? Map.AddDent(DK.Trench, k.X, k.Y, k.A, 1.55, 0.50, 1.3 * step, 0.34 * step) : Map.AddDent(DK.Hole, k.X, k.Y, k.A + Math.PI / 2, 0.28, 0.46, 1.2 * step, 0.30 * step); else { double d = (k.Trench ? 1.3 : 1.2) * step; if (Math.Abs(k.Dent.D - d) < 0.02) return; k.Dent.D = d; k.Dent.Rim = (k.Trench ? 0.34 : 0.30) * step; Map.Touch(k.Dent); } }
     /// <summary>Splitterschutz: im Loch fast sicher, ausser die Granate fällt hinein; liegen hilft; Mauer dazwischen hilft</summary>
     public double HeShield(Soldier s, double x, double y)
     {

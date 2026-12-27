@@ -123,12 +123,15 @@ public partial class Ground : Node3D
         for (int j = 0; j < nz; j++) for (int i = 0; i < nx; i++)
         {
             int gi = ci + i, gj = cj + j; if (!fineCells.Contains(gj * gw + gi)) { int a = j * (nx + 1) + i, b = a + 1, c = a + nx + 1, d = c + 1; idx.Add(a); idx.Add(b); idx.Add(c); idx.Add(b); idx.Add(d); idx.Add(c); continue; }
-            int o = v.Count; Vector3 n0 = Nc(gi, gj), n1 = Nc(gi + 1, gj), n2 = Nc(gi, gj + 1), n3 = Nc(gi + 1, gj + 1); const float S = G / FN;
-            for (int q = 0; q <= FN; q++) for (int p = 0; p <= FN; p++)
+            int o = v.Count; Vector3 n0 = Nc(gi, gj), n1 = Nc(gi + 1, gj), n2 = Nc(gi, gj + 1), n3 = Nc(gi + 1, gj + 1); bool Tr(int a, int b) => fineCells.Contains(b * gw + a) && M.NearTrench((a + 0.5f) * G - Off, (b + 0.5f) * G - Off, 1.75);
+            // an Gräben 12,5 cm; am Übergang zum gröberen Nachbarn liegen die Zwischenpunkte auf dessen Kante
+            bool tr = Tr(gi, gj); int F = tr ? FN * 2 : FN; float S = G / F; bool eW = tr && !Tr(gi - 1, gj), eE = tr && !Tr(gi + 1, gj), eN = tr && !Tr(gi, gj - 1), eS = tr && !Tr(gi, gj + 1);
+            for (int q = 0; q <= F; q++) for (int p = 0; p <= F; p++)
             {
-                float x = gi * G - Off + p * S, z = gj * G - Off + q * S, tx = p / (float)FN, tz = q / (float)FN; double dh = M.DentAt(x, z); var nb = n0.Lerp(n1, tx).Lerp(n2.Lerp(n3, tx), tz); const double E = 0.12; float gx = (float)((M.DentAt(x + E, z) - M.DentAt(x - E, z)) / (2 * E)), gz = (float)((M.DentAt(x, z + E) - M.DentAt(x, z - E)) / (2 * E)); v.Add(new Vector3(x, Flat(x, z) + (float)dh, z)); nn.Add(new Vector3(nb.X / nb.Y - gx, 1, nb.Z / nb.Y - gz).Normalized()); var fr = Fresh(x, z, dh); col.Add(new Color(1 - fr, 1 - 0.55f * Mathf.Clamp((float)-dh / 1.1f, 0, 1), 1));
+                float x = gi * G - Off + p * S, z = gj * G - Off + q * S, tx = p / (float)F, tz = q / (float)F; double dh; if ((q & 1) == 1 && (p == 0 && eW || p == F && eE)) dh = (M.DentAt(x, z - S) + M.DentAt(x, z + S)) / 2; else if ((p & 1) == 1 && (q == 0 && eN || q == F && eS)) dh = (M.DentAt(x - S, z) + M.DentAt(x + S, z)) / 2; else dh = M.DentAt(x, z); var nb = n0.Lerp(n1, tx).Lerp(n2.Lerp(n3, tx), tz); double E = tr ? 0.07 : 0.12; float gx = (float)((M.DentAt(x + E, z) - M.DentAt(x - E, z)) / (2 * E)), gz = (float)((M.DentAt(x, z + E) - M.DentAt(x, z - E)) / (2 * E)); v.Add(new Vector3(x, Flat(x, z) + (float)dh, z)); nn.Add(new Vector3(nb.X / nb.Y - gx, 1, nb.Z / nb.Y - gz).Normalized()); var fr = Fresh(x, z, dh); col.Add(new Color(1 - fr, 1 - 0.55f * Mathf.Clamp((float)-dh / 1.1f, 0, 1), 1));
             }
-            for (int q = 0; q < FN; q++) for (int p = 0; p < FN; p++) { int a = o + q * (FN + 1) + p, b = a + 1, c = a + FN + 1, d = c + 1; idx.Add(a); idx.Add(b); idx.Add(c); idx.Add(b); idx.Add(d); idx.Add(c); }
+            // Diagonale so legen, dass sie der Kante folgt: sonst zackt die Wand
+            for (int q = 0; q < F; q++) for (int p = 0; p < F; p++) { int a = o + q * (F + 1) + p, b = a + 1, c = a + F + 1, d = c + 1; if (Math.Abs(v[a].Y - v[d].Y) < Math.Abs(v[b].Y - v[c].Y)) { idx.Add(a); idx.Add(b); idx.Add(d); idx.Add(a); idx.Add(d); idx.Add(c); } else { idx.Add(a); idx.Add(b); idx.Add(c); idx.Add(b); idx.Add(d); idx.Add(c); } }
         }
         if (!chunks.TryGetValue((ci, cj), out var node)) AddChild(chunks[(ci, cj)] = node = new MeshInstance3D()); node.Mesh = Indexed(v.ToArray(), nn.ToArray(), idx.ToArray(), soil, null, col.ToArray());
     }

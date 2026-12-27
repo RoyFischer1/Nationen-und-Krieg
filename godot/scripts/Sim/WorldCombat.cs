@@ -101,7 +101,7 @@ public partial class World
     public Unit? By;
     void Kill(Unit u)
     {
-        u.Dead = true; if (Realistic && Collide.IsVehicle(u) && (u.HitBy ?? By) is { } killer && killer.Side != u.Side) { killer.KillVeh++; S(killer.Side).KillVeh++; } OnKilled?.Invoke(u); if (u.Lorry != null) { S(u.Side).Morale -= 0.5; if (u.Side == Player) Log("Nachschublastwagen verloren!", u.Side); return; }
+        u.Dead = true; if (Realistic && u.HitBy != null) By = u.HitBy; if (Realistic && Collide.IsVehicle(u) && (u.HitBy ?? By) is { } killer && killer.Side != u.Side) { killer.KillVeh++; S(killer.Side).KillVeh++; } OnKilled?.Invoke(u); if (u.Lorry != null) { S(u.Side).Morale -= 0.5; if (u.Side == Player) Log("Nachschublastwagen verloren!", u.Side); return; }
         if (u.Load.Count > 0) Unload(u, true); if (u.Armored) S(u.Side).Morale -= Rules.VehicleLoss * (u.Def.Category == "trans" ? 0.35 : 1); foreach (var s in u.Men) if (s.State is SS.Wounded or SS.Stable) AddBody(u, s); S(u.Side).Lost += u.Def.Cost; S(Enemy(u.Side)).Destroyed += u.Def.Cost;
         if (u.Armored)
         {
@@ -113,10 +113,10 @@ public partial class World
     }
     void BailOut(Unit u)
     {
-        double crew = Or(u.Def.Crew, 3); int n = Rng.Next() < 0.35 ? 0 : (int)Math.Max(0, Math.Min(crew, M.Round(crew * Rng.Range(0.3, 0.9)))); if (n == 0) return; var c = Spawn(Data.ById(u.Side == Nation.DE ? "de_besatzung" : "pl_zaloga"), u.Side, u.X - Math.Cos(u.Heading) * 4, u.Y - Math.Sin(u.Heading) * 4);
+        double crew = Or(u.Def.Crew, 3); int n = Rng.Next() < 0.35 ? 0 : (int)Math.Max(0, Math.Min(crew, M.Round(crew * Rng.Range(0.3, 0.9)))); if (n == 0) return; var c = Spawn(LogDef(u.Side, true), u.Side, u.X - Math.Cos(u.Heading) * 4, u.Y - Math.Sin(u.Heading) * 4);
         c.Men = c.Men.Take(n).ToList(); c.Strength = n; c.Supp = 70; SetPath(c, Hq(u.Side)); c.Order = OT.Move; if (u.Side == Player) Log($"{u.Def.Short}: {n} Mann der Besatzung ausgestiegen.", u.Side);
     }
-    static bool IsBailed(Unit u) => u.Def.Id is "de_besatzung" or "pl_zaloga";
+    static bool IsBailed(Unit u) => u.Def.Category == "log" && u.Def.Look.Kind != "truck";
     void Crews() { foreach (var u in Units) { if (u.Dead || !IsBailed(u)) continue; var hq = Hq(u.Side); if (Hyp(u.X - hq.X, u.Y - hq.Y) < 45) { S(u.Side).Men += u.Men.Count(Men.Able); u.Dead = true; } else if (u.Path.Count == 0 && u.State != US.Routed && Time >= u.RepathAt) { u.RepathAt = Time + 5; SetPath(u, hq); u.Order = OT.Move; } } }
     void TankFear()
     {

@@ -363,3 +363,12 @@ tests         automatische Tests inkl. KI-gegen-KI-Stichprobe
 - **Figuren** (`Figure.cs`): 21 Uniformen, Körper und Waffe sind getrennte Netze, Faltenwurf im Abstandsfeld, drei Detailstufen, im Hintergrund vorgerechnet.
 - **Oberfläche**: Schrift Barlow (OFL, `fonts/`), Kaufmenü `BuyPanel.cs` mit Reitern und Familien (`familie`), einklappbar; Grösse im Pausenmenü einstellbar.
 - Werte der neuen Geschütze (Masse, Reichweiten, Preise) sind geschätzt und auf den Spielmassstab gestaucht.
+
+## 0.36
+
+- **Geschütze:** Rohr, Schuss und Mündungsfeuer zeigen in dieselbe Richtung. Ein Geschütz richtet auf einen bestimmten Mann (`Unit.AimMan`), schiesst erst, wenn das Rohr steht (`AimedAt`), und Flak, 8,8 und Zweipfünder drehen ganz herum. Die Plätze der Bedienung stehen in den Daten (`posten` aus `truppen.py`), `Soldier.Post` ist der Platz; fällt der Richtschütze aus, rückt der hinterste Mann nach. Test: `--teil=geschuetze`.
+- **Gräben:** alle Stücke gelten als ein Hohlraum (`GameMap.Wall`/`Profile`), Bodennetz dort 12,5 cm; Verschalung, Laufrost, Feuertritt, Sandsäcke und Unterstand in `Trenchworks.cs`.
+- **Abschusszähler:** `Unit.KillMen`, `Unit.KillVeh` (Fahrzeuge und Zugwagen), gutgeschrieben über `World.By` und `Unit.HitBy`.
+- **Armeen:** `Nation` ist nur noch die Kartenseite, `Country` das Land (`Sim/Armies.cs`). Frankreich, Grossbritannien und Italien nach der Vorlage von ChatGPT (Armeen-1941), Daten in `tools/fahrzeuge/armeen.py`, 20 neue Fahrzeugmodelle in `fremd.py`. Reihenfolge: `daten.py`, `truppen.py`, `armeen.py`.
+- **Schrift:** als Abstandsfeld (MSDF), sonst rundet Godot die Buchstaben bei krummen Fenstergrössen.
+- **Offen:** Balance der neuen Paarungen ist nur grob eingestellt (`Armies.Supply`). Platzhalter: Lastwagen, Kräder und einige schwere Geschütze teilen sich Modelle zwischen den Ländern.

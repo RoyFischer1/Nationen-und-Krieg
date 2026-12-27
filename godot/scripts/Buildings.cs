@@ -176,10 +176,13 @@ public partial class Buildings : Node3D
 
     Node3D Flag(Nation n, Vector3 at, float hh = 7)
     {
-        var o = new Node3D { Position = at }; var k = new MeshKit(); k.Rod(Vector3.Down * 0.5f, Vector3.Up * hh, 0.05, new Color(0.3f, 0.28f, 0.24f), 8, 0.03); o.AddChild(new MeshInstance3D { Mesh = k.Build(clean) }); var f = new MeshKit(); const int N = 14; float W2 = 2.4f, H2 = 1.5f;
+        var o = new Node3D { Position = at }; var k = new MeshKit(); k.Rod(Vector3.Down * 0.5f, Vector3.Up * hh, 0.05, new Color(0.3f, 0.28f, 0.24f), 8, 0.03); o.AddChild(new MeshInstance3D { Mesh = k.Build(clean) }); var f = new MeshKit(); const int N = 24; float W2 = 2.4f, H2 = 1.5f;
         // Reichskriegsflagge als schlichtes Schwarz-Weiss-Rot, Polen Weiss-Rot
         Color[] bands = n == Nation.DE ? new[] { new Color(0.03f, 0.03f, 0.03f), new Color(0.75f, 0.75f, 0.72f), new Color(0.45f, 0.03f, 0.03f) } : new[] { new Color(0.75f, 0.75f, 0.72f), new Color(0.50f, 0.04f, 0.07f) };
-        for (int b = 0; b < bands.Length; b++) for (int i = 0; i < N; i++) { float y0 = -H2 * b / bands.Length, y1 = -H2 * (b + 1) / bands.Length, x0 = W2 * i / N, x1 = W2 * (i + 1) / N; f.Tag = new Vector2(0, x0 / W2); k = f; Vector3 A(float x, float y) => new(x, y + H2, 0); void V(Vector3 a, Vector3 c, Vector3 d) => f.Tri(a, c, d, Vector3.Back, bands[b]); f.Tag = new Vector2(0, (x0 + x1) / 2 / W2); V(A(x0, y0), A(x1, y0), A(x1, y1)); V(A(x0, y0), A(x1, y1), A(x0, y1)); }
+        var land = w.Army(n); Color rot = new(0.56f, 0.03f, 0.05f), weiss = new(0.76f, 0.76f, 0.72f), blau = new(0.025f, 0.06f, 0.24f), gruen = new(0.03f, 0.28f, 0.09f); int rows = bands.Length; if (land == Country.UK) rows = 24; else if (land is Country.FR or Country.IT) rows = 2;
+        // Union Jack als Raster, Trikoloren senkrecht
+        Color Feld(int i, int b) { if (land == Country.FR) return i < 8 ? blau : i < 16 ? weiss : rot; if (land == Country.IT) return i < 8 ? gruen : i < 16 ? weiss : rot; if (land != Country.UK) return bands[b]; int dx = Math.Abs(2 * i - 23), dy = Math.Abs(2 * b - 23); if (dx <= 3 || dy <= 3) return rot; if (dx <= 5 || dy <= 7) return weiss; int q = Math.Abs(dx - dy); return q <= 1 ? rot : q <= 4 ? weiss : blau; }
+        for (int b = 0; b < rows; b++) for (int i = 0; i < N; i++) { float y0 = -H2 * b / rows, y1 = -H2 * (b + 1) / rows, x0 = W2 * i / N, x1 = W2 * (i + 1) / N; f.Tag = new Vector2(0, x0 / W2); k = f; Vector3 A(float x, float y) => new(x, y + H2, 0); void V(Vector3 a, Vector3 c, Vector3 d) => f.Tri(a, c, d, Vector3.Back, Feld(i, b)); f.Tag = new Vector2(0, (x0 + x1) / 2 / W2); V(A(x0, y0), A(x1, y0), A(x1, y1)); V(A(x0, y0), A(x1, y1), A(x0, y1)); }
         var m = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/flag.gdshader") }; o.AddChild(new MeshInstance3D { Mesh = f.Build(m), Position = new Vector3(0.04f, hh - 1.6f, 0) }); return o;
     }
     static void Sandbags(MeshKit k, Vector3 c, float R, float from, float to, int rows) { for (int j = 0; j < rows; j++) for (float a = from + (j & 1) * 0.25f / R; a < to; a += 0.52f / R) { var p = c + new Vector3(MathF.Cos(a) * R, 0.1f + j * 0.19f, MathF.Sin(a) * R); int n = k.Count; k.Ball(Vector3.Zero, new Vector3(0.17f, 0.11f, 0.29f), 8, Sand.Darkened(0.1f * ((j * 3 + (int)(a * 10)) % 3))); k.Transform(n, new Transform3D(new Basis(Vector3.Up, -a), p)); } }
@@ -192,7 +195,7 @@ public partial class Buildings : Node3D
         var o = new Node3D(); var q = w.Hq(n); var r = new Random(5); int s = n == Nation.DE ? 1 : -1; Color c = n == Nation.DE ? Tent : new Color(0.21f, 0.185f, 0.115f);
         foreach (var (dx, dy, a) in new[] { (-8.0, -9.0, 0.2f), (-9.0, 6.0, -0.15f), (3.0, 15.0, 1.4f) }) { var k = new MeshKit(); WallTent(k, 3.4, 2.4, 1.6, 2.9, c); Put(o, k, q.X + dx * s, q.Y + dy, a); }
         var kc = new MeshKit(); Crates(kc, 0, 0, 11, r); for (int i = 0; i < 7; i++) kc.Lathe(P(4 + i % 4 * 0.65, i / 4 * 0.65, 0), Vector3.Up, new[] { (0.29, 0.0), (0.29, 0.86), (0.0, 0.86) }, 14, n == Nation.DE ? new Color(0.07f, 0.077f, 0.083f) : new Color(0.12f, 0.115f, 0.06f)); Put(o, kc, q.X + 6 * s, q.Y - 12, 0.3f); var ks = new MeshKit(); Sandbags(ks, Vector3.Zero, 3.2f, s > 0 ? -1.2f : Mathf.Pi - 1.2f, s > 0 ? 1.2f : Mathf.Pi + 1.2f, 4); Put(o, ks, q.X + 9 * s, q.Y, 0);
-        var t = new VehicleModel(n == Nation.DE ? "de_lkw" : "pl_lkw") { Position = g.At(q.X - 2 * s, q.Y - 19), Rotation = new Vector3(0, 0.5f, 0) }; o.AddChild(t); o.AddChild(Flag(n, g.At(q.X, q.Y), 9)); return o;
+        var t = new VehicleModel(w.LogDef(n, false).Id) { Position = g.At(q.X - 2 * s, q.Y - 19), Rotation = new Vector3(0, 0.5f, 0) }; o.AddChild(t); o.AddChild(Flag(n, g.At(q.X, q.Y), 9)); return o;
     }
     Node3D Outpost(Zone z)
     {
