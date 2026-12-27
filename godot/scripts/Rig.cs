@@ -30,15 +30,15 @@ public abstract class Rig
 }
 
 /// <summary>Soldat: Becken, Brust, Kopf, Arme, Beine, Waffe</summary>
-public class ManRig : Rig
+public partial class ManRig : Rig
 {
-    class P0 { public Vector3 Pel = new(0, 0.93f, 0); public Basis PB = Basis.Identity, CB = Basis.Identity, HB = Basis.Identity; public Vector3 FL = new(0.02f, 0.07f, -0.11f), FR = new(-0.03f, 0.07f, 0.11f), KL = Vector3.Right, KR = Vector3.Right; public Vector3 W = new(0.17f, 1.10f, 0.11f), WD = new(0.55f, 0.50f, -0.62f), WU = Vector3.Up; public Vector3? HL, HR; public Vector3 EL = new(-0.2f, -1, -0.7f), ER = new(-0.4f, -1, 0.7f); public float Grip = 0.33f; }
+    class P0 { public Vector3 Pel = new(0, 0.93f, 0); public Basis PB = Basis.Identity, CB = Basis.Identity, HB = Basis.Identity; public Vector3 FL = new(0.02f, 0.07f, -0.11f), FR = new(-0.03f, 0.07f, 0.11f), KL = Vector3.Right, KR = Vector3.Right; public Vector3 W = new(0.17f, 1.10f, 0.11f), WD = new(0.55f, 0.50f, -0.62f), WU = Vector3.Up; public Vector3? HL, HR; public Vector3 EL = new(-0.45f, -1, -0.38f), ER = new(-0.8f, -1, 0.40f); public float Grip = 0.33f; }
     const float LT = 0.43f, LS = 0.43f, LA = 0.27f, LF = 0.27f;
     static Transform3D[] Solve(P0 p)
     {
         var r = new Transform3D[12]; var pel = new Transform3D(p.PB, p.Pel); r[0] = pel; var ch = new Transform3D(p.CB, pel * new Vector3(0, 0.07f, 0)); r[1] = ch; r[2] = new Transform3D(p.HB, ch * new Vector3(0.012f, 0.47f, 0));
         var wx = p.WD.Normalized(); var wu = (p.WU - wx * p.WU.Dot(wx)).Normalized(); var wpn = new Transform3D(new Basis(wx, wu, wx.Cross(wu)), p.W); r[11] = wpn;
-        Vector3 sl = ch * new Vector3(0, 0.40f, -0.20f), sr = ch * new Vector3(0, 0.40f, 0.20f), hl = p.HL ?? wpn * new Vector3(p.Grip, -0.03f, 0), hr = p.HR ?? wpn * new Vector3(-0.02f, -0.045f, 0); (r[3], r[4]) = Two(sl, hl, LA, LF, p.EL, ch.Basis.X, false); (r[5], r[6]) = Two(sr, hr, LA, LF, p.ER, ch.Basis.X, false);
+        Vector3 sl = ch * new Vector3(0, 0.40f, -0.188f), sr = ch * new Vector3(0, 0.40f, 0.188f), hl = p.HL ?? wpn * new Vector3(p.Grip, -0.03f, 0), hr = p.HR ?? wpn * new Vector3(-0.02f, -0.045f, 0); (r[3], r[4]) = Two(sl, hl, LA, LF, p.EL, ch.Basis.X, false); (r[5], r[6]) = Two(sr, hr, LA, LF, p.ER, ch.Basis.X, false);
         (r[7], r[8]) = Two(pel * new Vector3(0, 0, -0.095f), p.FL, LT, LS, p.KL, p.KL, true); (r[9], r[10]) = Two(pel * new Vector3(0, 0, 0.095f), p.FR, LT, LS, p.KR, p.KR, true); return r;
     }
     static Vector3 V(float x, float y, float z) => new(x, y, z);
@@ -58,6 +58,7 @@ public class ManRig : Rig
         Add("kneelaim", 1, 1, _ => { var p = Kneel(); p.CB = RY(-25) * RZ(-6); p.HB = RX(8); p.W = V(0.31f, 1.0f, 0.10f); p.WD = Vector3.Right; p.ER = V(-0.2f, -0.5f, 1); p.EL = V(0, -1, -0.1f); return Solve(p); });
         Add("prone", 6, 6, t => { var p = Prone(); p.W = V(0.46f, 0.17f, 0.05f); p.WD = V(1, 0.03f, -0.25f); p.HB = RY(22 * MathF.Sin(t * T)); return Solve(p); });
         Add("proneaim", 1, 1, _ => Solve(Prone()));
+        Add("proneaimS", 1, 1, _ => { var p = Prone(); p.Pel = V(-0.38f, -0.02f, 0); p.PB = RZ(-62); p.CB = RZ(-58); p.HB = RZ(-4); p.FL = V(-1.12f, -0.42f, -0.24f); p.FR = V(-1.12f, -0.42f, 0.22f); p.W = V(0.30f, 0.34f, 0.09f); return Solve(p); });
         Add("crawl", 16, 1, t => { var p = Prone(); float s = MathF.Sin(t * T); p.Pel.Y = 0.15f; p.CB = RY(7 * s) * RZ(-79); p.W = V(0.55f, 0.13f, 0.05f + 0.05f * s); p.WD = V(0.45f, 0.05f, -1); p.FL = V(-1.12f + 0.24f * Math.Max(0, s), 0.09f, -0.22f - 0.16f * Math.Max(0, s)); p.FR = V(-1.12f + 0.24f * Math.Max(0, -s), 0.09f, 0.22f + 0.16f * Math.Max(0, -s)); p.KL = V(0.2f, 0, -1); p.KR = V(0.2f, 0, 1); return Solve(p); });
         P0 Dead(int k) { var p = new P0(); if (k == 0) { p.Pel = V(0, 0.12f, 0); p.PB = RZ(90); p.CB = RY(8) * RZ(88); p.HB = RX(35) * RZ(84); p.FL = V(0.80f, 0.07f, -0.24f); p.FR = V(0.62f, 0.07f, 0.28f); p.KL = V(0, 1, -0.4f); p.KR = V(0, 1, 0.5f); p.HL = V(-0.35f, 0.05f, -0.72f); p.HR = V(-0.85f, 0.05f, 0.42f); p.EL = V(0, 0.3f, -1); p.ER = V(0, 0.3f, 1); p.W = V(-0.1f, 0.05f, 0.85f); p.WD = V(0.9f, 0, 0.4f); p.WU = V(0, 0.1f, 1); } if (k == 1) { p.Pel = V(0, 0.12f, 0); p.PB = RZ(-90); p.CB = RY(-10) * RZ(-90); p.HB = RY(50) * RZ(-90); p.FL = V(-0.82f, 0.06f, -0.12f); p.FR = V(-0.66f, 0.08f, 0.34f); p.KL = V(0, -0.2f, -1); p.KR = V(0, 0, 1); p.HL = V(0.95f, 0.05f, -0.3f); p.HR = V(0.25f, 0.05f, 0.5f); p.EL = V(0, 0.1f, -1); p.ER = V(0.3f, 0.1f, 1); p.W = V(0.75f, 0.05f, 0.3f); p.WD = V(0.8f, 0, 0.6f); p.WU = V(0, 0.1f, 1); } if (k == 2) { p.Pel = V(0, 0.17f, 0); p.PB = RZ(90) * RY(70); p.CB = RY(14) * RZ(92) * RY(60); p.HB = RY(20) * RZ(90) * RY(50); p.FL = V(0.55f, 0.08f, -0.42f); p.FR = V(0.66f, 0.12f, -0.2f); p.KL = V(0.2f, 0, -1); p.KR = V(0.2f, 0.2f, -1); p.HL = V(-0.2f, 0.06f, -0.4f); p.HR = V(-0.45f, 0.07f, -0.5f); p.W = V(-0.5f, 0.05f, -0.75f); p.WD = V(0.3f, 0, -1); p.WU = V(1, 0.1f, 0); } return p; }
         Add("dead0", 1, 1, _ => Solve(Dead(0))); Add("dead1", 1, 1, _ => Solve(Dead(1))); Add("dead2", 1, 1, _ => Solve(Dead(2)));
@@ -110,101 +111,6 @@ public class ManRig : Rig
     static P0 Kneel() => new() { Pel = V(-0.08f, 0.47f, 0), CB = RZ(-8), FL = V(0.32f, 0.07f, -0.13f), FR = V(-0.44f, 0.08f, 0.13f), KL = V(0.5f, 1, -0.1f), KR = V(0.8f, -0.6f, 0.1f) };
     static P0 Prone() => new() { Pel = V(-0.40f, 0.13f, 0), PB = RZ(-86), CB = RZ(-73), HB = RZ(-6), FL = V(-1.22f, 0.07f, -0.26f), FR = V(-1.22f, 0.07f, 0.22f), KL = V(0, -0.3f, -1), KR = V(0, -0.3f, 1), W = V(0.33f, 0.30f, 0.09f), WD = Vector3.Right, EL = V(0, -1, -0.5f), ER = V(-0.2f, -1, 0.8f) };
 
-    static readonly Color Skin = new(0.46f, 0.285f, 0.20f), Lea = new(0.030f, 0.024f, 0.02f, 0.8f), WoodC = new(0.20f, 0.10f, 0.045f, 0.8f), Steel = new(0.05f, 0.05f, 0.052f, 0.5f), Tin = new(0.13f, 0.125f, 0.11f, 0.5f);
-    static Transform3D[] BindPose() => Solve(new P0 { HL = V(0.03f, 1.02f, -0.50f), HR = V(0.03f, 1.02f, 0.50f), EL = V(-1, -0.2f, 0), ER = V(-1, -0.2f, 0), FL = V(0, 0.07f, -0.17f), FR = V(0, 0.07f, 0.17f), W = V(0, 1.2f, 0.9f), WD = Vector3.Right });
-    /// <summary>Körper je Nation (und Panzerbesatzung) mit Waffe; lo = grob für die Ferne. Bekleidung und Körper als weiche Formen, Ausrüstung aufgesetzt</summary>
-    public Mesh Figure(bool de, bool tanker, string weapon, bool lo)
-    {
-        Color coat = tanker ? (de ? new(0.020f, 0.020f, 0.024f) : new(0.045f, 0.035f, 0.028f)) : de ? new(0.108f, 0.128f, 0.098f) : new(0.168f, 0.148f, 0.080f), trou = tanker ? coat.Lightened(0.01f) : de ? new(0.145f, 0.150f, 0.138f) : coat.Darkened(0.10f), boot = new(0.026f, 0.021f, 0.018f), helm = de ? new(0.078f, 0.088f, 0.074f, 0.8f) : new(0.092f, 0.098f, 0.060f, 0.8f), can = de ? new(0.13f, 0.14f, 0.11f, 0.8f) : new(0.20f, 0.185f, 0.12f), bag = de ? new(0.175f, 0.155f, 0.095f) : new(0.21f, 0.18f, 0.11f), putt = de ? boot : tanker ? boot : new(0.150f, 0.130f, 0.075f), dark = coat.Darkened(0.35f);
-        var k = new MeshKit { Weld = true }; int S(int n) => lo ? Math.Max(4, n / 2) : n; int bone = -1, from = 0; void B(int b) { if (bone >= 0) k.Transform(from, Bind[bone]); bone = b; from = k.Count; if (b >= 0) k.Tag = new Vector2(b, 0); }
-        // ---- Rumpf, Rock, Beine, Arme
-        var o = new Blob(Bind, (0, 1), (1, 2), (1, 3), (3, 4), (1, 5), (5, 6), (0, 7), (7, 8), (0, 9), (9, 10)) { Soft = 0.045f };
-        o.Egg(1, V(0.004f, 0.25f, 0), V(0.122f, 0.20f, 0.170f), coat); o.Egg(1, V(0.018f, 0.32f, -0.07f), V(0.095f, 0.11f, 0.095f), coat); o.Egg(1, V(0.018f, 0.32f, 0.07f), V(0.095f, 0.11f, 0.095f), coat); o.Cone(1, V(-0.012f, 0.405f, -0.145f), 0.062f, V(-0.012f, 0.405f, 0.145f), 0.062f, coat); o.Cone(1, V(-0.02f, 0.44f, -0.05f), 0.060f, V(-0.02f, 0.44f, 0.05f), 0.060f, coat); o.Egg(1, V(-0.03f, 0.30f, 0), V(0.10f, 0.17f, 0.165f), coat); o.Egg(1, V(0.008f, 0.05f, 0), V(0.126f, 0.14f, 0.166f), coat); o.Egg(1, V(0.008f, 0.14f, 0), V(0.122f, 0.13f, 0.165f), coat);
-        o.Tube(1, V(0.0f, 0, 0), 0.455f, new(0.070f, 0.072f), 0.505f, new(0.064f, 0.066f), dark.Lightened(0.02f), 0.012f);
-        if (tanker) { o.Egg(0, V(0, 0.0f, 0), V(0.125f, 0.13f, 0.170f), trou); o.Tube(0, V(0, 0, 0), 0.03f, new(0.135f, 0.180f), 0.09f, new(0.128f, 0.170f), coat, 0.02f); } else { o.Egg(0, V(0, 0.02f, 0), V(0.118f, 0.12f, 0.163f), trou, 0, 0.02f); o.Tube(0, V(0, 0, 0), -0.165f, new(0.163f, 0.218f), 0.06f, new(0.118f, 0.160f), coat, 0.015f); }
-        foreach (int s in new[] { -1, 1 })
-        {
-            int th = s < 0 ? 7 : 9, sh = th + 1, ua = s < 0 ? 3 : 5, fa = ua + 1;
-            o.Cone(th, V(0.0f, 0.02f, 0), 0.094f, V(0.004f, -0.41f, 0), 0.062f, trou); o.Egg(th, V(0.020f, -0.16f, s * 0.006f), V(0.075f, 0.17f, 0.078f), trou); o.Egg(th, V(-0.025f, -0.06f, 0), V(0.085f, 0.13f, 0.085f), trou); o.Egg(th, V(0.012f, -0.425f, 0), V(0.064f, 0.075f, 0.060f), trou);
-            if (de && !tanker) { o.Egg(sh, V(0.0f, -0.05f, 0), V(0.070f, 0.075f, 0.068f), trou, 0, 0.02f); o.Tube(sh, V(-0.004f, 0, 0), -0.40f, new(0.050f, 0.046f), -0.085f, new(0.071f, 0.068f), boot, 0.008f); o.Egg(sh, V(-0.018f, -0.17f, 0), V(0.062f, 0.13f, 0.060f), boot, 0, 0.02f); }
-            else { o.Cone(sh, V(0, -0.02f, 0), 0.060f, V(-0.004f, -0.36f, 0), 0.043f, putt); o.Egg(sh, V(-0.022f, -0.14f, 0), V(0.056f, 0.12f, 0.055f), putt); if (tanker) o.Tube(sh, V(0, 0, 0), -0.40f, new(0.062f, 0.058f), -0.02f, new(0.066f, 0.064f), trou, 0.01f); }
-            o.Cone(sh, V(-0.025f, -0.425f, 0), 0.044f, V(0.060f, -0.448f, s * 0.004f), 0.041f, boot, 1, 0.03f); o.Cone(sh, V(0.05f, -0.455f, s * 0.004f), 0.040f, V(0.135f, -0.463f, s * 0.010f), 0.034f, boot, 1.12f, 0.03f);
-            o.Egg(ua, V(-0.004f, -0.015f, s * 0.004f), V(0.062f, 0.072f, 0.057f), coat); o.Cone(ua, V(0, -0.02f, 0), 0.055f, V(0, -0.25f, 0), 0.049f, coat); o.Egg(ua, V(0.012f, -0.13f, 0), V(0.050f, 0.10f, 0.050f), coat); o.Egg(ua, V(-0.010f, -0.262f, 0), V(0.050f, 0.050f, 0.048f), coat);
-            o.Cone(fa, V(0, -0.01f, 0), 0.050f, V(0, -0.215f, 0), 0.037f, coat); o.Egg(fa, V(-0.004f, -0.075f, 0), V(0.049f, 0.085f, 0.047f), coat); o.Tube(fa, V(0, 0, 0), -0.236f, new(0.040f, 0.041f), -0.165f, new(0.043f, 0.044f), coat.Darkened(0.08f), 0.006f);
-        }
-        o.Mesh(k, lo ? 0.046f : 0.0165f, 0.045f); B(-1);
-        // ---- Hände: Handteller, vier gekrümmte Finger, Daumen
-        foreach (int s in new[] { -1, 1 }) { int fa = s < 0 ? 4 : 6; if (lo) { B(fa); k.Ball(V(0.01f, -0.275f, 0), new(0.03f, 0.052f, 0.034f), 6, Skin); B(-1); continue; } var h = new Blob(Bind) { Soft = 0.010f }; h.Cone(fa, V(0, -0.225f, 0), 0.026f, V(0.002f, -0.255f, 0), 0.027f, Skin); h.Egg(fa, V(0.004f, -0.268f, 0), V(0.020f, 0.036f, 0.036f), Skin); for (int f = 0; f < 4; f++) { float z = -0.027f + f * 0.018f, q = f is 0 or 3 ? 0.9f : 1; h.Cone(fa, V(0.004f, -0.292f, z), 0.0098f, V(0.028f, -0.312f * (0.985f + 0.015f * q), z), 0.0092f, Skin, 1, 0.004f); h.Cone(fa, V(0.028f, -0.312f * (0.985f + 0.015f * q), z), 0.0092f, V(0.047f, -0.296f, z * 0.9f), 0.0082f, Skin, 1, 0.004f); } h.Cone(fa, V(0.010f, -0.250f, -s * 0.026f), 0.012f, V(0.040f, -0.274f, -s * 0.034f), 0.0095f, Skin, 1, 0.008f); h.Mesh(k, 0.0075f); }
-        // ---- Kopf: Schädel, Kiefer, Nase, Brauen, Ohren, Hals
-        float y2 = 1.47f; if (lo) { B(2); k.Rod(P(-0.005, 0, -0.03), P(0.005, 0, 0.1), 0.057, Skin, 6); k.Ball(P(0.013, 0, 1.63 - y2), new Vector3(0.095f, 0.115f, 0.078f), 8, Skin); B(-1); }
-        else
-        {
-            var h = new Blob(Bind) { Soft = 0.022f }; Color lip = new(0.36f, 0.17f, 0.13f), beard = Skin.Lerp(new Color(0.20f, 0.16f, 0.13f), 0.28f); h.Cone(2, V(-0.012f, -0.03f, 0), 0.056f, V(0.0f, 0.09f, 0), 0.050f, Skin); h.Egg(2, V(-0.008f, 0.190f, 0), V(0.092f, 0.092f, 0.074f), Skin); h.Egg(2, V(0.026f, 0.142f, 0), V(0.066f, 0.080f, 0.060f), Skin); h.Egg(2, V(0.040f, 0.082f, 0), V(0.044f, 0.030f, 0.044f), beard); h.Egg(2, V(0.070f, 0.072f, 0), V(0.018f, 0.016f, 0.020f), beard, 0, 0.018f);
-            h.Cone(2, V(0.088f, 0.160f, 0), 0.0095f, V(0.106f, 0.124f, 0), 0.0135f, Skin, 1, 0.012f); h.Egg(2, V(0.094f, 0.119f, 0), V(0.013f, 0.009f, 0.018f), Skin, 0, 0.010f); h.Egg(2, V(0.078f, 0.172f, 0), V(0.016f, 0.011f, 0.050f), Skin, 0, 0.018f); foreach (int s in new[] { -1, 1 }) { h.Egg(2, V(0.062f, 0.124f, s * 0.038f), V(0.025f, 0.022f, 0.018f), Skin, 0, 0.02f); h.Egg(2, V(0.0f, 0.140f, s * 0.074f), V(0.018f, 0.030f, 0.009f), Skin, -12, 0.006f); } h.Egg(2, V(0.0835f, 0.0975f, 0), V(0.010f, 0.0065f, 0.020f), lip, 0, 0.006f); h.Mesh(k, 0.0078f);
-            B(2); foreach (int s in new[] { -1, 1 }) { k.Ball(V(0.0775f, 0.1535f, s * 0.030f), new(0.010f, 0.0072f, 0.0118f), 8, new Color(0.45f, 0.42f, 0.38f)); k.Ball(V(0.0845f, 0.1535f, s * 0.030f), new(0.0042f, 0.0052f, 0.0052f), 6, new Color(0.03f, 0.035f, 0.04f)); k.Rod(V(0.0885f, 0.1735f, s * 0.013f), V(0.0785f, 0.176f, s * 0.049f), 0.0042, new Color(0.10f, 0.065f, 0.04f), 5, 0.0028); } k.Ovals(new[] { (0.150, 0.100, 0.080, -0.016), (0.20, 0.102, 0.081, -0.012) }, 16, new Color(0.09f, 0.06f, 0.038f), c => c > 0.2 ? -0.045 : 0.035);
-        }
-        // ---- Bluse: Kragen, Knopfleiste, Taschen, Schulterklappen
-        B(1); if (!lo)
-        {
-            foreach (int s in new[] { -1, 1 }) { k.Extrude(new Vector2[] { new(0.030f, 0.468f), new(0.092f, 0.430f), new(0.100f, 0.462f), new(0.060f, 0.505f) }, s > 0 ? 0.008 : -0.056, s > 0 ? 0.056 : -0.008, de && !tanker ? new Color(0.055f, 0.070f, 0.055f) : dark, 0.006); if (!tanker) { k.Box(0.100, 0.137, s * 0.075 - 0.040, s * 0.075 + 0.040, 0.235, 0.325, coat.Darkened(0.05f), 0.012); k.Box(0.108, 0.141, s * 0.075 - 0.042, s * 0.075 + 0.042, 0.305, 0.334, coat.Darkened(0.12f), 0.008); k.Ball(V(0.142f, 0.312f, s * 0.075f), Vector3.One * 0.007f, 6, Tin); } k.Rod(V(-0.018f, 0.452f, s * 0.085f), V(-0.010f, 0.470f, s * 0.175f), 0.014, de ? new Color(0.05f, 0.065f, 0.05f) : dark, 6, 0.012); }
-            k.Box(0.128, 0.136, -0.012, 0.012, 0.03, 0.40, dark, 0.003); for (int i = 0; i < 5; i++) k.Ball(V(0.137f - (i == 4 ? 0.014f : i == 0 ? 0.010f : 0), 0.08f + i * 0.078f, 0), new(0.005f, 0.0085f, 0.0085f), 6, Tin);
-        }
-        // ---- Koppel und Ausrüstung
-        B(0); k.Ovals(new[] { (0.030, 0.138, 0.182, 0.002), (0.030, 0.143, 0.187, 0.002), (0.074, 0.141, 0.184, 0.002), (0.074, 0.134, 0.178, 0.002) }, S(22), de ? Lea : new Color(0.12f, 0.065f, 0.03f)); if (!lo) k.Box(0.140, 0.150, -0.028, 0.028, 0.030, 0.074, Tin, 0.004);
-        if (!tanker)
-        {
-            Color lt = de ? Lea : new Color(0.12f, 0.065f, 0.03f); B(1); foreach (int s in new[] { -1, 1 }) { for (int i = 0; i < (lo ? 1 : 3); i++) { double y = s * (0.055 + i * 0.047); k.Box(0.108 - i * i * 0.008, 0.166 - i * i * 0.010, y - (lo ? -0.02 : 0.021), y + (lo ? 0.10 : 0.021), -0.055, 0.030, lt, 0.007); if (!lo) k.Box(0.150 - i * i * 0.010, 0.169 - i * i * 0.010, y - 0.0215, y + 0.0215, 0.002, 0.032, lt.Lightened(0.02f), 0.004); }
-                if (!lo) { k.Rod(V(0.132f, 0.03f, s * 0.085f), V(0.128f, 0.24f, s * 0.090f), 0.0105, lt, 5); k.Rod(V(0.128f, 0.24f, s * 0.090f), V(0.075f, 0.405f, s * 0.098f), 0.0105, lt, 5); k.Rod(V(0.075f, 0.405f, s * 0.098f), V(-0.012f, 0.474f, s * 0.094f), 0.0105, lt, 5); k.Rod(V(-0.012f, 0.474f, s * 0.094f), V(-0.112f, 0.38f, s * 0.05f), 0.0105, lt, 5); k.Rod(V(-0.112f, 0.38f, s * 0.05f), V(-0.140f, 0.02f, s * 0.02f), 0.0105, lt, 5); } }
-            if (de)
-            {
-                // Tragebüchse der Gasmaske, Zeltbahn und Kochgeschirr am Sturmgepäck, Brotbeutel mit Feldflasche, Klappspaten mit Seitengewehr
-                k.Rod(P(-0.175, 0.155, 0.02), P(-0.165, -0.105, -0.005), 0.056, can, S(14)); if (!lo) { k.Rod(P(-0.175, 0.158, 0.02), P(-0.1755, 0.172, 0.021), 0.059, can.Darkened(0.1f), 14); foreach (double y in new[] { 0.10, 0.02, -0.06 }) k.Rod(P(-0.172, y, 0.015), P(-0.1725, y - 0.007, 0.0145), 0.058, can.Darkened(0.18f), 14); } k.Rod(P(-0.155, -0.12, 0.165), P(-0.155, 0.12, 0.165), 0.050, bag.Darkened(0.2f), S(10)); if (!lo) { foreach (int s in new[] { -1, 1 }) k.Rod(P(-0.155, s * 0.065, 0.165), P(-0.155, s * 0.08, 0.165), 0.053, Lea, 10); k.Ovals(new[] { (0.225, 0.040, 0.072, -0.165), (0.335, 0.040, 0.072, -0.165), (0.34, 0.034, 0.066, -0.165), (0.341, 0.001, 0.001, -0.165) }, 14, new Color(0.075f, 0.082f, 0.070f)); }
-                B(0); k.Box(-0.185, -0.105, 0.035, 0.195, -0.150, 0.040, bag, 0.022); if (!lo) { k.Ovals(new[] { (-0.115, 0.022, 0.045, -0.190), (-0.095, 0.036, 0.055, -0.194), (-0.010, 0.038, 0.057, -0.194), (0.022, 0.020, 0.026, -0.190), (0.045, 0.014, 0.014, -0.186), (0.046, 0.001, 0.001, -0.186) }, 12, new Color(0.10f, 0.075f, 0.05f)); k.Box(-0.10, -0.02, -0.215, -0.192, -0.235, -0.055, Lea, 0.01); k.Rod(P(-0.055, -0.205, -0.05), P(-0.052, -0.200, 0.12), 0.011, WoodC, 6); k.Rod(P(-0.005, -0.212, 0.02), P(-0.02, -0.216, -0.23), 0.012, Lea, 6, 0.009); }
-            }
-            else
-            {
-                // Tornister wz. 33 mit aufgerollter Decke, Brotbeutel, Spaten
-                k.Box(-0.265, -0.125, -0.145, 0.145, 0.090, 0.395, bag, 0.028); if (!lo) { k.Box(-0.275, -0.255, -0.150, 0.150, 0.20, 0.40, bag.Darkened(0.12f), 0.012); foreach (int s in new[] { -1, 1 }) k.Box(-0.281, -0.270, s * 0.075 - 0.010, s * 0.075 + 0.010, 0.10, 0.40, new Color(0.12f, 0.065f, 0.03f), 0.003); } int g0 = 0; Vector3 pv = default; foreach (var (yy, hh) in new[] { (-0.165, 0.12), (-0.172, 0.30), (-0.14, 0.415), (0.0, 0.440), (0.14, 0.415), (0.172, 0.30), (0.165, 0.12) }) { var p = P(-0.20, yy, hh); if (g0++ > 0) k.Rod(pv, p, 0.040, new Color(0.125f, 0.112f, 0.072f), S(10)); if (g0 > 1 && g0 < 7) k.Ball(p, Vector3.One * 0.040f, S(10), new Color(0.125f, 0.112f, 0.072f)); pv = p; }
-                B(0); k.Box(-0.185, -0.110, -0.185, -0.020, -0.165, 0.030, bag, 0.018); if (!lo) { k.Box(-0.07, 0.01, 0.190, 0.212, -0.24, -0.06, new Color(0.12f, 0.065f, 0.03f), 0.01); k.Rod(P(-0.03, 0.203, -0.05), P(-0.028, 0.200, 0.10), 0.011, WoodC, 6); }
-            }
-            if (!lo) { B(0); foreach (int s in new[] { -1, 1 }) k.Box(0.120, 0.152, s * 0.105 - 0.048, s * 0.105 + 0.048, -0.125, -0.035, coat.Darkened(0.06f), 0.012); }
-        }
-        // ---- Helm
-        B(2); int hs = S(28); if (tanker && de) { k.Ovals(new[] { (1.662 - y2, 0.101, 0.086, -0.004), (1.690 - y2, 0.113, 0.098, -0.006), (1.725 - y2, 0.126, 0.112, -0.012), (1.752 - y2, 0.110, 0.098, -0.016), (1.765 - y2, 0.06, 0.055, -0.016), (1.766 - y2, 0.001, 0.001, -0.016) }, hs, new Color(0.018f, 0.018f, 0.020f)); if (!lo) k.Ball(P(0.108, 0, 1.70 - y2), new(0.004f, 0.010f, 0.014f), 6, Tin); }
-        else if (de) { k.Ovals(new[] { (1.640 - y2, 0.157, 0.140, -0.024), (1.648 - y2, 0.155, 0.137, -0.022), (1.676 - y2, 0.139, 0.121, -0.013), (1.700 - y2, 0.131, 0.114, -0.009), (1.738 - y2, 0.120, 0.105, -0.007), (1.768 - y2, 0.096, 0.084, -0.006), (1.790 - y2, 0.058, 0.051, -0.006), (1.800 - y2, 0.022, 0.019, -0.006), (1.802 - y2, 0.001, 0.001, -0.006) }, hs, helm, c => c > 0.62 ? -0.010 : 0.052 * Math.Pow(Math.Clamp((0.62 - c) / 0.75, 0, 1), 0.8)); if (!lo) foreach (int s in new[] { -1, 1 }) k.Ball(P(0.02, s * 0.118, 1.703 - y2), new(0.006f, 0.006f, 0.004f), 6, helm.Darkened(0.2f)); }
-        else { k.Ovals(new[] { (1.650 - y2, 0.148, 0.131, -0.014), (1.657 - y2, 0.146, 0.129, -0.013), (1.678 - y2, 0.131, 0.113, -0.010), (1.71 - y2, 0.124, 0.108, -0.008), (1.745 - y2, 0.108, 0.094, -0.008), (1.775 - y2, 0.072, 0.064, -0.008), (1.792 - y2, 0.030, 0.027, -0.008), (1.795 - y2, 0.001, 0.001, -0.008) }, hs, helm, c => 0.012 * (1 - c)); }
-        if (!lo && !(tanker && de)) foreach (int s in new[] { -1, 1 }) { k.Rod(V(0.012f, 0.185f, s * 0.082f), V(0.046f, 0.085f, s * 0.050f), 0.0055, Lea, 4); k.Rod(V(0.046f, 0.085f, s * 0.050f), V(0.066f, 0.052f, 0), 0.0055, Lea, 4); }
-        // ---- Sohlen und Absätze
-        if (!lo) foreach (int b in new[] { 8, 10 }) { B(b); int s = b == 8 ? -1 : 1; k.Box(0.02, 0.170, -0.040 + s * 0.008, 0.040 + s * 0.008, -0.503, -0.488, boot.Darkened(0.4f), 0.006); k.Box(-0.072, 0.0, -0.034, 0.034, -0.503, -0.468, boot.Darkened(0.4f), 0.006); }
-        B(11); string[] gear = weapon.Split('+'); Weapon(k, gear[0], lo); B(-1);
-        void On(int b, Vector3 o, Vector3 dir, Vector3 up, Action a) { B(b); int n = k.Count; a(); var x = dir.Normalized(); var u = (up - x * up.Dot(x)).Normalized(); k.Transform(n, new Transform3D(new Basis(x, u, x.Cross(u)), o)); B(-1); }
-        string rifle = de ? "Kar98k" : "Kb"; float bx = tanker ? -0.17f : de ? -0.245f : -0.315f; Color gun = de ? new(0.070f, 0.077f, 0.083f) : new(0.125f, 0.120f, 0.062f), strap = de ? Lea : new Color(0.12f, 0.065f, 0.03f); for (int gi = 1; gi < gear.Length; gi++) switch (gear[gi])
-        {
-            case "S": On(1, V(bx, 0.10f, -0.03f), V(-0.03f, 1, 0.30f), V(-1, 0, 0), () => Weapon(k, rifle, lo)); if (!lo) { B(1); k.Rod(V(bx + 0.03f, 0.49f, 0.10f), V(-0.02f, 0.475f, 0.105f), 0.011, strap, 5); k.Rod(V(-0.02f, 0.475f, 0.105f), V(0.115f, 0.36f, 0.075f), 0.011, strap, 5); k.Rod(V(0.115f, 0.36f, 0.075f), V(0.125f, 0.12f, -0.09f), 0.011, strap, 5); k.Rod(V(0.125f, 0.12f, -0.09f), V(-0.02f, 0.02f, -0.185f), 0.011, strap, 5); k.Rod(V(-0.02f, 0.02f, -0.185f), V(bx + 0.03f, -0.10f, -0.09f), 0.011, strap, 5); B(-1); } break;
-            case "M": On(1, V(-0.02f, 0.505f, 0.155f), V(1, 0.10f, -0.06f), Vector3.Up, () => { if (de) Weapon(k, "MG34", lo); else { k.Box(-0.3, 0.1, -0.045, 0.045, -0.05, 0.07, Steel, 0.008); k.Rod(P(0.1, 0, 0.01), P(0.68, 0, 0.01), 0.050, gun, lo ? 8 : 14); k.Rod(P(0.68, 0, 0.01), P(0.8, 0, 0.01), 0.02, Steel, 8, 0.028); } }); break;
-            case "T": On(1, V(-0.42f, 0.515f, 0.155f), V(1, 0.12f, -0.05f), Vector3.Up, () => { k.Rod(P(0, 0, 0), P(1.10, 0, 0), 0.047, gun, lo ? 8 : 16); k.Rod(P(1.08, 0, 0), P(1.13, 0, 0), 0.052, gun, lo ? 8 : 16); k.Ball(Vector3.Zero, Vector3.One * 0.055f, 8, gun); }); break;
-            case "P": On(1, V(bx - 0.03f, 0.22f, 0), V(0, 0, 1), Vector3.Up, () => { k.Box(-0.23, 0.23, -0.035, 0.035, -0.22, 0.22, gun, 0.02); if (!lo) foreach (double q in new[] { -0.12, 0.0, 0.12 }) k.Box(-0.20, 0.20, 0.03, 0.06, q - 0.015, q + 0.015, gun.Darkened(0.2f), 0.005); }); break;
-            case "L": case "D": On(1, V(bx - 0.02f, 0.16f, 0), V(0, 1, 0.06f), V(-1, 0, 0), () => { foreach (int s in new[] { -1, 1 }) { k.Rod(P(-0.32, s * 0.05, 0), P(0.42, s * 0.11, 0.02), 0.018, gun, 7); k.Rod(P(0.42, s * 0.11, 0.02), P(0.46, s * 0.15, 0.02), 0.024, gun, 7); } k.Box(-0.10, 0.18, -0.06, 0.06, -0.02, 0.055, gun, 0.012); if (!lo) k.Rod(P(0.02, -0.13, 0.03), P(0.02, 0.13, 0.03), 0.012, Steel, 6); }); break;
-            case "B": foreach (int s in new[] { -1, 1 }) { B(s < 0 ? 4 : 6); k.Box(-0.15, 0.15, -0.045, 0.045, -0.50, -0.33, gun.Lightened(0.02f), 0.012); if (!lo) { k.Box(-0.05, 0.05, -0.012, 0.012, -0.325, -0.30, Lea, 0.004); k.Box(-0.152, 0.152, -0.047, 0.047, -0.365, -0.350, gun.Darkened(0.25f), 0.004); } B(-1); } break;
-            case "W": On(6, V(0.012f, -0.285f, 0), V(1, -0.05f, 0), Vector3.Up, () => { k.Box(-0.01, 0.13, -0.010, 0.010, 0.0, 0.028, Steel, 0.004); k.Rod(P(0.10, 0, 0.016), P(0.20, 0, 0.016), 0.007, Steel, 6); k.Box(-0.022, 0.018, -0.012, 0.012, -0.09, 0.02, Lea, 0.005); }); break;
-        }
-        return k.Build(Material());
-    }
-
-    /// <summary>Waffe in eigenen Koordinaten: Griff im Ursprung, Mündung nach +x</summary>
-    public static void Weapon(MeshKit k, string w, bool lo)
-    {
-        int s = lo ? 4 : 7; void Stock(double len) { k.Extrude(new Vector2[] { new(-0.36f, -0.135f), new(-0.355f, -0.005f), new(-0.06f, 0.012f), new((float)len, 0.012f), new((float)len, -0.022f), new(0.1f, -0.034f), new(-0.02f, -0.045f), new(-0.08f, -0.05f) }, -0.02, 0.02, WoodC, 0.008); }
-        switch (w)
-        {
-            case "Kar98k": case "Kb": double L = w == "Kb" ? 0.86 : 0.75; Stock(L - 0.18); k.Rod(P(0.02, 0, 0.022), P(L, 0, 0.018), 0.011, Steel, s, 0.008); k.Rod(P(0.0, 0, 0.02), P(0.16, 0, 0.022), 0.017, Steel, s); if (!lo) { k.Rod(P(0.03, 0, 0.02), P(0.03, 0.055, -0.01), 0.007, Steel, 5); k.Box(0.05, 0.13, -0.012, 0.012, -0.055, -0.02, Steel, 0.003); k.Box(L - 0.03, L - 0.02, -0.004, 0.004, 0.02, 0.045, Steel, 0.001); } break;
-            case "MG34": k.Extrude(new Vector2[] { new(-0.42f, -0.10f), new(-0.42f, 0.03f), new(-0.16f, 0.025f), new(-0.16f, -0.03f) }, -0.02, 0.02, Lea, 0.008); k.Box(-0.16, 0.14, -0.026, 0.026, -0.03, 0.04, Steel, 0.006); k.Rod(P(0.14, 0, 0.01), P(0.66, 0, 0.01), 0.024, new Color(0.075f, 0.075f, 0.078f), s); k.Rod(P(0.66, 0, 0.01), P(0.76, 0, 0.01), 0.018, Steel, s, 0.022); k.Box(-0.03, 0.0, -0.014, 0.014, -0.12, -0.03, Lea, 0.004); k.Rod(P(0.0, -0.08, 0.01), P(0.075, -0.08, 0.01), 0.055, Steel, lo ? 6 : 12); Bipod(k, 0.55); break;
-            case "rkm": Stock(0.02); k.Box(-0.06, 0.2, -0.026, 0.026, -0.03, 0.035, Steel, 0.006); k.Box(0.06, 0.13, -0.012, 0.012, -0.16, -0.02, Steel, 0.003); k.Box(0.2, 0.42, -0.024, 0.024, -0.035, 0.02, WoodC, 0.01); k.Rod(P(0.2, 0, 0.012), P(0.75, 0, 0.012), 0.011, Steel, s); Bipod(k, 0.7); break;
-            case "Ur": Stock(0.25); k.Rod(P(0.0, 0, 0.022), P(1.28, 0, 0.022), 0.013, Steel, s); k.Rod(P(1.22, 0, 0.022), P(1.31, 0, 0.022), 0.021, Steel, s); k.Rod(P(0.0, 0, 0.02), P(0.2, 0, 0.022), 0.02, Steel, s); Bipod(k, 0.5); break;
-            case "PzB": break;
-        }
-    }
-    static void Bipod(MeshKit k, double x) { foreach (int s in new[] { -1, 1 }) k.Rod(P(x, 0, 0), P(x - 0.02, s * 0.13, -0.27), 0.008, Steel, 5); }
 }
 
 /// <summary>Pferd: Rumpf, Hals, vier Beine zu zwei Gliedern, Schweif</summary>

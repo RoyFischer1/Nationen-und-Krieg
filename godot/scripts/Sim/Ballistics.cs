@@ -5,7 +5,7 @@ using static NationenUndKrieg.Sim.M;
 
 namespace NationenUndKrieg.Sim;
 
-public enum WK { Rifle, Mg, HeavyMg, AtRifle, Auto, Gun, Howitzer, Mortar, Flame, Charge }
+public enum WK { Rifle, Mg, HeavyMg, AtRifle, Auto, Gun, Howitzer, Mortar, Flame, Charge, Smg }
 /// <summary>Geschoss im Flug</summary>
 public class Shot { public double X, Y, Z, VX, VY, VZ, PX, PY, PZ, Life, Dist, Max, G, SuppK, DmgK; public Weapon W = null!; public WK Kind; public Nation Side; public int Slot, Nr, From, House = -1, LastUnit = -1; public bool Tracer, Dead, Whistled; public double Age; }
 /// <summary>Trefferkasten eines Fahrzeugs: Wanne und Turm</summary>
@@ -33,13 +33,13 @@ public partial class World
     static readonly Dictionary<Weapon, WK> kinds = new();
     public static WK KindOf(Weapon w)
     {
-        lock (kinds) { if (kinds.TryGetValue(w, out var k)) return k; string n = w.Name; k = w.Indirect ? n.Contains("GrW") || n.Contains("mo") ? WK.Mortar : WK.Howitzer : n.Contains("Flammen") ? WK.Flame : n.Contains("Ladung") || n.Contains("granat") ? WK.Charge : w.Squad ? WK.Rifle : n.Contains("Lafette") || n.Contains("ckm") ? WK.HeavyMg : n.Contains("MG") || n.Contains("rkm") ? WK.Mg : n.Contains("Ur") ? WK.AtRifle : n.StartsWith("2 cm") || n.Contains("20 mm") ? WK.Auto : WK.Gun; if (k == WK.HeavyMg && n.Contains("wz. 25")) k = WK.Mg; return kinds[w] = k; }
+        lock (kinds) { if (kinds.TryGetValue(w, out var k)) return k; string n = w.Name; k = w.Art != "" ? Enum.Parse<WK>(w.Art) : w.Indirect ? n.Contains("GrW") || n.Contains("mo") ? WK.Mortar : WK.Howitzer : n.Contains("Flammen") ? WK.Flame : n.Contains("Ladung") || n.Contains("granat") ? WK.Charge : w.Squad ? WK.Rifle : n.Contains("Lafette") || n.Contains("ckm") ? WK.HeavyMg : n.Contains("MG") || n.Contains("rkm") ? WK.Mg : n.Contains("Ur") ? WK.AtRifle : n.StartsWith("2 cm") || n.Contains("20 mm") ? WK.Auto : WK.Gun; if (w.Art == "" && k == WK.HeavyMg && n.Contains("wz. 25")) k = WK.Mg; return kinds[w] = k; }
     }
     /// <summary>Schüsse je Feuerstoss, Pause danach, Zeit zwischen zwei Schüssen</summary>
-    (int n, double pause, double gap) Burst(WK k, Weapon w) => k switch { WK.Mg => (Rng_(4, 10), Rng.Range(1.7, 3.6), w.Name.Contains("MG") ? 0.068 : 0.10), WK.HeavyMg => (Rng_(9, 19), Rng.Range(1.8, 3.8), w.Name.Contains("MG") ? 0.068 : 0.10), WK.Auto => (Rng_(2, 5), Rng.Range(5, 9), 0.21), WK.Rifle => (1, Rng.Range(3.4, 7.4), 1), _ => (1, 60 / w.Rof * Rng.Range(0.85, 1.15), 1) };
+    (int n, double pause, double gap) Burst(WK k, Weapon w) => k switch { WK.Mg => (Rng_(4, 10), Rng.Range(1.7, 3.6), w.Name.Contains("MG") ? 0.068 : 0.10), WK.HeavyMg => (Rng_(9, 19), Rng.Range(1.8, 3.8), w.Name.Contains("MG") ? 0.068 : 0.10), WK.Auto => (Rng_(2, 5), Rng.Range(5, 9), 0.21), WK.Smg => (Rng_(3, 8), Rng.Range(1.6, 3.4), 0.12), WK.Rifle => (1, w.Mrad > 0 ? Rng.Range(5, 9.5) : Rng.Range(3.4, 7.4), 1), _ => (1, 60 / w.Rof * Rng.Range(0.85, 1.15), 1) };
     int Rng_(int a, int b) => a + (int)(Rng.Next() * (b - a + 1));
-    static double PerMin(WK k, Weapon w) => k switch { WK.Mg => 7 / (2.65 + 0.5) * 60, WK.HeavyMg => 14 / (2.8 + 1.1) * 60, WK.Auto => 3.5 / (7 + 0.5) * 60, WK.Rifle => 60 / 5.4, _ => w.Rof };
-    static double Muzzle(WK k, Unit u, Weapon w) => k switch { WK.Rifle => 700, WK.Mg or WK.HeavyMg => 720, WK.AtRifle => 1100, WK.Auto => 760, _ => u.Def.Drive.V0 ?? (w.Ap > 36 ? 720 : 385) };
+    static double PerMin(WK k, Weapon w) => k switch { WK.Mg => 7 / (2.65 + 0.5) * 60, WK.HeavyMg => 14 / (2.8 + 1.1) * 60, WK.Auto => 3.5 / (7 + 0.5) * 60, WK.Smg => 5.5 / 3.1 * 60, WK.Rifle => 60 / 5.4, _ => w.Rof };
+    static double Muzzle(WK k, Unit u, Weapon w) => k switch { WK.Smg => 390, WK.Rifle => 700, WK.Mg or WK.HeavyMg => 720, WK.AtRifle => 1100, WK.Auto => 760, _ => u.Def.Drive.V0 ?? (w.Ap > 36 ? 720 : 385) };
 
     /// <summary>Höhe des Körpers über dem Boden und Halbmesser; danach richtet sich, was trifft</summary>
     public (double h, double r) BodyOf(Soldier s)
@@ -54,14 +54,15 @@ public partial class World
     public void FireR(Unit u, WeaponState ws, Soldier? s, double dt)
     {
         var w = ws.W; var k = KindOf(w); double T = Time; ref double cool = ref ws.Cooldown; if (s != null) cool = ref s.Cool;
-        int left = s?.Burst ?? ws.Burst; if (left > 0 && s == null && Get(ws.Target >= 0 ? ws.Target : ws.BurstT) is { } bt && !Aimed(u, ws, bt.X, bt.Y)) { ws.Burst = 0; return; } if (left > 0) { double at = s?.BurstAt ?? ws.BurstAt; if (T < at) return; var tt = Get(ws.Target >= 0 ? ws.Target : s?.BurstT ?? ws.BurstT); double gap = w.Name.Contains("MG") ? 0.068 : k == WK.Auto ? 0.21 : 0.10; while (left > 0 && at <= T) { if (tt != null && !tt.Dead) Round(u, ws, s, tt, k, false, left); left--; at += gap; } if (s != null) { s.Burst = left; s.BurstAt = at; } else { ws.Burst = left; ws.BurstAt = at; } return; }
+        int left = s?.Burst ?? ws.Burst; if (left > 0 && s == null && Get(ws.Target >= 0 ? ws.Target : ws.BurstT) is { } bt && !Aimed(u, ws, bt.X, bt.Y)) { ws.Burst = 0; return; } if (left > 0) { double at = s?.BurstAt ?? ws.BurstAt; if (T < at) return; var tt = Get(ws.Target >= 0 ? ws.Target : s?.BurstT ?? ws.BurstT); double gap = w.Name.Contains("MG") ? 0.068 : k == WK.Auto ? 0.21 : k == WK.Smg ? 0.12 : 0.10; while (left > 0 && at <= T) { if (tt != null && !tt.Dead) Round(u, ws, s, tt, k, false, left); left--; at += gap; } if (s != null) { s.Burst = left; s.BurstAt = at; } else { ws.Burst = left; ws.BurstAt = at; } return; }
         cool -= dt; if (cool > 0 || ws.Ammo <= 0 || (u.Def.Setup > 0 && u.SetupLeft > 0) || (s != null && s.Reload > T)) return;
         if (w.Indirect) { if (u.Moving) return; var p = IndirectTarget(u, w); if (p == null) return; u.AimPt = p; if (!AimedAt(u, p.X, p.Y)) return; Launch(u, ws, p, k); cool = 60 / w.Rof * Rng.Range(0.85, 1.15); return; }
-        if (ws.Target < 0) return; bool forced = u.Order == OT.Attack && u.OrderTarget == ws.Target; if (u.HoldFire && !forced) return; var t = Get(ws.Target); if (t == null || t.Dead || !Aimed(u, ws, t.X, t.Y)) return; if (s != null && (s.Moving && k != WK.Rifle || Hyp(t.X - s.X, t.Y - s.Y) > w.Range * 1.08)) return;
+        if (ws.Target < 0) return; bool forced = u.Order == OT.Attack && u.OrderTarget == ws.Target; if (u.HoldFire && !forced) return; var t = Get(ws.Target); if (t == null || t.Dead || !Aimed(u, ws, t.X, t.Y)) return; if (s != null && (s.Moving && k is not (WK.Rifle or WK.Smg) || Hyp(t.X - s.X, t.Y - s.Y) > w.Range * 1.08)) return;
         if (s == null && u.Armored && k is WK.Gun or WK.Auto && u.Moving && (u.Side != Player || u.Order == OT.Attack || S(u.Side).Ai)) { if (T >= u.NextHalt) { u.HaltUntil = T + 3.5; u.NextHalt = T + 11; } if (T < u.HaltUntil && u.V > 0.4) return; }
+        if (k == WK.Charge && s != null) { cool = 60 / w.Rof * Rng.Range(0.8, 1.2); if (Hyp(t.X - s.X, t.Y - s.Y) > (t.Armored ? 15 : 22)) { cool = 1; if (t.Armored && s.Hunt == 0) s.Hunt = t.Id; return; } ThrowBig(u, s, t); return; }
         if (k is WK.Flame or WK.Charge) { if (k == WK.Flame) AddFx(new Fx { Kind = "flame", X0 = s!.X, Y0 = s.Y, X1 = t.X, Y1 = t.Y, T0 = T, Dur = 1.2, R = 1, Side = u.Side, UnitId = u.Id }); ShootDirect(u, ws, t, s?.X ?? u.X, s?.Y ?? u.Y, 1, false); if (s != null) { s.LastFired = T; s.Face = Math.Atan2(t.Y - s.Y, t.X - s.X); } cool = 60 / w.Rof * Rng.Range(0.8, 1.2); return; }
-        var (n, pause, _) = Burst(k, w); if (s != null) { s.Burst = n; s.BurstAt = T; s.BurstT = t.Id; s.BurstM = Rng.Next(); int mag = k == WK.Rifle ? 5 : k == WK.Mg ? 50 : 1000; s.Mag = (s.Mag ?? mag) - n; if (s.Mag <= 0) { s.Mag = mag; s.Reload = T + (k == WK.Rifle ? 3 : 5); } } else { ws.Burst = n; ws.BurstAt = T; ws.BurstT = t.Id; ws.BurstM = Rng.Next(); } cool = pause;
-        if (n > 1) Ev(new Fx { Kind = "burst", X0 = s?.X ?? u.X, Y0 = s?.Y ?? u.Y, T0 = T, Dur = n, R = w.Name.Contains("MG") ? 1 : k == WK.Auto ? 3 : 2, Side = u.Side, UnitId = u.Id }); u.LastFired = T; FireR(u, ws, s, 0);
+        var (n, pause, _) = Burst(k, w); if (s != null) { s.Burst = n; s.BurstAt = T; s.BurstT = t.Id; s.BurstM = Rng.Next(); int mag = w.Mag > 0 ? w.Mag : k == WK.Rifle ? 5 : k == WK.Smg ? 32 : k == WK.Mg ? 50 : 1000; s.Mag = (s.Mag ?? mag) - n; if (s.Mag <= 0) { s.Mag = mag; s.Reload = T + (k is WK.Rifle or WK.Smg ? 3 : 5); } } else { ws.Burst = n; ws.BurstAt = T; ws.BurstT = t.Id; ws.BurstM = Rng.Next(); } cool = pause;
+        if (n > 1) Ev(new Fx { Kind = "burst", X0 = s?.X ?? u.X, Y0 = s?.Y ?? u.Y, T0 = T, Dur = n, R = k == WK.Smg ? 4 : w.Name.Contains("MG") ? 1 : k == WK.Auto ? 3 : 2, Side = u.Side, UnitId = u.Id }); u.LastFired = T; FireR(u, ws, s, 0);
     }
 
     /// <summary>Liegt der Punkt wirklich vor dem Rohr? Das Rohr zeigt auf die Mitte der Gruppe; Männer seitlich oder hinter dem Fahrzeug sind damit nicht zu treffen</summary>
@@ -71,7 +72,7 @@ public partial class World
     void Round(Unit u, WeaponState ws, Soldier? s, Unit t, WK k, bool first, int left)
     {
         var w = ws.W; double ox = s?.X ?? u.X, oy = s?.Y ?? u.Y, tx, ty, tz, aHalf; int srcHouse = s != null && s.Cover >= 0 ? Cover.Points[s.Cover].House : -1; Soldier? man = null; double d;
-        if (s == null && (t.Armored || t.Men.Count == 0) && !InSight(u, ws, t.X, t.Y)) return; if (t.Armored || t.Men.Count == 0) { tx = t.X; ty = t.Y; tz = GH(tx, ty) + (k is WK.Mg or WK.HeavyMg or WK.Rifle ? 1.2 : 0.95); aHalf = 1.15; }
+        if (s == null && (t.Armored || t.Men.Count == 0) && !InSight(u, ws, t.X, t.Y)) return; if (t.Armored || t.Men.Count == 0) { tx = t.X; ty = t.Y; tz = GH(tx, ty) + (k is WK.Mg or WK.HeavyMg or WK.Rifle or WK.Smg ? 1.2 : 0.95); aHalf = 1.15; }
         else { int cnt = 0; foreach (var m in t.Men) if (Men.Able(m)) cnt++; if (cnt == 0) return; int pick = (int)((s?.BurstM ?? ws.BurstM) * cnt) % cnt; foreach (var m in t.Men) if (Men.Able(m) && pick-- == 0) { man = m; break; } if (s == null && !InSight(u, ws, man!.X, man.Y)) { man = null; double best = 1e9; foreach (var m in t.Men) if (Men.Able(m) && InSight(u, ws, m.X, m.Y)) { double q = Hyp(m.X - ox, m.Y - oy); if (q < best) { best = q; man = m; } } if (man == null) return; } tx = man!.X; ty = man.Y; var (bh, _) = BodyOf(man); double sk = Sunk(man); tz = GH(tx, ty) + (k == WK.Gun ? sk + 0.12 : sk > 0.2 ? (Math.Min(bh, sk) + bh) / 2 : bh * 0.58); aHalf = k is WK.Gun or WK.Auto ? 1.2 : 0.42; if (man.Moving) { double lead = Hyp(tx - ox, ty - oy) / Muzzle(k, u, w); tx += (man.X - man.PX) * 20 * lead; ty += (man.Y - man.PY) * 20 * lead; } }
         double dx = tx - ox, dy = ty - oy; d = Math.Max(1, Hyp(dx, dy)); double dir = Math.Atan2(dy, dx), v = Muzzle(k, u, w), oz, mf = 0; if (s != null && !(Men.IsCrew(u) && u.Def.Mobility == "towed")) { var (bh, _) = BodyOf(s); string c = s.Cover >= 0 ? Cover.Points[s.Cover].Kind : ""; oz = GH(ox, oy) + (srcHouse >= 0 ? 1.45 : k == WK.HeavyMg ? 0.6 : s.Stance >= 0 && !s.Moving ? Barrel[s.Prone ? 0 : s.Kneel ? 1 : 2] + s.Lift : c == "trench" ? 1.52 : s.Prone ? 0.32 : s.Kneel ? 1.0 : 1.41); mf = 0.7; s.LastFired = Time; s.Face = dir; } else if (s != null) { ox = u.X; oy = u.Y; oz = GH(ox, oy) + 0.75; mf = 1.2; s.LastFired = Time; } else { var hb = HullOf(u.Def); oz = GH(ox, oy) + (hb.TL > 0 ? (hb.H1 + hb.H2) / 2 : 1.2); mf = hb.Len * 0.4; }
         ox += Math.Cos(dir) * mf; oy += Math.Sin(dir) * mf; int slot = Array.IndexOf(u.Weapons, ws); ws.Fired++;
@@ -82,11 +83,11 @@ public partial class World
         }
         // Trefferaussicht aus den Einheitendaten, auf die wirkliche Schusszahl umgerechnet, dann in Streuung übersetzt
         double acc = w.Acc * (1 - 0.55 * Math.Min(1, d / w.Range)); bool mv = s?.Moving ?? u.Moving; if (k is WK.Gun or WK.Auto) { if (left == 1 || k == WK.Gun) { ws.Streak = ws.LastT == t.Id && !mv ? Math.Min(3, ws.Streak + 1) : 0; ws.LastT = t.Id; } acc *= 1 + 0.18 * ws.Streak; } if (u.Armored && u.CmdrLost) acc *= 0.85; if (mv) acc *= u.Armored ? 0.5 : 0.35; acc *= 1 - Math.Min(90, u.Supp) / 160; if (t.Def.Stealth < 0.5) acc *= 0.9;
-        double events = w.Squad ? w.Rof / Math.Max(1, u.Carriers.Length > 0 && s != null ? u.Carriers[s.Weapon] : 1) : w.Rof, ratio = Math.Min(1, events / PerMin(k, w)), p = man != null && k is not (WK.Gun or WK.Auto) ? acc * w.He * Rules.Lethality * ratio * Hitting : k is WK.Gun or WK.Auto ? acc : acc * 1.0; p = Clamp(p, 0.002, 0.93); double sig = Clamp(aHalf / Math.Sqrt(-2 * Math.Log(1 - p)), 0.05, k is WK.Rifle or WK.Mg or WK.HeavyMg ? 0.006 * d + 3.2 : 0.02 * d + 1.5);
-        if (k is WK.Rifle or WK.Mg or WK.HeavyMg or WK.AtRifle)
+        double events = w.Squad ? w.Rof / Math.Max(1, u.Carriers.Length > 0 && s != null ? u.Carriers[s.Weapon] : 1) : w.Rof, ratio = Math.Min(1, events / PerMin(k, w)), p = man != null && k is not (WK.Gun or WK.Auto) ? acc * w.He * Rules.Lethality * ratio * Hitting : k is WK.Gun or WK.Auto ? acc : acc * 1.0; p = Clamp(p, 0.002, 0.93); double sig = Clamp(aHalf / Math.Sqrt(-2 * Math.Log(1 - p)), 0.05, k is WK.Rifle or WK.Smg or WK.Mg or WK.HeavyMg ? 0.006 * d + 3.2 : 0.02 * d + 1.5);
+        if (k is WK.Rifle or WK.Smg or WK.Mg or WK.HeavyMg or WK.AtRifle)
         {
             // Streuung in Tausendsteln: Waffe und Auflage, dann Aufregung, Bewegung, Sicht auf das Ziel
-            double mr = (k switch { WK.HeavyMg => 2.5, WK.AtRifle => 2.2, WK.Mg => s == null ? 3.4 : 4.4, _ => 4.0 }) * AimErr * (1 + Math.Min(95, u.Supp) / 50); if (s != null && k is WK.Rifle or WK.Mg && !s.Prone && !s.Kneel && s.Cover < 0) mr *= 1.35; if (mv) mr *= 2.6;
+            double mr = (w.Mrad > 0 ? w.Mrad : k switch { WK.HeavyMg => 2.5, WK.Smg => 9.0, WK.AtRifle => 2.2, WK.Mg => s == null ? 3.4 : 4.4, _ => 4.0 }) * AimErr * (1 + Math.Min(95, u.Supp) / 50); if (s != null && k is WK.Rifle or WK.Smg or WK.Mg && !s.Prone && !s.Kneel && s.Cover < 0) mr *= 1.35; if (mv) mr *= 2.6;
             if (man != null) { if (man.Moving) mr *= 1.3; double veg = Map.VegAt(tx, ty), low = man.Prone ? 1 : man.Kneel ? 0.5 : 0.12; mr *= 1 + 1.3 * low * Math.Min(1.2, veg / 0.45); if (man.Cover >= 0 && !man.Moving && Cover.Points[man.Cover].Kind is "bush" or "shock" or "hedge") mr *= 1.5; } sig = Math.Sqrt(mr * d / 1000 * (mr * d / 1000) + 0.012);
         }
         double e1 = Rng.Gauss() * sig, e2 = Rng.Gauss() * sig * (k == WK.Gun ? 0.6 : 0.55), len = d - mf; double hx = tx - Math.Sin(dir) * e1, hy = ty + Math.Cos(dir) * e1, hz = tz + e2; double ex = hx - ox, ey = hy - oy, L = Math.Max(1, Hyp(ex, ey)), tf = L / v, g = k is WK.Gun or WK.Auto ? 9.81 : 0;
@@ -120,7 +121,7 @@ public partial class World
     /// <summary>Weg eines Schritts prüfen und das nächste Hindernis treffen</summary>
     void Trace(Shot s, double nx, double ny, double nz)
     {
-        double x0 = s.X, y0 = s.Y, z0 = s.Z, dx = nx - x0, dy = ny - y0, dz = nz - z0, L = Math.Sqrt(dx * dx + dy * dy + dz * dz), L2 = Hyp(dx, dy); if (L < 1e-6) return; double best = 2; Action? act = null; bool bullet = s.Kind is WK.Rifle or WK.Mg or WK.HeavyMg or WK.AtRifle, arc = s.Kind is WK.Howitzer or WK.Mortar; void Take(double t, Action a) { if (t < best && t >= 0) { best = t; act = a; } } (double x, double y, double z) At(double t) => (x0 + dx * t, y0 + dy * t, z0 + dz * t);
+        double x0 = s.X, y0 = s.Y, z0 = s.Z, dx = nx - x0, dy = ny - y0, dz = nz - z0, L = Math.Sqrt(dx * dx + dy * dy + dz * dz), L2 = Hyp(dx, dy); if (L < 1e-6) return; double best = 2; Action? act = null; bool bullet = s.Kind is WK.Rifle or WK.Smg or WK.Mg or WK.HeavyMg or WK.AtRifle, arc = s.Kind is WK.Howitzer or WK.Mortar; void Take(double t, Action a) { if (t < best && t >= 0) { best = t; act = a; } } (double x, double y, double z) At(double t) => (x0 + dx * t, y0 + dy * t, z0 + dz * t);
         bool high = arc && Math.Min(z0, nz) - GH(nx, ny) > 24; if (!high)
         {
             // Boden

@@ -63,7 +63,7 @@ public partial class World
             // die Bedienung schwenkt das Geschütz in die befohlene Richtung
             double? face = AimWant(u) == null ? u.Face : null; if (face is double f && Math.Abs(AngleDiff(f, u.Heading)) > 0.03) { double r = Math.Max(dr.Shift ?? 0.1, 0.16) * dt * TrailHands(u); u.Heading += Clamp(AngleDiff(f, u.Heading), -r, r); u.Aim = u.Heading; u.SetupLeft = Math.Max(u.SetupLeft, 2); return true; } u.SetupLeft = Math.Max(0, u.SetupLeft - dt); return true;
         }
-        double rest = 0, qx = u.X, qy = u.Y; foreach (var q in u.Path) { rest += Hyp(q.X - qx, q.Y - qy); qx = q.X; qy = q.Y; } if (rest < 55 && t.State != TS.Ready) return false;
+        double rest = 0, qx = u.X, qy = u.Y; foreach (var q in u.Path) { rest += Hyp(q.X - qx, q.Y - qy); qx = q.X; qy = q.Y; } if (rest < ((dr.Push ?? 1) < 0.2 ? 13 : 55) && t.State != TS.Ready) return false;
         u.Moving = false; u.Pushing = false; u.V = 0; u.SetupLeft = u.Def.Setup; u.Limbering = true;
         if (t.State is TS.Parked or TS.Leaving or TS.Hooked)
         {

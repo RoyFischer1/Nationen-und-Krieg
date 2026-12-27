@@ -83,11 +83,12 @@ public partial class World
         if (Grenades.Count == 0) return; var cur = Grenades; var left = new List<Grenade>();
         foreach (var g in cur)
         {
-            double k = (Time - g.T0) / g.Dur;
+            double k = (Time - g.T0) / g.Dur; if (k < 0) { left.Add(g); continue; }
             if (!g.Warned && k > 0.35)
             {
                 g.Warned = true; foreach (var u in Units) { if (u.Side == g.Side || u.Armored || u.Dead) continue; bool near = false; foreach (var s in u.Men) { if (s.State != SS.Ok || Hyp(s.X - g.X1, s.Y - g.Y1) > 7) continue; near = true; if (Rng.Next() > 0.7 || s.Daze > Time) continue; Men.DiveAway(this, s, g.X1, g.Y1, g.T0 + g.Dur + 0.6); } if (near) { u.ShoutAt = Math.Min(u.ShoutAt, Time - 4); Shout(u, "grenade"); } }
             }
+            if (k >= 1 && g.Big) { BigBlast(g); continue; }
             if (k >= 1) { AddFx(new Fx { Kind = "boom", X0 = g.X1, Y0 = g.Y1, X1 = g.X1, Y1 = g.Y1, T0 = Time, Dur = 0.4, R = 5, Hit = true, Side = g.Side }); Men.Blast(this, g.X1, g.Y1, GrenadeW, g.Side); DamageHouses(g.X1, g.Y1, 4); } else left.Add(g);
         }
         Grenades = left;
@@ -185,6 +186,7 @@ public partial class World
     {
         if (u.Order != OT.Attack || u.State == US.Routed) return; var t = Get(u.OrderTarget); if (t == null || t.Dead) { u.Order = OT.None; u.Path = new(); return; } double d = Hyp(t.X - u.X, t.Y - u.Y), range = 0; foreach (var w in u.Def.Weapons) if (!w.Indirect) range = Math.Max(range, w.Range);
         // reine Steilfeuerwaffen gehen auf ihre eigene Schussweite, statt in den Feind zu laufen
+        if (Realistic && t.Armored && !u.Armored) { range = 0; foreach (var w in u.Def.Weapons) if (!w.Indirect && KindOf(w) != WK.Charge && w.Ap * 1.12 >= t.Def.ArmorSide) range = Math.Max(range, w.Range * 0.8); if (range == 0 && u.Men.Any(m => Men.Able(m) && AntiTank(m, u)) && !u.Indirect) range = 32; if (range == 0 && !u.Indirect) range = 140; }
         if (Realistic && range == 0 && u.Indirect && d <= u.MaxRange * 0.95) { u.Path = new(); return; }
         if (t.Visible[(int)u.Side] && d <= range * 0.9 && Los(u, t)) u.Path = new(); else if (Time >= u.RepathAt) { u.RepathAt = Time + 2; var p = t.Visible[(int)u.Side] ? new Pt(t.X, t.Y) : t.LastSeen[(int)u.Side]; if (p != null) SetPath(u, p); }
     }

@@ -12,7 +12,7 @@ public class Soldier
 {
     /// <summary>Lage im letzten Schritt (die Darstellung blendet dazwischen über) und Zustand der Figur im Bild</summary>
     public double PX, PY; public object? View; public bool Riding; /** letzter naher Einschlag */ public double Near = -99; public int MountI = -1, Burst, BurstT; public double BurstAt, BurstM, KX, KY;
-    public int Id, Cover = -1, Weapon, Rescue, Dig = -1, Gren; public double X, Y, Face; public SS State; public double Bleed, Cool, LastFired = -99, RescueT;
+    public int Id, Cover = -1, Weapon, Rescue, Dig = -1, Gren, Charge, Hunt; public bool Big; public double X, Y, Face; public SS State; public double Bleed, Cool, LastFired = -99, RescueT;
     public bool Prone, Moving, Crawl, Kneel, HasFly; public double FlyX, FlyY, FlyT, FlyDur, Daze, Dive, Reload, ThrowAt = -99; public int? Mag; public double? VCool, GCool;
     public double Pace = 1, Lag, Nerve = 0.5, OffL, OffB, RushUntil, LieUntil, LookAt, Sp, Stam = 1; public double? LookDir; /** Übersteigen eines Hindernisses */ public string ClimbK = ""; public double ClimbT, ClimbDur, ClX0, ClY0, ClX1, ClY1; public bool Climbing => ClimbDur > 0; /** Platz hinter einem Fahrzeug */ public int LeeId, LeeI;
     /** Haltung: liegt er wirklich, seit wann, bis wann bleibt er liegen, bis wann dauert der Wechsel */ public bool Lay, LastKneel, Blind; public double LayT = -99, HoldT, BusyT, KneelT = -99; /** Schussplatz: Haltung 0 liegend, 1 kniend, 2 stehend, -1 keiner; Schützenstufe */ public int Stance = -1; public double PoseAt, FireUntil = -99, FireX, FireY, BaseX, BaseY, TgX, TgY, Lift;
@@ -50,7 +50,7 @@ public static class Men
     static int[] AssignWeapons(Unit u)
     {
         int n = u.Def.Strength; var o = new int[n]; Array.Fill(o, -1); int squad = Array.FindIndex(u.Def.Weapons, w => w.Squad), k = IsCrew(u) ? 0 : 1;
-        for (int i = 0; i < u.Def.Weapons.Length; i++) if (!u.Def.Weapons[i].Squad && k < n) o[k++] = i;
+        for (int i = 0; i < u.Def.Weapons.Length; i++) if (!u.Def.Weapons[i].Squad) for (int c = 0; c < u.Def.Weapons[i].Count && k < n; c++) o[k++] = i;
         if (squad >= 0) for (int i = 0; i < n; i++) if (o[i] == -1) o[i] = squad;
         return o;
     }
@@ -63,6 +63,7 @@ public static class Men
             var s = new Soldier { Id = w.NextSoldierId(), X = u.X, Y = u.Y, Face = u.Heading, Weapon = wp, Cool = r.Range(0, 3), Gren = (u.Def.Category is "inf" or "recon") && wp >= 0 && u.Def.Weapons[wp].Squad ? 1 : 0 };
             s.Pace = 0.9 + r.Next() * 0.2; double l1 = r.Next(), l2 = r.Next(); s.Lag = 0.15 + l1 * l2 * 1.6; s.Nerve = r.Next(); s.OffL = (r.Next() - 0.5) * 3; s.OffB = (r.Next() - 0.5) * 3; u.Men.Add(s);
         }
+        if (w.Realistic && u.Def.Gren > 0) { int left = u.Def.Charges; for (int i = u.Men.Count - 1; i >= 0; i--) { var s = u.Men[i]; if (u.Def.Category is "inf" or "recon" && s.Weapon >= 0) { s.Gren = u.Def.Gren; if (left > 0 && World.KindOf(u.Def.Weapons[s.Weapon]) is WK.Rifle or WK.Smg) { s.Charge = 1; left--; } } } }
         u.Carriers = u.Def.Weapons.Select((_, i) => Math.Max(1, ws.Count(x => x == i))).ToArray(); Place(w, u);
     }
 
@@ -126,6 +127,7 @@ public static class Men
         if (u.Moving && !u.WasMoving) u.MoveStart = t; u.WasMoving = u.Moving;
         bool underFire = t - u.LastShotAt < 5; u.Alert = underFire || t - u.LastShotAt < 25 || u.Weapons.Any(x => x.Target >= 0) || u.State != US.Ok;
         var alive = u.Men.Where(s => s.State != SS.Dead && s.State != SS.Gone).ToList(); var fit = alive.Where(Able).ToList(); bool pinned = u.State == US.Pinned, routed = u.State == US.Routed, crew = IsCrew(u);
+        if (w.Realistic) w.PickHunters(u);
         if (!u.Moving && t >= u.CoverAt && !routed) { u.CoverAt = t + 3; FindCover(w, u, fit); }
         bool loose = u.Real && mob == "foot" && !crew; u.Arriving = false; if (loose && u.Moving && !routed && u.Path.Count == 1 && Hyp(u.Path[0].X - u.X, u.Path[0].Y - u.Y) < 13) { u.Arriving = true; if (t >= u.CoverAt) { u.CoverAt = t + 1.2; double ox = u.X, oy = u.Y; u.X = u.Path[0].X; u.Y = u.Path[0].Y; FindCover(w, u, fit); u.X = ox; u.Y = oy; } }
         if (u.Moving && !u.Arriving) foreach (var s in fit) { Release(w, s); if (s.Dig >= 0) { var wk = w.Works[s.Dig]; if (wk.Digger == s.Id) wk.Digger = 0; s.Dig = -1; } if (s.LeeId > 0) s.LeeId = 0; }
@@ -191,9 +193,10 @@ public static class Men
             else if (s.Cover >= 0) { var c = w.Cover.Points[s.Cover]; tx = c.X; ty = c.Y; }
             else if (s.LeeId > 0) (tx, ty) = w.LeeAt(w.Get(s.LeeId)!, s.LeeI);
             else (tx, ty) = lead != null ? w.FollowSlot(u, lead, i) : HaltSlot(u, i, u.Men.Count);
-            bool fp = w.Realistic && !u.Moving && s.Rescue == 0 && s.Dig < 0 && lead == null && !u.Pushing && !routed && (!crew || u.Def.Look.Kind == "atrifle") && !s.Riding && !u.Remount && u.MountId == 0 && w.FirePlace(u, s, ref tx, ref ty);
+            bool hunt = s.Hunt > 0 && w.HuntGoal(u, s, ref tx, ref ty);
+            bool fp = w.Realistic && !hunt && !u.Moving && s.Rescue == 0 && s.Dig < 0 && lead == null && !u.Pushing && !routed && (!crew || u.Def.Look.Kind == "atrifle") && !s.Riding && !u.Remount && u.MountId == 0 && w.FirePlace(u, s, ref tx, ref ty);
             // beschossen: erst hinwerfen, dann weiter; wer mitten im Sprung ist, läuft ihn zu Ende
-            if (w.Realistic && !crew && mob != "horse" && !routed && lead == null && s.LeeId == 0 && t - s.Near < 0.35 + 1.6 * (1.2 - s.Nerve) && t - s.Near > 0.18 * s.Nerve && !(s.Moving && !s.Lay && t - s.LayT < 1.2 + 3 * s.Nerve) && !(s.Cover >= 0 && !s.Moving && w.Cover.Points[s.Cover].Kind is "trench" or "house" or "wall" or "stones" or "wood" or "hauswand" or "ruin" or "wreck")) { s.Moving = false; s.Sp = 0; s.Prone = true; s.Kneel = false; if (!u.Moving && s.Cover < 0) s.Face = u.Threat; continue; }
+            if (w.Realistic && !hunt && !crew && mob != "horse" && !routed && lead == null && s.LeeId == 0 && t - s.Near < 0.35 + 1.6 * (1.2 - s.Nerve) && t - s.Near > 0.18 * s.Nerve && !(s.Moving && !s.Lay && t - s.LayT < 1.2 + 3 * s.Nerve) && !(s.Cover >= 0 && !s.Moving && w.Cover.Points[s.Cover].Kind is "trench" or "house" or "wall" or "stones" or "wood" or "hauswand" or "ruin" or "wreck")) { s.Moving = false; s.Sp = 0; s.Prone = true; s.Kneel = false; if (!u.Moving && s.Cover < 0) s.Face = u.Threat; continue; }
             double dx = tx - s.X, dy = ty - s.Y, d = Hyp(dx, dy);
             if (d < (fp ? 0.16 : w.Realistic && !s.Moving ? 0.7 : 0.4))
             {
@@ -310,13 +313,14 @@ public static class Men
         {
             if (!Able(s) || s.Weapon < 0 || s.Riding || s.Rescue != 0 || w.Realistic && (T < s.BusyT || s.Blind && !s.Moving && !IsCrew(u)) || s.Daze > T || s.Dive > T) continue; var ws = u.Weapons[s.Weapon]; var wp = ws.W;
             s.GCool = (s.GCool ?? rng.Range(0, 3)) - dt;
+            if (w.Realistic && w.CloseAssault(u, s)) continue;
             if (s.Gren > 0 && s.GCool <= 0 && !s.Moving && !u.HoldFire && wp.Squad)
             {
                 s.GCool = rng.Range(1.5, 3); var t = ws.Target >= 0 ? w.Get(ws.Target) : null;
                 if (t != null && !t.Dead && !t.Armored)
                 {
                     var (ax, ay) = RandomMan(w, t); double d = Hyp(ax - s.X, ay - s.Y);
-                    if (d < 28 && d > 6 && T - u.GrenAt > 5 && rng.Next() < 0.3) { u.GrenAt = T; double sp = 0.6 + d * 0.09, gx = ax + rng.Gauss() * sp, gy = ay + rng.Gauss() * sp; w.ThrowGrenade(u, s.X, s.Y, gx, gy); s.Gren--; s.ThrowAt = T; s.Face = Math.Atan2(ay - s.Y, ax - s.X); s.Cool = Math.Max(s.Cool, 2.5); continue; }
+                    if (d < 28 && d > 6 && T - u.GrenAt > (w.Realistic ? 3.5 : 5) && rng.Next() < (w.Realistic ? 0.45 : 0.3)) { u.GrenAt = T; double sp = 0.6 + d * 0.09, gx = ax + rng.Gauss() * sp, gy = ay + rng.Gauss() * sp; w.ThrowGrenade(u, s.X, s.Y, gx, gy); s.Gren--; s.ThrowAt = T; s.Face = Math.Atan2(ay - s.Y, ax - s.X); s.Cool = Math.Max(s.Cool, 2.5); continue; }
                 }
             }
             if (w.Realistic) { w.FireR(u, ws, s, dt); continue; }

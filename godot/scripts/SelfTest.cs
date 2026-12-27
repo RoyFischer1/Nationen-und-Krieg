@@ -100,6 +100,14 @@ public partial class SelfTest : Node
             }
             var sq = W.Units.First(u => u.Side == Nation.DE); for (int i = 0; i < 6; i++) { View(cx, cy, 0.2f, 7, 0.1f); }
         }
+        if (part is "alles" or "nahkampf")
+        {
+            // Panzer fährt an eine Gruppe heran, Männer gehen ihn mit geballten Ladungen an
+            g = Host.Start(new GameConfig { Player = Nation.PL, Seed = 41, Map = new MapOptions { Year = 1939 } }); g.Manual = true; await Frames(2); var W = g.W; double cx = 0, cy = 0; for (int k = 0; k < 9000; k++) { double x = 100 + k % 80 * 9, y = 100 + k / 80 * 9; if (Enumerable.Range(0, 9).All(q => W.Map.Clearing(x + q * 10, y, 9) && W.Map.VegAt(x + q * 10, y) < 0.3)) { cx = x; cy = y; break; } } W.StartBattle(); W.S(Nation.PL).Ai = W.S(Nation.DE).Ai = false; foreach (var o in W.Units.ToList()) o.Dead = true; g.Frame(0.05);
+            g.SetAuto(Nation.DE, false); var sq = W.Spawn(Sim.Data.ById("pl_druzyna"), Nation.PL, cx, cy); var pz = W.Spawn(Sim.Data.ById("de_pz4"), Nation.DE, cx + 62, cy + 3); pz.HoldFire = true; pz.Heading = pz.Aim = Math.PI; foreach (var ws in pz.Weapons) ws.Aim = Math.PI; W.OrderMove(new[] { pz }, cx + 24, cy + 2); int shots = 0; double lastT = -9; int n0 = W.Grenades.Count, thrown = 0; View(cx + 20, cy, 0.6f, 16, 0.12f);
+            for (int i = 0; i < 1400 && shots < 7; i++) { foreach (var e in W.Units) e.Visible[0] = e.Visible[1] = true; g.Frame(0.05); bool th = sq.Men.Any(m => W.Time - m.ThrowAt is > 0.30 and < 0.36), boom = W.FxList.Any(f => f.Kind == "boom" && W.Time - f.T0 is > 0.05 and < 0.11), hunt = sq.Men.Any(m => m.Hunt > 0 && m.Moving); if (th) thrown++; if (th || boom || hunt && W.Time - lastT > 3) { lastT = W.Time; var h = sq.Men.FirstOrDefault(m => m.Hunt > 0 || W.Time - m.ThrowAt < 1.2); if (h != null) View((h.X * 2 + pz.X) / 3, (h.Y * 2 + pz.Y) / 3, 0.8f, 11f, 0.12f); await Snap($"nah_{shots++}_{(th ? "wurf" : boom ? "knall" : "sprung")}"); } }
+            GD.Print($"Gruppe {sq.X - cx:0},{sq.Y - cy:0} {sq.State} Supp {sq.Supp:0} Ladungen {World.ChargesLeft(sq)} Panzer {pz.X - cx:0},{pz.Y - cy:0} Abstand; Jäger {sq.Men.Count(m => m.Hunt > 0)} Phase {W.Phase} t {W.Time:0}"); GD.Print($"Nahkampf: {thrown} Würfe, Panzer Zustand {pz.Ratio * 100:0} %, unbeweglich {W.Time < pz.ImmobUntil}, tot {pz.Dead}");
+        }
         if (part is "alles" or "waffen")
         {
             // jede Bordwaffe aus ihrem eigenen Rohr; Luken auf und zu
