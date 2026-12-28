@@ -383,3 +383,17 @@ tests         automatische Tests inkl. KI-gegen-KI-Stichprobe
 - **Fahrzeuge:** wer dreimal an derselben Ecke hängen bleibt, kommt nach kurzer Zeit frei (`Unit.Slip`, `Tow.Slip`).
 - **Menü:** nur das Kriegsjahr, darunter die Einheiten beider Seiten in diesem Jahr. Voreinstellung ohne Fluss.
 - **Tests:** `--teil=haus`, `gang`, `schaufel`, `zug`, `dinge`, `geschuetze`, `ohnefluss`.
+
+## 0.38
+
+- **Italien:** `italien.py` (L3 mit längerem Heck, mit Solothurn, als Flammpanzer; L6/40, M11/39, Semovente 75/18, AB40, Schlepper Breda 41) und `autocannoni.py` (90/53 auf Lancia 3Ro, 20/65 auf SPA 38R, 65/17 auf Morris CS8). Die Stückzahl von Fahrzeugen und Geschützen ist nirgends mehr begrenzt, nur Spezialtrupps haben eine Obergrenze; 8,8 und 90/53 sind dafür teuer.
+- **Geschütz auf Lastwagen** (`Sim/Deck.cs`, `Pritsche.cs`): Feld `deck` = Männer am Geschütz. Schuss nur im Stand und nach der Rüstzeit (`setup`), einzelne Männer fallen aus und werden bei eigenen Orten ersetzt.
+- **Frankreich:** Char B1 bis und SOMUA neu nach Fotos (`franz.py`).
+- **Luken:** Kommandanten sitzen an der Luke des jeweiligen Modells (`hatch`), bei den APX-Türmen auf der Hecktür.
+- **Zielen:** `World.TakeAim` dreht die Waffe zum Ziel, hält sie kurz ruhig, erst dann fällt der Schuss; danach wird repetiert.
+- **Gespanne** weichen einander aus (`ApartTows`, `FreeGoal`).
+- **Bild:** Bäume und Sträucher aus Blattkarten (`Baum.cs`, Atlas aus `tools/pflanzen/blaetter.py`), Werkstoff-Shader für Requisiten (`ding.gdshader`, Werkstoff in COLOR.a), Dachdeckung (`dach.gdshader`), Flammen (`flamme.gdshader`).
+- **Statistik** (`Statistik.cs`, Taste O): Verluste, Versorgung, Verlauf. Ausgaben und Feldstärke des Gegners erst nach dem Gefecht.
+- **KI** (`Sim/AiRoles.cs`): Panzer führen (`Spearhead`), Schützen folgen (`Behind`), Pak, Flak und weiche Fahrzeuge suchen Feuerstellungen (`Emplace`, `Rate`), die den Anmarschweg überblicken. Vergleich mit der alten KI: `KIALT=DE|PL` in `tools/simtest`; 32 Gefechte 19 zu 13, Verluste 36 000 gegen 58 000.
+- **Ohne Fluss** eigener Nachschubfaktor je Paarung (`Armies.Dry`).
+- **Tests:** `--teil=luken`, `flamme`, `zielen`, `gedraenge`, `baeume`, `pritsche`, `statistik`, `kaufit`.

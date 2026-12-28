@@ -26,7 +26,7 @@ public partial class Ai
                 if (c.Path.Count == 0) w.OrderMove(new[] { c }, t.Dest.X, t.Dest.Y); continue;
             }
             if (c.Load.Count > 0) { w.OrderUnload(new[] { c }); continue; }
-            var best = own.Where(u => u.MountId == 0 && u.FollowId == 0 && u.State == US.Ok && !w.IsEngineer(u) && u.Path.Count > 0 && w.Time - u.LastShotAt > 20 && Hyp(u.X - c.X, u.Y - c.Y) < 170 && Rest(u) > 330 && w.CannotMount(u, c) == null && !u.Limbered).OrderBy(u => Hyp(u.X - c.X, u.Y - c.Y)).FirstOrDefault();
+            var best = foe < 440 ? null : own.Where(u => u.MountId == 0 && u.FollowId == 0 && u.State == US.Ok && !w.IsEngineer(u) && u.Path.Count > 0 && w.Time - u.LastShotAt > 20 && Hyp(u.X - c.X, u.Y - c.Y) < 170 && Rest(u) > 330 && w.CannotMount(u, c) == null && !u.Limbered).OrderBy(u => Hyp(u.X - c.X, u.Y - c.Y)).FirstOrDefault();
             if (best != null) { var d = best.Path[^1]; var tr = new Trip { Unit = best.Id, Dest = d, Since = w.Time, Task = best.Ai.Task, Until = best.Ai.Until }; if (w.OrderMount(new[] { best }, c) > 0) { trips[c.Id] = tr; continue; } }
             if (c.Path.Count == 0 && (Hyp(c.X - hq.X, c.Y - hq.Y) > 190 || foe < 300)) { double a = w.Rng.Range(0, 6.28); w.OrderMove(new[] { c }, hq.X + Math.Cos(a) * 60, hq.Y + Math.Sin(a) * 60); c.Reverse = false; }
         }
