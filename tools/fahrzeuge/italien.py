@@ -167,7 +167,7 @@ def it_breda():
     k.skin(ring, PLANE, False, True, (False, False), 60); k.skin([[(x, y * .985, z - .02) for x, y, z in q] for q in ring[::-1]], shade(PLANE, .55), False, True, (False, False), 60); k.quad((-2.50, -1.04, 1.93), (-2.50, 1.04, 1.93), (-2.50, .96, 2.38), (-2.50, -.96, 2.38), V(-1, 0, 0), PLANE); [k.rod((x, s * 1.0, 1.44), (x, s * 1.0, 2.20), .018, STEEL, 7) for x in (.84, .02, -.84) for s in (-1, 1)]
     k.reifen((-.98, .0, 1.12), .01, .01) if False else None; k.lathe((-2.40, -.30, 1.10), Y, [(.13, 0), (.13, .04), (.08, .05), (.08, .55), (.13, .56), (.13, .60)], 20, STEEL); k.rod((-2.50, 0, .92), (-2.78, 0, .92), .05, STEEL); k.lathe((-2.78, 0, .86), Z, [(.07, 0), (.07, .12), (0, .13)], 12, STEEL); f.meta['hook'] = [-2.78, .92]; f.meta['open'] = True
     f.meta['seats'] = [[.55, .48, 1.50], [.55, -.48, 1.50]] + [[-.42, y, 1.50] for y in (.56, 0, -.56)] + [[-1.30 - .55 * i, s * .70, 1.52, 1.571 * -s] for i in range(2) for s in (-1, 1)]; return f
-ALLE = [it_l3, it_l3s, it_l3f, it_l6, it_m11, it_semo, it_ab40, it_breda]
+ALLE = [it_ab40]  # L3, L6, M11, Semovente und Breda stehen in italien2.py
 if __name__ == '__main__':
     import sys; ims = []
     for fn in ALLE:

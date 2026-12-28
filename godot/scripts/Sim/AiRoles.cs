@@ -19,7 +19,7 @@ public partial class Ai
     /// <summary>dünne Haut: Geschütze, schwere Waffen, Lastwagen mit Geschütz, offene Selbstfahrlafetten, Spähwagen</summary>
     static bool Soft(Unit u) => u.Def.Deck > 0 || Men.IsCrew(u) || u.Def.Category is "at" or "sup" or "recon" or "fuehr" || u.Armored && Dick(u) < 12;
     /// <summary>bekommt eine Feuerstellung statt eines Platzes in der Angriffswelle</summary>
-    static bool Fires(Unit u) => !u.Def.Command && (u.Def.Category is "at" or "sup" || u.Def.Deck > 0 || u.Armored && u.Def.Category == "tank" && !Lead(u));
+    static bool Fires(Unit u) => !u.Def.Command && (u.Def.Category is "at" or "sup" || u.Def.Deck > 0 || u.Armored && u.Def.Category == "tank" && (!Lead(u) || u.Ratio < 0.4));
 
     // ------------------------------------------------------------ Feuerstellungen
 
@@ -94,7 +94,7 @@ public partial class Ai
     /// <summary>Panzer führen: sie dürfen vor den Schützen fahren, warten aber, wenn der Abstand zu gross wird</summary>
     void Spearhead(Unit u, List<Unit> own, Zone z)
     {
-        string zid = z.Id; double Dz(Unit p) => Hyp(p.X - z.Site.X, p.Y - z.Site.Y); double lead = 1e9; foreach (var o in own) if (!o.Armored && o.Def.Category == "inf" && o.Ai.Task == "attack:" + zid && o.State != US.Routed) lead = Math.Min(lead, Dz(o)); double me = Dz(u); if (lead > 1e8) { if (me < 120 && u.Path.Count > 0) u.HaltUntil = Math.Max(u.HaltUntil, w.Time + 2.5); return; }
+        string zid = z.Id; double Dz(Unit p) => Hyp(p.X - z.Site.X, p.Y - z.Site.Y); double lead = 1e9; foreach (var o in own) if (!o.Armored && o.Def.Category == "inf" && o.Ai.Task == "attack:" + zid && o.State != US.Routed) lead = Math.Min(lead, Dz(o)); double me = Dz(u); if (lead > 1e8) { if (Klug && Nahlage(u, own) > 1.1) { if (u.Path.Count == 0 && me > 24 && w.Time - u.FollowAt > 6) { u.FollowAt = w.Time; double a = w.Rng.Range(0, Math.PI * 2); Go(u, z.Site.X + Math.Cos(a) * 14, z.Site.Y + Math.Sin(a) * 14); } return; } if (me < 120 && u.Path.Count > 0) u.HaltUntil = Math.Max(u.HaltUntil, w.Time + 2.5); return; }
         if (u.Path.Count > 0 && me < lead - 55 && me < 380) u.HaltUntil = Math.Max(u.HaltUntil, w.Time + 2.2); else if (u.Path.Count == 0 && me > Math.Max(38, lead - 12) && w.Time - u.FollowAt > 6) { u.FollowAt = w.Time; double a = w.Rng.Range(0, Math.PI * 2), d = me > 150 ? 35 : 18; Go(u, z.Site.X + Math.Cos(a) * d, z.Site.Y + Math.Sin(a) * d); }
     }
     /// <summary>Schützen im Angriff bleiben hinter dem führenden Panzer, bis der Einbruch bevorsteht</summary>

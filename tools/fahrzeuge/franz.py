@@ -3,14 +3,14 @@ from fremd import *
 from matilda import _rund, _schnitt, _streifen
 import cv2
 FRN = (0.098, 0.110, 0.055, 1)
-def turm(f, pos, q=1.0, h=.62, lang=1.20, r=.032):
+def turm(f, pos, q=1.0, h=.62, lang=1.20, r=.032, offen=False):
     """APX-Gussturm: vorn die kantige Rohrwiege, links davon die MG-Kugel, geneigte Wände, runde Kuppel mit Sehkästen, Tür im Heck"""
     t = f.turm; f.meta['turret'] = pos; U = f.paint; pl_ = _rund([(.62, .27), (.40, .57), (-.30, .62), (-.66, .47), (-.80, .20), (-.80, -.20), (-.66, -.47), (-.30, -.62), (.40, -.57), (.62, -.27)], .22, 6); pl_ = [(x * q, y * q) for x, y in pl_]
     t.lathe((0, 0, -.05), Z, [(.60 * q, 0), (.60 * q, .07)], 48, DARK)
     # Wände: unten ein kurzer senkrechter Fuss, dann nach innen geneigt, Dachkante gerundet
     t.skin([[(-.06 + (x + .06) * a, y * b, z) for x, y in pl_] for z, a, b in ((.0, .965, .965), (.035, 1.0, 1.0), (.10, .995, .995), (h * .45, .915, .885), (h * .80, .825, .765), (h * .90, .780, .710), (h * .965, .71, .63), (h, .57, .50))], None, True, True, (True, True), sharp=36)
     # Kuppel, leicht nach links versetzt
-    cx, cy, cr = -.12, -.03, .265; t.skin([[(cx + cr * a * math.cos(w) * (1.06 if abs(math.sin(w)) < .8 else 1), cy + cr * a * math.sin(w), h - .03 + z) for w in np.linspace(0, 6.2832, 25)[:-1]] for z, a in ((0, 1.10), (.045, 1.08), (.055, 1.0), (.165, .93), (.215, .80), (.245, .56), (.255, .25))], None, True, True, (True, True), sharp=40)
+    cx, cy, cr = -.12, -.03, .265; t.skin([[(cx + cr * a * math.cos(w) * (1.06 if abs(math.sin(w)) < .8 else 1), cy + cr * a * math.sin(w), h - .03 + z) for w in np.linspace(0, 6.2832, 25)[:-1]] for z, a in (((0, 1.10), (.045, 1.08), (.055, 1.0), (.155, .97), (.180, .95), (.190, .90)) if offen else ((0, 1.10), (.045, 1.08), (.055, 1.0), (.165, .93), (.215, .80), (.245, .56), (.255, .25)))], None, True, True, (True, True), sharp=40)
     for w, b in ((0, .11), (2.05, .085), (-2.05, .085)): c, s = math.cos(w), math.sin(w); K = t.frame((cx + c * cr * .97, cy + s * cr * .97, h + .075), (-s, c, 0), V(-c * .25, -s * .25, 1)); K.n = norm(V(c, s, .25)); K.box(-b, b, -.045, .045, -.03, .045, None, .010); K.box(-b * .72, b * .72, -.008, .008, .040, .047, DARK, 0)
     # Seiten: Tür links hinten, Sehklappen, Hebeösen, Gussnaht
     for s in (-1, 1):
@@ -19,6 +19,8 @@ def turm(f, pos, q=1.0, h=.62, lang=1.20, r=.032):
         S.seh(0, .05, .17, .085, .032); S.haft = False; G = quer(t.frame((.16 * q, s * .600 * q, h * .46), norm(V(-s * .97, .10, 0)), V(0, -s * .16, .5)), s); G.haft = True; G.seh(0, 0, .15, .075, .030); G.haft = False
         for x, z in ((.30, .10), (-.46, .10)): t.tube([(x - .03, s * .60 * q, z), (x - .03, s * .645 * q, z + .02), (x + .03, s * .645 * q, z + .02), (x + .03, s * .60 * q, z)], .010, STEEL, 6)
     hx = -.80 * q + .035; f.meta['luke'] = [round(hx - .01, 3), 0, .13, .255, 'heck']; f.meta['hatch'] = (hx + .15, 0, .42); H = t.frame((hx + .005, 0, .28), -Y, V(.10, 0, .5)); H.n = norm(V(-1, 0, .20)); H.haft = True; H.rahmen(-.275, .275, -.17, .19, .018, .010); H.haft = False
+    if offen:  # Kuppel mit zwei seitlichen Klappdeckeln: der Kommandant steht darin
+        H.haft = True; H.luke(-.24, .24, -.14, .16, .014, 0); H.haft = False; zk = h - .03 + .190; t.lathe((cx, cy, zk - .012), Z, [(cr * .95, 0), (cr * .95, .018), (cr * .84, .018), (cr * .84, .002)], 30); [t.box(cx - .06, cx + .06, cy + s * cr * .97 - .02, cy + s * cr * .97 + .02, zk - .05, zk + .012, None, .005) for s in (-1, 1)]; f.meta['luke'] = [cx, cy, round(zk + .004, 3), .215, 'zwei']; f.meta['hatch'] = (cx, cy, zk + .02)
     # Rohrwiege: Kasten mit gerundeter Oberkante und vier Schrauben; daneben die MG-Blende als halbe Kugel
     g = f.rohr; f.meta['gun'] = (.56 * q, .06, h * .47); g.prism([(-.10, -.17), (.20, -.17), (.255, -.10), (.265, .06), (.225, .155), (.12, .205), (-.10, .215)], -.165, .165, None, .022); [g.lathe((.262, y, z), X, [(.017, 0), (.017, .010), (0, .013)], 8, DARK) for y in (-.105, .105) for z in (-.095, .035)]
     g.lathe((.25, 0, -.015), X, [(.095, 0), (.095, .025), (.072, .040), (.070, .10), (.052, .12), (.047, .125), (r * 1.18, lang * .72), (r, lang * .74), (r, lang - .075), (r * 1.28, lang - .07), (r * 1.28, lang), (r * .68, lang), (r * .68, lang - .10), (0, lang - .10)], 22)
@@ -119,7 +121,7 @@ def fr_s35():
     k.hull([(x, s * y, z) for s in (-1, 1) for x, y, z in ((-.86, .58, 1.55), (-.90, .56, 1.69), (-1.92, .54, 1.60), (-2.02, .56, 1.45), (-2.02, .56, 1.40), (-.86, .58, 1.45))], None, .014); D = k.frame((-1.41, 0, 1.650), V(1, 0, .088), Y); D.n = norm(V(-.088, 0, 1)); D.haft = True; D.gitter(-.42, .42, -.50, -.03, 13, .034); D.gitter(-.42, .42, .03, .50, 13, .034); D.haft = False; D2 = k.frame((-.62, 0, 1.585), X, Y); D2.luke(-.18, .14, -.40, -.02, .018); D2.luke(-.18, .14, .02, .40, .018)
     k.topf((-2.14, .52, 1.52), (-2.14, -.34, 1.52), .085); k.rod((-2.14, -.34, 1.52), (-2.16, -.60, 1.50), .042, RUST, 12); k.rod((-1.95, .50, 1.44), (-2.14, .55, 1.52), .040, RUST, 10); werk(k, .99, 1.10, -.9, .9); kasten(k, .55, 1.12, .80, 1.02, 1.12, 1.27)
     k.antenne((-1.0, -.62, 1.50), 1.9); R = k.frame((-2.43, 0, .92), Y, V(0, 0, 1)); R.n = V(-1, 0, 0); R.box(-.34, .34, -.14, .12, -.02, .025, None, .015); R.bolts((-.30, .09), (.30, .09), 6, .014); [schaekel(k, -2.42, y, .62, -.05) for y in (-.44, .44)]; f.meta['hook'] = [-2.62, .62]
-    turm(f, (.30, 0, 1.63), 1.0, .64, 1.02, .031); return f
+    turm(f, (.30, 0, 1.63), 1.0, .64, 1.02, .031, True); return f
 if __name__ == '__main__':
     import sys
     for fn, bild in ((fr_b1, '800d9d94'), (fr_s35, 'befdde3b')):

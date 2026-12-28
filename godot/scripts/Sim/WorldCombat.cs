@@ -172,7 +172,7 @@ public partial class World
             t.Visible[(int)side] = seen; if (seen) t.LastSeen[(int)side] = new Pt(t.X, t.Y);
         }
     }
-    double Effectiveness(Weapon w, Unit s, Unit t, double d) { if (t.Armored) return ApOf(w, t.Side, d) * (1 - 0.35 * d / w.Range) >= FacingArmor(s.X, s.Y, t) ? w.Dmg / t.Def.Strength : 0; return w.He * (w.Squad ? s.Ratio : 1) + w.Supp * 0.02; }
+    double Effectiveness(Weapon w, Unit s, Unit t, double d) { if (t.Armored) return (w.Heat ? w.Ap : ApOf(w, t.Side, d) * (1 - 0.35 * d / w.Range)) >= FacingArmor(s.X, s.Y, t) ? w.Dmg / t.Def.Strength : 0; return w.He * (w.Squad ? s.Ratio : 1) + w.Supp * 0.02; }
     static double FacingArmor(double sx, double sy, Unit t) => Math.Abs(AngleDiff(Math.Atan2(sy - t.Y, sx - t.X), t.Heading)) < Math.PI / 4 ? t.Def.ArmorFront : t.Def.ArmorSide;
     void UpdateTargets()
     {
@@ -241,7 +241,7 @@ public partial class World
         }
         else
         {
-            u.SetupLeft = Math.Max(0, u.SetupLeft - dt); if (tracked && u.V < 0.3) { Unit? t = null; foreach (var ws in u.Weapons) if (ws.Target >= 0) { t = Get(ws.Target); break; } if (t != null) turnWant = Math.Atan2(t.Y - u.Y, t.X - u.X); else if (Realistic && u.Face is double f && Math.Abs(AngleDiff(f, u.Heading)) > 0.02) turnWant = f; }
+            u.SetupLeft = Math.Max(0, u.SetupLeft - dt); if (tracked && u.V < 0.3) { Unit? t = null; foreach (var ws in u.Weapons) if (ws.Target >= 0) { t = Get(ws.Target); break; } t ??= HullGunTarget(u); if (t != null) turnWant = Math.Atan2(t.Y - u.Y, t.X - u.X); else if (Realistic && u.Face is double f && Math.Abs(AngleDiff(f, u.Heading)) > 0.02) turnWant = f; }
         }
         if (Realistic && u.Armored && dr.Turret == 0 && u.Path.Count > 0 && (Time < u.HaltUntil || vt < 0.1)) foreach (var ws in u.Weapons) if (ws.Target >= 0 && Get(ws.Target) is { } ht) { turnWant = Math.Atan2(ht.Y - u.Y, ht.X - u.X); break; }
         var me = Collide.Of(u);
@@ -388,6 +388,12 @@ public partial class World
     public bool AimedAt(Unit u, double x, double y) { if (GunLaid(u) && u.Def.Look.Kind == "mg") return !u.Moving && Math.Abs(AngleDiff(Math.Atan2(y - u.Y, x - u.X), u.Aim)) < 0.05; var dr = u.Def.Drive; bool gun = Men.IsCrew(u) && dr.Arc != null; if (!u.Armored && !gun) return true; if (gun && (u.Shifting || u.Limbered || u.LimberLeft > 0)) return false; return Math.Abs(AngleDiff(Math.Atan2(y - u.Y, x - u.X), u.Aim)) < (u.Armored && dr.Turret == 0 && !Realistic ? 0.3 : 0.05); }
     /// <summary>Schwenkbereich einer Bugwaffe (TKS: rund 24 Grad je Seite)</summary>
     public const double HullArc = 0.42;
+    /// <summary>Kanone im Bug, während der Turm nur MG trägt oder nichts ausrichtet: die Wanne dreht sich zum Panzer, den sie durchschlagen kann (M11, Char B1)</summary>
+    Unit? HullGunTarget(Unit u)
+    {
+        if (!Realistic) return null; Weapon? g = null; foreach (var w in u.Def.Weapons) if (w.Sitz == "bug" && w.Ap >= 20) g = w; if (g == null) return null; Unit? best = null; double bd = g.Range;
+        foreach (var t in Units) { if (t.Side == u.Side || t.Dead || !t.Armored || !t.Visible[(int)u.Side]) continue; double d = Hyp(t.X - u.X, t.Y - u.Y); if (d < bd && Effectiveness(g, u, t, d) > 0 && Los(u, t)) { bd = d; best = t; } } return best;
+    }
     void FireVehicle(Unit u, double dt)
     {
         if (u.State == US.Routed) return;

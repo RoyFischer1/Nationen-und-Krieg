@@ -2,6 +2,7 @@
 from italien import *
 from italien import _rund, neu, neun, cv2
 MESS = (0.33, 0.215, 0.070, .5); GESCH = (0.050, 0.052, 0.040, .5); KISTE = (0.105, 0.098, 0.055, 1); KANIST = (0.115, 0.100, 0.060, 1); GLAS = (0.080, 0.098, 0.100, .5); SITZ = (0.082, 0.056, 0.036, 1); BRETT = (0.140, 0.108, 0.066); LICHT = (0.20, 0.02, 0.015, .5)
+KEINE_SCHEIBE = False
 def bogen(b, z0, z1, r=.12, n=6, w=.0): return _rund([(-b, z0), (b, z0), (b - w, z1), (-b + w, z1)], r, n)
 def ring(x, P): return [(x, y, z) for y, z in P]
 def rohrring(k, c, ax, R, r, col, n=26): """Reifen aus Rundstahl (Lenkrad, Handrad)"""; ax = norm(V(*ax)); a = norm(np.cross(ax, V(0, 0, 1) if abs(ax[2]) < .9 else V(1, 0, 0))); b = np.cross(ax, a); k.tube([V(*c) + R * (a * math.cos(t) + b * math.sin(t)) for t in np.linspace(0, 6.2832, n + 1)[:-1]], r, col, 6, True); return a, b
@@ -74,9 +75,10 @@ def wagen(id, m):
     k.box(xi - .10, xi - .055, -B + .04, B - .04, zo - .26, zo - .03, (0.09, .08, .05, 1), .012); [k.lathe((xi - .10, y, zo - .14), -X, [(.042, 0), (.042, .012), (.034, .014), (0, .014)], 14, BLACK) for y in (.18, .29, -.05)]
     zs_ = zu + .40; [polster(k, xk + .36, y, zs_, B * .84) for y in (-B * .47, B * .47)]; yl = B * .47; ax = V(-.80, 0, .60); c = V(xi - .36, yl, zs_ + .31); rohrring(k, c, ax, .20, .013, DARK); a_, b_ = norm(np.cross(ax, Z)), None; b_ = norm(np.cross(ax, a_)); [k.rod(c, c + .195 * (a_ * math.cos(t) + b_ * math.sin(t)), .008, STEEL, 5) for t in (.5, 2.6, 4.7)]; k.rod(c, (xi - .02, yl, zu + .10), .018, DARK, 8); [k.rod((xi - .42, y, zu), (xi - .50, y, zu + .42), .011, STEEL, 6) for y in (.04, -.04)]; [k.ball((xi - .50, y, zu + .43), .022, BLACK, 8) for y in (.04, -.04)]
     # Windschutzscheibe nach vorn auf die Haube geklappt, wie in der Wüste üblich
-    W = k.frame((xi + .015, 0, zo + .02), Y, norm(V(xc + .32 - xi, 0, .055))); W.n = W.n if W.n[2] > 0 else -W.n
-    for s in (-1, 1): e = B * .47; W.box(s * e - e + .035, s * e + e - .035, .035, .40, .004, .010, GLAS, 0); W.rahmen(s * e - e + .012, s * e + e - .012, .010, .425, .026, .020); W.box(s * (2 * e - .06) - .02, s * (2 * e - .06) + .02, -.03, .03, -.02, .028, STEEL, .004)
-    [k.rod((xi + .01, s * (B - .03), zo - .02), (xi + .01, s * (B - .03), zo + .10), .014, STEEL, 7) for s in (-1, 1)]; k.lathe((xi - .02, -B - .10, zo + .16), V(-1, 0, 0), [(.0, 0), (.07, .004), (.075, .012), (.068, .016), (0, .016)], 16, GLAS); k.rod((xi - .01, -B + .01, zo - .02), (xi - .01, -B - .10, zo + .16), .008, STEEL, 6)
+    if not KEINE_SCHEIBE:
+        W = k.frame((xi + .015, 0, zo + .02), Y, norm(V(xc + .32 - xi, 0, .055))); W.n = W.n if W.n[2] > 0 else -W.n
+        for s in (-1, 1): e = B * .47; W.box(s * e - e + .035, s * e + e - .035, .035, .40, .004, .010, GLAS, 0); W.rahmen(s * e - e + .012, s * e + e - .012, .010, .425, .026, .020); W.box(s * (2 * e - .06) - .02, s * (2 * e - .06) + .02, -.03, .03, -.02, .028, STEEL, .004)
+        [k.rod((xi + .01, s * (B - .03), zo - .02), (xi + .01, s * (B - .03), zo + .10), .014, STEEL, 7) for s in (-1, 1)]; k.lathe((xi - .02, -B - .10, zo + .16), V(-1, 0, 0), [(.0, 0), (.07, .004), (.075, .012), (.068, .016), (0, .016)], 16, GLAS); k.rod((xi - .01, -B + .01, zo - .02), (xi - .01, -B - .10, zo + .16), .008, STEEL, 6)
     f.meta['open'] = True; f.meta['seats'] = [[xk + .38, yl, zs_ + .02]]; f.meta['beifahrer'] = [xk + .38, -yl, zs_ + .02]; k.rod((xhi + .7, m['rb'] + .12, zr - .16), (m['hinten'] + .1, m['rb'] + .12, zr - .16), .030, RUST, 9); k.lathe((xhi + 1.5, m['rb'] + .12, zr - .16), -X, [(.03, 0), (.085, .04), (.085, .55), (.03, .60)], 16, RUST)
     return f, k
 GRAU_ = (0.115, 0.105, 0.070, 1)

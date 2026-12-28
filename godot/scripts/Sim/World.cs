@@ -303,8 +303,20 @@ public partial class World
             else { b.Capture = Math.Max(0, b.Capture - dt * 2); if (b.Capture == 0) b.CapBy = null; }
         }
     }
+    readonly Dictionary<string, double> stocked = new();
+    /// <summary>Nachschub ohne Fahrzeuge: Jeder gehaltene Ort bringt laufend Versorgung und füllt alle 50 s Munition nach. Steht der Feind am Ort, stockt beides</summary>
+    void Flow(double dt)
+    {
+        foreach (var z in Map.Zones)
+        {
+            if (z.Owner is not Nation n || z.Base is { Capture: > 0 }) continue; double p = Rules.LorryLoad / Rules.LorryEvery * dt; S(n).Points += p; S(n).Earned += p;
+            double t = stocked.GetValueOrDefault(z.Id, Rules.LorryEvery * 0.5) - dt; if (t > 0) { stocked[z.Id] = t; continue; } stocked[z.Id] = Rules.LorryEvery;
+            foreach (var o in Units) { if (o.Side != n || Hyp(o.X - z.Site.X, o.Y - z.Site.Y) > 200) continue; foreach (var ws in o.Weapons) if (ws.W.Ammo is double am) ws.Ammo = Math.Min(am, ws.Ammo + Math.Ceiling(am / 3)); }
+        }
+    }
     void Logistics(double dt)
     {
+        if (Realistic) { Flow(dt); return; }
         foreach (var z in Map.Zones)
         {
             if (z.Owner is not Nation n) continue; string key = z.Id + n; double t = lorryTimers.GetValueOrDefault(key, Rules.LorryEvery * 0.3) - dt; if (t > 0) { lorryTimers[key] = t; continue; } lorryTimers[key] = Rules.LorryEvery;
