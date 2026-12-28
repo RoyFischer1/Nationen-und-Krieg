@@ -14,7 +14,7 @@ S = {
     'it_l3': dict(farbe=IT), 'it_m13': dict(farbe=IT, rohr=.78, mg=[(1, 1.40, .30, 1.37, .34), (1, 1.40, .43, 1.37, .34), (3, .16, -.17, 0, .36)]), 'it_m14': dict(farbe=IT, rohr=.78, mg=[(1, 1.40, .30, 1.37, .34), (1, 1.40, .43, 1.37, .34), (3, .16, -.17, 0, .36)]),
     'fr_truck': dict(farbe=FR), 'uk_truck': dict(farbe=UK), 'it_truck': dict(farbe=IT), 'uk_moto': dict(farbe=UK, offen=True), 'it_moto': dict(farbe=IT, offen=True), 'it_tl37': dict(farbe=IT, offen=True), 'fr_w15': dict(farbe=FR, offen=True), 'uk_dingo': dict(farbe=UK, offen=True),
 }
-ALS = {'pl_ft': ('fr_ft', PL_), 'pl_r35': ('fr_r35', PL_), 'pl_hotchkiss': ('fr_h35', PL_), 'pl_fr_r35': ('fr_r35', FR), 'pl_fr_r40': ('fr_r40', FR), 'pl_uk_val': ('uk_val', UK), 'fr_lkw': ('fr_truck', FR), 'uk_lkw': ('uk_truck', UK), 'it_lkw': ('it_truck', IT), 'fr_lkw_offen': ('fr_truck', FR), 'uk_lkw_offen': ('uk_truck', UK), 'it_lkw_offen': ('it_truck', IT)}
+ALS = {'pl_ft': ('fr_ft', PL_), 'it_f3000': ('fr_ft', IT), 'pl_r35': ('fr_r35', PL_), 'pl_hotchkiss': ('fr_h35', PL_), 'pl_fr_r35': ('fr_r35', FR), 'pl_fr_r40': ('fr_r40', FR), 'pl_uk_val': ('uk_val', UK), 'fr_lkw': ('fr_truck', FR), 'uk_lkw': ('uk_truck', UK), 'it_lkw': ('it_truck', IT), 'fr_lkw_offen': ('fr_truck', FR), 'uk_lkw_offen': ('uk_truck', UK), 'it_lkw_offen': ('it_truck', IT)}
 PRITSCHE = {'fr_truck': (-3.45, .85, 1.20), 'uk_truck': (-3.0, .95, 1.19), 'it_truck': (-3.0, 1.2, 1.18)}
 def baue(id, neu=None, farbe=None):
     o = S[id]; j, nets = lies(id); farbe = farbe or o['farbe']; f = Fahrzeug(neu or id, farbe); f.meta['paint'] = [round(c, 4) for c in farbe[:3]]
@@ -70,7 +70,7 @@ def fertig(id, neu=None, farbe=None):
         f.meta['seats'] = [[x1 - .42 - .55 * i, s * .72, z + .46, 1.571 * -s] for i in range(5) for s in (-1, 1) if x1 - .42 - .55 * i > x0 + .3]; f.meta['open'] = True
     return f
 if __name__ == '__main__':
-    a = sys.argv[1:]; L = [q for q in S if q not in ('it_tl37', 'fr_w15', 'uk_dingo') and not q.endswith('truck')] + list(ALS); L = a or L; ims = []
+    a = sys.argv[1:]; L = [q for q in S if q not in ('it_l3', 'fr_s35', 'it_tl37', 'fr_w15', 'uk_dingo') and not q.endswith('truck')] + list(ALS); L = a or L; ims = []
     for q in L:
         v = ALS.get(q); f = fertig(v[0], q, v[1]) if v else fertig(q); f.verschatten(); n = f.schreiben(neun.ORT); print(q, 'Dreiecke', n, 'kB', os.path.getsize(os.path.join(neun.ORT, q + '.mdl')) // 1000, 'luke', f.meta.get('luke'), 'mündung', f.meta.get('muzzle'), flush=True)
         if not v or 'lkw' in q: ims += [f.bild(None, yaw=y, dist=max(6.0, 1.6 * max(abs(e) for e in f.szene()[0][:, 0]) * 2 * .95), W=760, H=470) for y in (-.65, 2.6)]

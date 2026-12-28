@@ -25,7 +25,7 @@ public class MeshKit
     {
         // Godot: Vorderseite im Uhrzeigersinn
         if ((b - a).Cross(d - a).Dot(na + nb + nd) > 0) { (b, d) = (d, b); (nb, nd) = (nd, nb); }
-        v.Add(a); v.Add(b); v.Add(d); n.Add(na); n.Add(nb); n.Add(nd);
+        if (Werk > 0) col.A = Werk; v.Add(a); v.Add(b); v.Add(d); n.Add(na); n.Add(nb); n.Add(nd);
         for (int i = 0; i < 3; i++) { c.Add(col); uv.Add(Tag); }
     }
 
@@ -112,8 +112,8 @@ public class MeshKit
 
     public void Box(double x0, double x1, double y0, double y1, double h0, double h1, Color col, double bevel = 0.008)
     {
-        double b = Math.Min(bevel, Math.Min(Math.Abs(x1 - x0), Math.Abs(h1 - h0)) * 0.3);
-        Extrude(new Vector2[] { new((float)x0, (float)h0), new((float)x1, (float)h0), new((float)x1, (float)h1), new((float)x0, (float)h1) }, y0, y1, col, b);
+        double b = Math.Min(bevel, Math.Min(Math.Abs(x1 - x0), Math.Abs(h1 - h0)) * 0.3); int m0 = v.Count;
+        Extrude(new Vector2[] { new((float)x0, (float)h0), new((float)x1, (float)h0), new((float)x1, (float)h1), new((float)x0, (float)h1) }, y0, y1, col, b); double lx = Math.Abs(x1 - x0), ly = Math.Abs(y1 - y0), lz = Math.Abs(h1 - h0); Maser(m0, P(x0, y0, h0), lx >= ly && lx >= lz ? Vector3.Right : ly >= lz ? Vector3.Back : Vector3.Up);
     }
 
     /// <summary>Drehkörper um die Achse o + a·t; Profil (Radius, t) von der Achse über aussen zurück zur Achse</summary>
@@ -147,7 +147,7 @@ public class MeshKit
     public void Rod(Vector3 a, Vector3 b, double r, Color col, int seg = 10, double r1 = -1)
     {
         if (r1 < 0) r1 = r; double L = (b - a).Length();
-        Lathe(a, b - a, new[] { (0, 0), (r, 0), (r1, L), (0.0, L) }, seg, col);
+        int m0 = v.Count; Lathe(a, b - a, new[] { (0, 0), (r, 0), (r1, L), (0.0, L) }, seg, col); Maser(m0, a, b - a);
     }
 
     public void Ball(Vector3 o, Vector3 radii, int seg, Color col, float cutBelow = -1)
@@ -171,6 +171,12 @@ public class MeshKit
         R(-r, r, -t, t); R(-t, t, t, r); R(-t, t, -r, -t);
     }
 
+    /// <summary>zweite Oberfläche mit eigenem Material (Dachdeckung)</summary>
+    public MeshKit? Sub; public Material? SubMat;
+    ArrayMesh Zweite(ArrayMesh m) { if (Sub is not { } s || s.v.Count == 0) return m; var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max); arr[(int)Mesh.ArrayType.Vertex] = s.v.ToArray(); arr[(int)Mesh.ArrayType.Normal] = s.n.ToArray(); arr[(int)Mesh.ArrayType.Color] = s.c.ToArray(); arr[(int)Mesh.ArrayType.TexUV] = s.uv.ToArray(); m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr); m.SurfaceSetMaterial(m.GetSurfaceCount() - 1, SubMat); return m; }
+    /// <summary>Maserung mitschreiben: UV.x läuft in m längs des Bauteils, UV.y quer; jedes Teil bekommt einen eigenen Versatz</summary>
+    public bool Grain; int part; /** Werkstoff für ding.gdshader, überschreibt die Deckkraft */ public float Werk;
+    void Maser(int from, Vector3 o, Vector3 axis) { if (!Grain) return; axis = axis.Normalized(); var u = Math.Abs(axis.Y) < 0.9f ? axis.Cross(Vector3.Up).Normalized() : axis.Cross(Vector3.Right).Normalized(); var w = axis.Cross(u); part++; var off = new Vector2(part * 1.371f % 17, part * 0.713f % 11); for (int i = from; i < v.Count; i++) { var d = v[i] - o; uv[i] = new Vector2(d.Dot(axis), d.Dot(u) + d.Dot(w) * 0.77f) + off; } }
     public int Count => v.Count;
     /// <summary>alles ab Ecke "from" verschieben bzw. umsetzen</summary>
     public void Move(int from, Vector3 d) { for (int i = from; i < v.Count; i++) v[i] += d; }
@@ -180,7 +186,7 @@ public class MeshKit
     ArrayMesh BuildWelded(Material mat)
     {
         var map = new Dictionary<(Vector3, Vector3, Vector2), int>(); var V = new List<Vector3>(); var N = new List<Vector3>(); var C = new List<Color>(); var U = new List<Vector2>(); var ix = new int[v.Count]; for (int i = 0; i < v.Count; i++) { var key = (v[i], n[i], uv[i]); if (!map.TryGetValue(key, out int q)) { map[key] = q = V.Count; V.Add(v[i]); N.Add(n[i]); C.Add(c[i]); U.Add(uv[i]); } ix[i] = q; }
-        var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max); arr[(int)Mesh.ArrayType.Vertex] = V.ToArray(); arr[(int)Mesh.ArrayType.Normal] = N.ToArray(); arr[(int)Mesh.ArrayType.Color] = C.ToArray(); arr[(int)Mesh.ArrayType.TexUV] = U.ToArray(); arr[(int)Mesh.ArrayType.Index] = ix; var m = new ArrayMesh(); m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr); m.SurfaceSetMaterial(0, mat); return m;
+        var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max); arr[(int)Mesh.ArrayType.Vertex] = V.ToArray(); arr[(int)Mesh.ArrayType.Normal] = N.ToArray(); arr[(int)Mesh.ArrayType.Color] = C.ToArray(); arr[(int)Mesh.ArrayType.TexUV] = U.ToArray(); arr[(int)Mesh.ArrayType.Index] = ix; var m = new ArrayMesh(); m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr); m.SurfaceSetMaterial(0, mat); return Zweite(m);
     }
     public ArrayMesh Build(Material mat)
     {
@@ -189,6 +195,6 @@ public class MeshKit
         arr[(int)Mesh.ArrayType.Vertex] = v.ToArray(); arr[(int)Mesh.ArrayType.Normal] = n.ToArray();
         arr[(int)Mesh.ArrayType.Color] = c.ToArray(); arr[(int)Mesh.ArrayType.TexUV] = uv.ToArray();
         var m = new ArrayMesh(); m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr); m.SurfaceSetMaterial(0, mat);
-        return m;
+        return Zweite(m);
     }
 }

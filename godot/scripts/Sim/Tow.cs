@@ -23,7 +23,7 @@ public partial class World
 
     public void InitTransport(Unit u)
     {
-        if (!Realistic) return; if (u.Def.Mobility == "towed" && u.Def.Drive.Team is { } tm) { u.Tow = new Tow { Truck = tm == "truck", Half1t = tm == "truck" && u.Side == Nation.DE, Pairs = tm == "horse6" ? 3 : tm == "horse2" ? 1 : 0 }; u.Tow.Second = u.Tow.Truck && u.Def.Strength > (u.Def.Country switch { Country.UK => 5, Country.FR => u.Def.Tons > 2 ? 10 : 7, Country.IT => 7, Country.DE => u.Def.Tons > 4 ? 12 : 8, _ => 10 }); ParkTow(u); }
+        if (!Realistic) return; if (u.Def.Mobility == "towed" && u.Def.Drive.Team is { } tm) { u.Tow = new Tow { Truck = tm == "truck", Half1t = tm == "truck" && u.Side == Nation.DE, Pairs = tm == "horse6" ? 3 : tm == "horse2" ? 1 : 0 }; u.Tow.Second = u.Tow.Truck && u.Def.Strength > (u.Def.Country switch { Country.UK => 5, Country.FR => u.Def.Tons > 2 ? 10 : 7, Country.IT => u.Def.Tons > 2 ? 9 : 7, Country.DE => u.Def.Tons > 4 ? 12 : 8, _ => 10 }); ParkTow(u); }
         bool bike = u.Def.Look.Kind == "moto"; if (u.Def.Mobility == "horse" || bike) { int cap = bike && u.Def.Model is not ("uk_moto" or "it_moto") ? 3 : 1, n = (u.Men.Count + cap - 1) / cap; for (int i = 0; i < n; i++) u.Mounts.Add(new Mount { Bike = bike, Seat = new Soldier?[cap] }); SeatAll(u); }
     }
     /// <summary>in der Aufstellung sofort hinter das Geschütz stellen</summary>
@@ -34,9 +34,34 @@ public partial class World
         var t = u.Tow!; t.SPX = t.SX; t.SPY = t.SY; t.SPH = t.SH; if (t.Spur.Count == 0 || Hyp(t.Spur[^1].x - t.X, t.Spur[^1].y - t.Y) > 0.6) { t.Spur.Add((t.Odo, t.X, t.Y)); if (t.Spur.Count > 90) t.Spur.RemoveAt(0); }
         double gap = t.Rear + 5.2 + (u.Limbered ? TrailOf(u) + 1.5 : 0), want = t.Odo - gap; if (want <= t.S2) return; double v = Math.Min(Math.Max(1.2, t.V * 1.25), (want - t.S2) / 0.5); t.S2 = Math.Min(want, t.S2 + v * dt); for (int i = t.Spur.Count - 1; i > 0; i--) { var (s0, x0, y0) = t.Spur[i - 1]; if (s0 > t.S2 && i > 1) continue; var (s1, x1, y1) = t.Spur[i]; double k = Clamp((t.S2 - s0) / Or(s1 - s0, 1), 0, 1); t.SX = x0 + (x1 - x0) * k; t.SY = y0 + (y1 - y0) * k; double a = Math.Atan2(y1 - y0, x1 - x0); t.SH += Clamp(AngleDiff(a, t.SH), -1.2 * dt, 1.2 * dt); break; }
     }
+    /// <summary>Zugmittel und Geschütze sind feste Körper: wer sich zu nahe kommt, weicht seitlich aus, statt durch den anderen hindurchzufahren</summary>
+    void ApartTows(double dt)
+    {
+        var l = Units.Where(u => !u.Dead && u.Tow is { Dead: false }).ToList(); if (l.Count == 0) return; var other = new List<(Unit u, Body b, bool tow)>(); foreach (var u in Units) { if (u.Dead) continue; if (u.Tow is { Dead: false } t) other.Add((u, t.Body(u.Id), true)); if (Collide.Of(u) is { } b) other.Add((u, b, false)); }
+        foreach (var u in l)
+        {
+            var t = u.Tow!; double sx = 0, sy = 0; for (int part = 0; part < (u.Limbered ? 2 : 1); part++)
+            {
+                var me = part == 0 ? t.Body(u.Id) : Collide.Of(u); if (me == null) continue; if (part == 0) me.R = t.Wide + 0.25; foreach (var (o, b, tow) in other)
+                {
+                    if (o == u || Math.Abs(b.X - me.X) + Math.Abs(b.Y - me.Y) > 22 || o.MountId == u.Id || u.MountId == o.Id) continue; var (g, nx, ny) = Collide.Gap(me, b); if (g >= 0) continue;
+                    // ausweichen: überwiegend quer zur eigenen Fahrt, nach der freien Seite; genau aufeinander entscheidet die Nummer
+                    double c = Math.Cos(t.H), s = Math.Sin(t.H), q = -nx * s + ny * c; if (Math.Abs(q) < 0.15) q = u.Id < o.Id ? 0.6 : -0.6; double k = Math.Min(-g, 2) * (tow && !o.Limbered && o.Tow!.State == TS.Parked || !tow ? 1.4 : 0.8); sx += (nx * 0.35 - s * q) * k; sy += (ny * 0.35 + c * q) * k;
+                }
+            }
+            double m = Hyp(sx, sy); if (m < 1e-6) continue; double st = Math.Min(m, 1.3 * dt), px = t.X + sx / m * st, py = t.Y + sy / m * st; if (GameMap.Speed[t.Truck ? 2 : 4][Map.TerrainAt(px, py)] <= 0 || Collide.HousesNear(Map, px, py, 3).Any(k => Collide.HouseGap(Map.Houses[k], px, py, 1.3).g < 0)) continue; t.X = px; t.Y = py; if (t.State == TS.Parked) t.Odo += st;
+        }
+    }
+    /// <summary>Marschziel eines Geschützes so verschieben, dass es nicht auf einem anderen Geschütz oder Fahrzeug zu stehen kommt</summary>
+    Pt FreeGoal(Unit u, Pt p)
+    {
+        var busy = new List<(double x, double y, double r)>(); foreach (var o in Units) { if (o == u || o.Dead || o.Side != u.Side || o.Def.Mobility != "towed" && !Collide.IsVehicle(o)) continue; var e = o.Path.Count > 0 ? o.Path[^1] : new Pt(o.X, o.Y); busy.Add((e.X, e.Y, o.Def.Mobility == "towed" ? 13 : 8)); }
+        double Near(double x, double y) { double w = 99; foreach (var (bx, by, r) in busy) w = Math.Min(w, Hyp(bx - x, by - y) - r); return w; } if (busy.Count == 0 || Near(p.X, p.Y) >= 0) return p; double dir = Math.Atan2(p.Y - u.Y, p.X - u.X); Pt best = p; double bs = 1e9; int mob = u.Tow is { Truck: true } ? 2 : u.Def.Mob;
+        for (int ring = 1; ring <= 4; ring++) { for (int i = 0; i < 12; i++) { double a = dir + Math.PI / 2 + i * Math.PI / 6, x = p.X + Math.Cos(a) * ring * 9, y = p.Y + Math.Sin(a) * ring * 9; if (x < 10 || y < 10 || x > Map.Width - 10 || y > Map.Height - 10 || Nav != null && !Nav.Pass(mob, x, y) || Near(x, y) < 0) continue; double s = ring * 9 + 6 * Math.Abs(Math.Cos(a - dir)) + (Map.TerrainAt(x, y) != Map.TerrainAt(p.X, p.Y) ? 8 : 0); if (s < bs) { bs = s; best = new Pt(x, y); } } if (bs < 1e8) break; } return best;
+    }
     Pt ParkSpot(Unit u)
     {
-        double f = u.Heading; Pt best = new(u.X - Math.Cos(f) * 26, u.Y - Math.Sin(f) * 26); double bs = 1e9; int k = u.Tow!.Truck ? 2 : 4; for (int i = 0; i < 26; i++) { double a = f + Math.PI + (i % 9 - 4) * 0.2, d = 21 + i / 9 * 9, x = u.X + Math.Cos(a) * d, y = u.Y + Math.Sin(a) * d; if (x < 6 || y < 6 || x > Map.Width - 6 || y > Map.Height - 6 || Nav != null && (!Nav.Pass(k, x, y) || !Nav.Pass(k, x + Math.Cos(f) * u.Tow.Front, y + Math.Sin(f) * u.Tow.Front))) continue; double s = Math.Abs(i % 9 - 4) + i / 9 * 3 + (Map.TerrainAt(x, y) switch { 1 => -3, 3 => 4, _ => 0 }); foreach (var o in Units) { if (o != u && Hyp(o.X - x, o.Y - y) < 9) s += 9; if (o != u && o.Tow != null && Hyp(o.Tow.X - x, o.Tow.Y - y) < 8) s += 9; } if (s < bs) { bs = s; best = new(x, y); } } return best;
+        double f = u.Heading; Pt best = new(u.X - Math.Cos(f) * 26, u.Y - Math.Sin(f) * 26); double bs = 1e9; int k = u.Tow!.Truck ? 2 : 4; for (int i = 0; i < 36; i++) { double a = f + Math.PI + (i % 9 - 4) * 0.2, d = 21 + i / 9 * 9, x = u.X + Math.Cos(a) * d, y = u.Y + Math.Sin(a) * d; if (x < 6 || y < 6 || x > Map.Width - 6 || y > Map.Height - 6 || Nav != null && (!Nav.Pass(k, x, y) || !Nav.Pass(k, x + Math.Cos(f) * u.Tow.Front, y + Math.Sin(f) * u.Tow.Front))) continue; double s = Math.Abs(i % 9 - 4) + i / 9 * 3 + (Map.TerrainAt(x, y) switch { 1 => -3, 3 => 4, _ => 0 }); foreach (var o in Units) { if (o != u && Hyp(o.X - x, o.Y - y) < 10) s += 30; if (o != u && o.Tow is { Dead: false } ot && Hyp(ot.X - x, ot.Y - y) < 10) s += 30; } if (s < bs) { bs = s; best = new(x, y); } } return best;
     }
 
     /// <summary>lenken wie ein Wagen: Bogen mit Mindestradius, vor Kurven langsamer</summary>

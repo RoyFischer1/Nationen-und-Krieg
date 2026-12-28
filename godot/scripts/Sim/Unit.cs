@@ -19,7 +19,7 @@ public class AiState { public string Task = ""; public double Until; public Pt? 
 public struct Waypoint { public double X, Y; public double PX, PY, PH, PAim; public double? Face; public int Files; }
 
 public class Unit
-{
+{ /** zuletzt ein Ziel vor dem Turm */ public double AimSince = -99; /** Bedienung auf der Pritsche: ausgefallene Männer */ public int DeckLost; public double DeckAt = -99; public int DeckOk => Def.Deck - DeckLost;
     public readonly int Id; public readonly UnitDef Def; public readonly Nation Side; public double X, Y, Heading, Strength, Supp; public US State; public List<Pt> Path = new(); public OT Order; public int OrderTarget; public double OrderX, OrderY; public WeaponState[] Weapons;
     public double SetupLeft, LastFired = -99, ShoutAt = -99, MoveStart, GrenAt = -99, CrushAt, LastShotAt = -99, RepathAt; public bool Moving, WasMoving, Alert, HoldFire, Dead; public int Smoke, Kills; public readonly bool[] Visible = new bool[2]; public readonly Pt?[] LastSeen = new Pt?[2]; public AiState Ai = new();
     public List<Soldier> Men = new(); public int[] Carriers = Array.Empty<int>(); public List<Pt> Trail = new(); public double Threat, CoverAt, RescueAt, CoverRatio, RefillAt; public DigJob? Dig; public string? Lorry;
@@ -41,7 +41,9 @@ public class Smoke { public double X, Y, R, T0, Dur, Dens; public string Kind = 
 public class Shout { public double X, Y, T; public Nation Side; public string Kind = ""; }
 public class Grenade { public double X0, Y0, X1, Y1, T0, Dur; public Nation Side; public bool Warned, Stick, Big; public Unit? By; public int Tank; }
 public class Fx { public string Kind = ""; public double X0, Y0, X1, Y1, T0, Dur, R, Heading, Z0, Z1; /** Waffe des Schützen und Nummer des Schusses */ public int Slot, Nr; public string Mat = ""; public bool Hit; public Nation Side; public string? DefId; public int UnitId; }
-public class SideState { public int KillMen, KillVeh; public double Points, Men, Morale = 100, Income, Lost, Destroyed; public bool Ai; }
+/// <summary>Zwischenstand für das Statistikfenster: Zeit, Moral und eingesetzter Wert beider Seiten</summary>
+public class StatPoint { public double T; public readonly double[] Morale = new double[2], Field = new double[2], Earned = new double[2], Lost = new double[2]; public readonly int[] Men = new int[2]; }
+public class SideState { /** eigene Verluste; Versorgung verdient und eingesetzt, je Gattung */ public int LostMen, LostVeh, LostGuns, Bought; public double Earned, Spent; public readonly Dictionary<string, double> SpentOn = new(); public void Pay(string kind, double cost) { Points -= cost; Spent += cost; SpentOn[kind] = SpentOn.GetValueOrDefault(kind) + cost; } public int KillMen, KillVeh; public double Points, Men, Morale = 100, Income, Lost, Destroyed; public bool Ai; }
 public class Building { public int Id; public Nation Side; public string Kind = ""; public double X, Y, A, Built, Raze; public readonly bool[] Seen = new bool[2]; }
 public class BuildSpec { public string Name = "", Text = ""; public double Cost, Time, W, H; }
 public class TrainJob { public Nation Side; public string DefId = ""; public double Left, Total; }

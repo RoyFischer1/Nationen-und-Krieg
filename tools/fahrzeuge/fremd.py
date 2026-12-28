@@ -192,5 +192,5 @@ def it_tl37():
     for x in (.04, -.66, -1.34): _bank(k, x, .74, 1.26)
     k.box(-1.98, -1.94, -.90, .90, .98, 1.40, None, .010); k.tube([(.28 - .03 * math.sin(a), .34 + .18 * math.cos(a), 1.50 + .17 * math.sin(a)) for a in np.linspace(0, 6.283, 17)], .012, DARK, 5); k.reifen((-2.12, .3, 1.22), .52, .2, None, (1, 0, 0)); k.rod((-1.95, 0, .74), (-2.18, 0, .74), .035, STEEL); f.meta['seats'] = [(.04, -.4, 1.26)] + [(x, y, 1.26) for x in (-.66, -1.34) for y in (-.46, 0, .46)]; f.meta['open'] = True; f.meta['hook'] = [-2.16, .74]; return f
 def it_508(): a, b = pl.PL, pl.CANVAS_P; pl.PL = ITG; f = pl.pl_lazik(); pl.PL = a; f.id = f.meta['id'] = 'it_508'; return f
-ALLE = [fr_ft, fr_h35, fr_s35, fr_b1, fr_amd, fr_ue, fr_w15, uk_light, uk_a9, uk_matilda, uk_crusader, uk_dingo, uk_carrier, uk_quad, it_l3, it_m13, it_m14, it_ab41, it_tl37, it_508]
+ALLE = [fr_ft, fr_h35, fr_amd, fr_ue, fr_w15, uk_light, uk_a9, uk_matilda, uk_crusader, uk_dingo, uk_carrier, uk_quad, it_m13, it_m14, it_ab41, it_tl37, it_508]
 if __name__ == '__main__': main(ALLE, '/tmp/fremd.jpg')
