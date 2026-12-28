@@ -397,3 +397,10 @@ tests         automatische Tests inkl. KI-gegen-KI-Stichprobe
 - **KI** (`Sim/AiRoles.cs`): Panzer führen (`Spearhead`), Schützen folgen (`Behind`), Pak, Flak und weiche Fahrzeuge suchen Feuerstellungen (`Emplace`, `Rate`), die den Anmarschweg überblicken. Vergleich mit der alten KI: `KIALT=DE|PL` in `tools/simtest`; 32 Gefechte 19 zu 13, Verluste 36 000 gegen 58 000.
 - **Ohne Fluss** eigener Nachschubfaktor je Paarung (`Armies.Dry`).
 - **Tests:** `--teil=luken`, `flamme`, `zielen`, `gedraenge`, `baeume`, `pritsche`, `statistik`, `kaufit`.
+
+## 0.39
+
+- **Figuren:** sechs Spielarten je Uniform (`Outfit.Spielart`, `#0` bis `#5`): zweite Trageweise, aufgekrempelt, Gruppenführer, Netz und Laub am Helm, voll bepackt. Gesicht, Haar, Bart, Statur, Verschmutzung und Tuchton kommen je Mann aus `figure.gdshader` (Eigenart in INSTANCE_CUSTOM.w). Schwere Netzteile werden nur einmal gerechnet (`Einmal`).
+- **Bewegungen** (`RigMehr.cs`): Rast, Umschau, Trinken, Fernglas, Zeichen, drei Trageweisen, Laden in drei Haltungen, Wegducken, Verbinden, vier Stürze. Auswahl je Mann in `Vielfalt.cs`.
+- **Verhalten:** Sprünge enden in der nächsten Deckung (`Soldier.HopTo`), wer in Deckung liegt, zieht bei nahen Einschlägen den Kopf ein und schiesst so lange nicht (`DuckUntil`), Ausfall des Gruppenführers bremst die Gruppe (`Unit.ChefAt`), Abstand in Bewegung grösser (`Collide`).
+- **Tests:** `--teil=mannschaft` (NUR, CLIPS), `verhalten`, `gefecht`.

@@ -44,7 +44,7 @@ public partial class World
     /// <summary>Höhe des Körpers über dem Boden und Halbmesser; danach richtet sich, was trifft</summary>
     public (double h, double r) BodyOf(Soldier s)
     {
-        if (s.Riding) return (2.2, 0.45); string c = s.Cover >= 0 && !s.Moving ? Cover.Points[s.Cover].Kind : ""; if (s.State != SS.Ok) return (0.3, 0.5); bool act = Time - s.LastFired < 4;
+        if (s.Riding) return (2.2, 0.45); string c = s.Cover >= 0 && !s.Moving ? Cover.Points[s.Cover].Kind : ""; if (s.State != SS.Ok) return (0.3, 0.5); bool act = Time - s.LastFired < 4 && s.DuckUntil < Time; if (s.DuckUntil > Time && !s.Prone && !s.Moving) return (c == "trench" ? 1.30 : s.Kneel ? 0.92 : 1.18, 0.27);
         if (c == "trench") return (act ? 1.68 : 1.42, 0.25); if (s.Prone) return (c is "rubble" ? 0.24 : 0.38, 0.45); if (c == "wall" || Things.Hard(c)) return (act ? s.Kneel ? 1.15 : 1.6 : 1.0, 0.27); if (c is "rubble") return (0.8, 0.27); if (s.Kneel) return (1.12, 0.29); return (1.72, 0.27);
     }
 
@@ -53,7 +53,7 @@ public partial class World
     /// <summary>Feuer eines Mannes (oder einer Bordwaffe, dann s = null)</summary>
     public void FireR(Unit u, WeaponState ws, Soldier? s, double dt)
     {
-        if (s is { Dig: >= 0 } or { Climbing: true }) { s.Burst = 0; return; } var w = ws.W; var k = KindOf(w); double T = Time; ref double cool = ref ws.Cooldown; if (s != null) cool = ref s.Cool; if (s == null && u.Def.Deck > 0 && DeckBusy(u, ws)) { cool = Math.Max(0, cool - dt); return; }
+        if (s is { Dig: >= 0 } or { Climbing: true }) { s.Burst = 0; return; } if (s != null && s.DuckUntil > Time && !(GunLaid(u) && s.Weapon == 0)) { s.Settle = 0; s.Burst = 0; s.Raise = Math.Max(0, s.Raise - dt * 3); return; } var w = ws.W; var k = KindOf(w); double T = Time; ref double cool = ref ws.Cooldown; if (s != null) cool = ref s.Cool; if (s == null && u.Def.Deck > 0 && DeckBusy(u, ws)) { cool = Math.Max(0, cool - dt); return; }
         // Handwaffen: erst drehen und anlegen, dann kurz ruhig zielen, erst dann fällt der Schuss
         bool hand = s != null && k is WK.Rifle or WK.Smg or WK.Mg or WK.AtRifle or WK.Flame && !(GunLaid(u) && s!.Weapon == 0); if (hand) TakeAim(u, ws, s!, k, dt);
         int left = s?.Burst ?? ws.Burst; if (left > 0 && s != null && GunLaid(u) && s.Weapon == 0 && (!Men.AtGun(u, s, Time) || Get(ws.Target >= 0 ? ws.Target : s.BurstT) is { } gt && AimPoint(u, gt) is var gp && !AimedAt(u, gp.X, gp.Y))) { s.Burst = 0; return; } if (left > 0 && s == null && Get(ws.Target >= 0 ? ws.Target : ws.BurstT) is { } bt && !Aimed(u, ws, bt.X, bt.Y)) { ws.Burst = 0; return; } if (left > 0) { double at = s?.BurstAt ?? ws.BurstAt; if (T < at) return; var tt = Get(ws.Target >= 0 ? ws.Target : s?.BurstT ?? ws.BurstT); double gap = w.Name.Contains("MG") ? 0.068 : k == WK.Auto ? 0.21 : k == WK.Smg ? 0.12 : 0.10; while (left > 0 && at <= T) { if (tt != null && !tt.Dead) Round(u, ws, s, tt, k, false, left); left--; at += gap; } if (left <= 0 && s != null) s.NextPick = true; if (left <= 0 && u.AimNext) { u.AimNext = false; u.AimMan = 0; } if (s != null) { s.Burst = left; s.BurstAt = at; } else { ws.Burst = left; ws.BurstAt = at; } return; }

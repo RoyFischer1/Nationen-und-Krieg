@@ -136,7 +136,7 @@ public static class Collide
         foreach (var u in units)
         {
             if (u.Dead || IsVehicle(u)) continue; double r = u.Def.Mobility == "horse" ? RHorse : RMan;
-            foreach (var s in u.Men) { if (s.State == SS.Gone || s.State == SS.Dead) continue; long k = Key(F(s.X), F(s.Y)); if (!grid.TryGetValue(k, out var c)) grid[k] = c = pool.Count > 0 ? pool.Pop() : new(); c.Add(new Entry { S = s, U = u, R = s.State == SS.Ok ? r : RMan }); }
+            foreach (var s in u.Men) { if (s.State == SS.Gone || s.State == SS.Dead) continue; long k = Key(F(s.X), F(s.Y)); if (!grid.TryGetValue(k, out var c)) grid[k] = c = pool.Count > 0 ? pool.Pop() : new(); c.Add(new Entry { S = s, U = u, R = s.State != SS.Ok ? RMan : real && s.Moving && r == RMan && !s.Riding && !s.Climbing && s.In < 0 && s.WayH < 0 && s.LeeId == 0 && u.FollowId == 0 && u.Spread > 0.45 && !Men.IsCrew(u) && u.State != US.Routed ? 1.15 : r }); }
         }
         var foot = GameMap.Speed[0]; bool PassF(double x, double y) => foot[map.TerrainAt(x, y)] > 0;
         foreach (var (u, b) in bodies)
@@ -161,7 +161,7 @@ public static class Collide
         void Pair(in Entry a, in Entry b)
         {
             double dx = a.S.X - b.S.X, dy = a.S.Y - b.S.Y, min = a.R + b.R; if (dx > min || dx < -min || dy > min || dy < -min) return; double d = Hyp(dx, dy); if (d >= min) return;
-            double nx = d > 1e-4 ? dx / d : Math.Cos(a.S.Id), ny = d > 1e-4 ? dy / d : Math.Sin(a.S.Id), push = Math.Min((min - d) / 2, 2.5 * dt + (min - d) * 0.25), ax = a.S.X + nx * push, ay = a.S.Y + ny * push, bx = b.S.X - nx * push, by = b.S.Y - ny * push;
+            double nx = d > 1e-4 ? dx / d : Math.Cos(a.S.Id), ny = d > 1e-4 ? dy / d : Math.Sin(a.S.Id), push = real && d > 2 * RMan ? Math.Min((min - d) / 2, 0.8 * dt) : Math.Min((min - d) / 2, 2.5 * dt + (min - d) * 0.25), ax = a.S.X + nx * push, ay = a.S.Y + ny * push, bx = b.S.X - nx * push, by = b.S.Y - ny * push;
             if (PassF(ax, ay)) { a.S.X = ax; a.S.Y = ay; } if (PassF(bx, by)) { b.S.X = bx; b.S.Y = by; }
         }
         foreach (var (k, c) in grid)

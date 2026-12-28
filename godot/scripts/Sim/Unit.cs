@@ -19,7 +19,7 @@ public class AiState { public string Task = ""; public double Until; public Pt? 
 public struct Waypoint { public double X, Y; public double PX, PY, PH, PAim; public double? Face; public int Files; }
 
 public class Unit
-{ /** zuletzt ein Ziel vor dem Turm */ public double AimSince = -99; /** Bedienung auf der Pritsche: ausgefallene Männer */ public int DeckLost; public double DeckAt = -99; public int DeckOk => Def.Deck - DeckLost;
+{ /** zuletzt ein Ziel vor dem Turm */ public double AimSince = -99; /** Gruppenführer zuletzt ausgefallen */ public double ChefAt = -99; /** Bedienung auf der Pritsche: ausgefallene Männer */ public int DeckLost; public double DeckAt = -99; public int DeckOk => Def.Deck - DeckLost;
     public readonly int Id; public readonly UnitDef Def; public readonly Nation Side; public double X, Y, Heading, Strength, Supp; public US State; public List<Pt> Path = new(); public OT Order; public int OrderTarget; public double OrderX, OrderY; public WeaponState[] Weapons;
     public double SetupLeft, LastFired = -99, ShoutAt = -99, MoveStart, GrenAt = -99, CrushAt, LastShotAt = -99, RepathAt; public bool Moving, WasMoving, Alert, HoldFire, Dead; public int Smoke, Kills; public readonly bool[] Visible = new bool[2]; public readonly Pt?[] LastSeen = new Pt?[2]; public AiState Ai = new();
     public List<Soldier> Men = new(); public int[] Carriers = Array.Empty<int>(); public List<Pt> Trail = new(); public double Threat, CoverAt, RescueAt, CoverRatio, RefillAt; public DigJob? Dig; public string? Lorry;

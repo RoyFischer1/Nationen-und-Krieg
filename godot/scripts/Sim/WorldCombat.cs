@@ -129,7 +129,7 @@ public partial class World
     }
     public void Casualty(Unit u, Soldier s, double kx = 0, double ky = 0)
     {
-        if (s.State != SS.Ok) return; if (By != null && By.Side != u.Side) { By.KillMen++; S(By.Side).KillMen++; } S(u.Side).LostMen++; s.Riding = false; s.Burst = 0; s.KX = kx; s.KY = ky; if (Rng.Next() < 0.45) SoldierDies(u, s);
+        if (s.State != SS.Ok) return; if (Realistic && u.Def.Strength >= 6 && !Men.IsCrew(u) && Men.Chef(u) == u.Men.IndexOf(s)) { u.ChefAt = Time; u.Supp = Math.Min(100, u.Supp + 14); if (u.Side == Player) Log($"{u.Def.Short}: Gruppenführer ausgefallen.", u.Side); } if (By != null && By.Side != u.Side) { By.KillMen++; S(By.Side).KillMen++; } S(u.Side).LostMen++; s.Riding = false; s.Burst = 0; s.KX = kx; s.KY = ky; if (Rng.Next() < 0.45) SoldierDies(u, s);
         else { s.State = SS.Wounded; u.ShoutAt = Math.Min(u.ShoutAt, Time - 4); Shout(u, "medic"); s.Bleed = Rng.Range(90, 115); s.Rescue = 0; FreeCover(s); u.Supp += 6; }
         u.Strength = u.Men.Count(Men.Able);
     }

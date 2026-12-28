@@ -21,6 +21,10 @@ public class MeshKit
 
     public static Vector3 P(double x, double y, double h) => new((float)x, (float)h, (float)y);
 
+    /// <summary>fertige Flächen ab einer Stelle herausnehmen und später in ein anderes Netz einsetzen</summary>
+    public MeshKit Teil(int from) { var o = new MeshKit(); int m = v.Count - from; o.v.AddRange(v.GetRange(from, m)); o.n.AddRange(n.GetRange(from, m)); o.c.AddRange(c.GetRange(from, m)); o.uv.AddRange(uv.GetRange(from, m)); return o; }
+    public void Ein(MeshKit o) { v.AddRange(o.v); n.AddRange(o.n); c.AddRange(o.c); uv.AddRange(o.uv); }
+
     void Emit(Vector3 a, Vector3 b, Vector3 d, Vector3 na, Vector3 nb, Vector3 nd, Color col)
     {
         // Godot: Vorderseite im Uhrzeigersinn
