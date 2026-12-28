@@ -89,14 +89,14 @@ public partial class World
     /// <summary>Gefechtsgewicht in Tonnen</summary>
     public static double Tons(UnitDef d) => d.Tons > 0 ? d.Tons : d.Look.Kind == "truck" ? 3.6 : d.Mobility == "towed" ? 0.4 : 0.6;
     /// <summary>ab welchem Gewicht ein Fahrzeug das Hindernis niederwalzt</summary>
-    static double Need(Barrier b, bool track) => b.Kind switch { "fence" => 1.5, "hedge" => track ? 2.5 : 4.5, "ruin" => b.Need, _ => track ? 5.5 : 9 }; static double Need(Prop p) => p.Kind switch { "shock" => 0.8, "bush" => 1.5, "stack" => 5, "wood" => 5, _ => 8 };
+    static double Need(Barrier b, bool track) => b.Kind switch { "fence" => 1.5, "wire" => track ? 1.5 : 6, "hedge" => track ? 2.5 : 4.5, "ruin" => b.Need, _ => track ? 5.5 : 9 }; static double Need(Prop p) => Things.Of(p.Kind).Need;
     static bool Cross(double ax, double ay, double bx, double by, Barrier b, out double t, out double v) { double dx = bx - ax, dy = by - ay, rx = b.X1 - b.X0, ry = b.Y1 - b.Y0, den = dx * ry - dy * rx; t = v = 0; if (Math.Abs(den) < 1e-9) return false; t = ((b.X0 - ax) * ry - (b.Y0 - ay) * rx) / den; v = ((b.X0 - ax) * dy - (b.Y0 - ay) * dx) / den; return t >= 0 && t <= 1 && v >= 0 && v <= 1; }
     readonly List<Barrier> nearBar = new();
     List<Barrier> BarriersNear(double x, double y, double r) { Grids(); nearBar.Clear(); for (int i = (int)Math.Floor((x - r) / 20); i <= (int)Math.Floor((x + r) / 20); i++) for (int j = (int)Math.Floor((y - r) / 20); j <= (int)Math.Floor((y + r) / 20); j++) if (barGrid.TryGetValue(i * 4096 + j, out var l)) foreach (var b in l) if (!nearBar.Contains(b)) nearBar.Add(b); return nearBar; }
 
     /// <summary>Arbeit in kJ, um 1 m Hindernis umzulegen, bzw. ein ganzes Feldding</summary>
-    static double Work1(Barrier b) => b.Kind switch { "fence" => 3.5, "hedge" => 13, "ruin" => (b.Need > 10 ? 120 : 62) * Math.Min(1.6, b.Top / 1.2), _ => 62 };
-    static double WorkOf(Prop p) => p.Kind switch { "shock" => 1, "bush" => 7, "stack" => 85, "wood" => 95, _ => 150 };
+    static double Work1(Barrier b) => b.Kind switch { "fence" => 3.5, "wire" => 5, "hedge" => 13, "ruin" => (b.Need > 10 ? 120 : 62) * Math.Min(1.6, b.Top / 1.2), _ => 62 };
+    static double WorkOf(Prop p) => Things.Of(p.Kind).Work;
     /// <summary>
     /// Durchstossen ist eine Frage der Energie: Schwung (halbe Masse mal Tempo im Quadrat) zuerst, dann schiebt die Kette mit voller Kraft weiter.
     /// Reicht beides noch nicht, steht das Fahrzeug an und drückt; true = Hindernis bricht.
@@ -133,7 +133,7 @@ public partial class World
         foreach (var p in Map.PropsNear(cx, cy, R).ToList())
         {
             if (pushing) break; double dx = p.X - x, dy = p.Y - y, f = dx * c + dy * s, l = -dx * s + dy * c, r = p.R * (p.Kind == "bush" ? 0.55 : 0.85); if (f > front + r || f < -rear - r || Math.Abs(l) > hw + r) continue; touched = true;
-            if (tons >= Need(p) || p.Kind is "shock" or "bush" && jam > 1.5) { if (Ramming(ram, p, WorkOf(p), tons, ref v, dt, p.X, p.Y, p.Kind)) { if (p.Kind is "stones" or "wood" or "stack") { ram.Slow = Time + 1.2; ram.Kick = 1; } Crush(p, h); continue; } pushing = blocked = true; break; }
+            if (tons >= Need(p) || p.Kind is "shock" or "bush" && jam > 1.5) { if (Ramming(ram, p, WorkOf(p), tons, ref v, dt, p.X, p.Y, p.Kind)) { if (Things.Of(p.Kind).Work > 20) { ram.Slow = Time + 1.2; ram.Kick = 1; } Crush(p, h); continue; } pushing = blocked = true; break; }
             // zu schwer für dieses Fahrzeug: seitlich daran entlang oder stehen bleiben
             double over = hw + r - Math.Abs(l), sd = l >= 0 ? -1 : 1, st = Math.Min(over, 1.4 * dt); x += -s * sd * st; y += c * sd * st; bool ahead = reverse ? f < 0 : f > 0; if (ahead && over > 0.5) blocked = true;
         }
@@ -157,7 +157,7 @@ public partial class World
         gx = gy = 0; double ux = dx / d, uy = dy / d; look = Math.Min(look, d); var b = BarrierAcross(s.X, s.Y, s.X + ux * look, s.Y + uy * look, out double qx, out double qy); if (b == null) return false; double L = Or(Hyp(b.X1 - b.X0, b.Y1 - b.Y0), 1), ex = (b.X1 - b.X0) / L, ey = (b.Y1 - b.Y0) / L, at = (qx - b.X0) * ex + (qy - b.Y0) * ey;
         foreach (int end in at < L / 2 ? new[] { -1, 1 } : new[] { 1, -1 }) { double gap = end < 0 ? at : L - at; if (gap > 3.2) continue; double px = (end < 0 ? b.X0 : b.X1) + ex * end * 0.8, py = (end < 0 ? b.Y0 : b.Y1) + ey * end * 0.8; if (GameMap.Speed[0][Map.TerrainAt(px, py)] <= 0 || Collide.HousesNear(Map, px, py, 1).Any(k => Collide.HouseGap(Map.Houses[k], px, py, 0.2).g < 0) || BarrierAcross((end < 0 ? b.X0 : b.X1) + ex * end * 0.05, (end < 0 ? b.Y0 : b.Y1) + ey * end * 0.05, px, py, out _, out _) != null) continue; if (BarrierAcross(s.X, s.Y, px, py, out _, out _) is { } o && o != b) continue; gx = px; gy = py; return true; }
         bool horse = u.Def.Mobility == "horse" && s.Riding; double nx = -ey, ny = ex; if (nx * ux + ny * uy < 0) { nx = -nx; ny = -ny; } double land = horse ? 2.6 : 0.62, tx = qx + nx * land, ty = qy + ny * land; if (Collide.HousesNear(Map, tx, ty, 1).Any(k => Collide.HouseGap(Map.Houses[k], tx, ty, 0.1).g < 0)) { tx = qx + nx * 0.4; ty = qy + ny * 0.4; }
-        s.ClimbK = horse ? "jump" : b.Kind == "hedge" ? "hedge" : b.Kind == "fence" ? "fence" : "wall"; s.ClimbDur = horse ? 0.75 : b.Kind switch { "fence" => 1.35, "hedge" => 2.2, "ruin" => 1.9, _ => 1.7 } * (1.15 - 0.3 * s.Stam) * s.Pace; s.ClimbT = 0; s.ClX0 = s.X; s.ClY0 = s.Y; s.ClX1 = tx; s.ClY1 = ty; s.Face = Math.Atan2(ny, nx); gx = tx; gy = ty; return true;
+        s.ClimbK = horse ? "jump" : b.Kind is "hedge" or "wire" ? "hedge" : b.Kind == "fence" ? "fence" : "wall"; s.ClimbDur = horse ? 0.75 : b.Kind switch { "fence" => 1.35, "hedge" => 2.2, "wire" => 5.5, "ruin" => 1.9, _ => 1.7 } * (1.15 - 0.3 * s.Stam) * s.Pace; s.ClimbT = 0; s.ClX0 = s.X; s.ClY0 = s.Y; s.ClX1 = tx; s.ClY1 = ty; s.Face = Math.Atan2(ny, nx); gx = tx; gy = ty; return true;
     }
 
     // ------------------------------------------------------------ Deckung hinter Fahrzeugen

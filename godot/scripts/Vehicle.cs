@@ -22,7 +22,7 @@ public partial class VehiclePlan
     public class MgPart { public int Parent; public Vector3 Pos; public float L, Yaw; public Mesh Mesh = null!; } public readonly List<MgPart> Mgs = new(); public Vector3 LidPos; public float LidR; public string Lid = "";
     static readonly Dictionary<string, VehiclePlan> plans = new(); public static VehiclePlan Of(string id) => plans.TryGetValue(id, out var p) ? p : plans[id] = new VehiclePlan(id);
 
-    readonly Color Grey; readonly bool german; public bool German => german; readonly string id;
+    readonly Color Grey; public Color Paint; readonly bool german; public bool German => german; readonly string id;
     static readonly Color Dark = new(0.012f, 0.012f, 0.013f), Steel = new(0.10f, 0.095f, 0.09f, 0.5f), Rubber = new(0.028f, 0.027f, 0.026f), Rust = new(0.075f, 0.048f, 0.036f), White = new(0.62f, 0.61f, 0.57f);
     static double D(JsonElement e, string k, double def = 0) => e.TryGetProperty(k, out var q) && q.ValueKind == JsonValueKind.Number ? q.GetDouble() : def;
     static double[] A(JsonElement e) => e.EnumerateArray().Select(q => q.GetDouble()).ToArray();
@@ -31,7 +31,8 @@ public partial class VehiclePlan
     static JsonElement root; public static JsonElement Geo(string id) { if (root.ValueKind == JsonValueKind.Undefined) root = JsonDocument.Parse(Godot.FileAccess.GetFileAsString("res://data/vehiclegeo.json")).RootElement; return root.GetProperty(id.Contains("_lkw") && id[..2] != "de" ? "pl_lkw" : id.Replace("_offen", "")); }
     VehiclePlan(string id)
     {
-        this.id = id; german = id.StartsWith("de_"); { var (r, g, b) = Sim.Armies.Paint(id); Grey = new(r, g, b); } var file = "res://data/modelle/" + id + ".mdl";
+        bool v6 = id.StartsWith("v6_"); if (v6) id = id[3..]; this.id = id; german = id.StartsWith("de_"); { var (r, g, b) = Sim.Armies.Paint(id); Paint = Grey = new(r, g, b); } var file = "res://data/modelle/" + id + ".mdl";
+        if (v6 && Fleet41()) return;
         if (Godot.FileAccess.FileExists(file)) Load(file); else Truck(Geo(id), Ground.Mat(1.15f, 0.6f), Ground.Mat(6f, 0.42f), id.EndsWith("_offen"));
     }
 
@@ -52,6 +53,7 @@ public partial class VehiclePlan
         foreach (var e in g.GetProperty("parts").EnumerateArray()) { int par = e.GetProperty("p").GetInt32(); Parts.Add(new Part { Parent = par, Mesh = Net(e.GetProperty("n").GetInt32(), par <= 1 ? 0 : par == 4 ? 2 : 1), Pos = P3(e.GetProperty("o")), R = Math.Max(0.05f, (float)D(e, "r")), Side = e.GetProperty("s").GetInt32(), Steer = e.GetProperty("l").GetBoolean() }); }
         if (g.TryGetProperty("mgs", out var mg)) foreach (var e in mg.EnumerateArray()) Mgs.Add(new MgPart { Parent = e.GetProperty("p").GetInt32(), Pos = P3(e.GetProperty("o")), L = (float)D(e, "L"), Yaw = (float)D(e, "y"), Mesh = Net(e.GetProperty("n").GetInt32(), 1) }); if (g.TryGetProperty("luke", out var lk)) { LidPos = new((float)lk[0].GetDouble(), (float)lk[2].GetDouble(), (float)lk[1].GetDouble()); LidR = (float)lk[3].GetDouble(); Lid = lk[4].GetString()!; }
         HasTurret = g.TryGetProperty("turret", out _); TurretPos = Opt("turret") ?? Vector3.Zero; GunPos = Opt("gun") ?? Vector3.Zero; Turret2Pos = Opt("turret2") ?? Vector3.Zero; Gun2Pos = Opt("gun2") ?? Vector3.Zero; Twin = g.TryGetProperty("turret2", out _); Muzzle = Opt("muzzle") ?? Vector3.Zero; Muzzle2 = Opt("muzzle2"); Hatch = Opt("hatch") ?? Vector3.Zero; GunHeight = TurretPos.Y + GunPos.Y; MuzzleX = GunPos.X + Muzzle.X;
+        if (g.TryGetProperty("paint", out var pt)) { var q = A(pt); Paint = new((float)q[0], (float)q[1], (float)q[2]); }
         bool B(string k) => g.TryGetProperty(k, out var e) && e.ValueKind == JsonValueKind.True; Tracked = B("tracked"); OpenTop = B("open"); Ring = B("ring"); Cab = B("kabine"); Half = (float)D(g, "half", 2.5); Wide = (float)D(g, "wide", 1); Rear = (float)D(g, "rear", -2.5); HalfTrack = (float)D(g, "tc", Wide - 0.15f); if (g.TryGetProperty("hook", out var hk)) { var q = A(hk); Hook = new((float)q[0], (float)q[1], 0); }
         if (g.TryGetProperty("seats", out var se)) foreach (var e in se.EnumerateArray()) { var q = A(e); Seats.Add((new((float)q[0], (float)q[2], (float)q[1]), q.Length > 3 ? (float)q[3] : 0)); }
         if (g.TryGetProperty("loop", out var lp)) { foreach (var e in lp.EnumerateArray()) { var q = A(e); Loop.Add(new((float)q[0], (float)q[1])); } for (int i = 0; i < Loop.Count; i++) LoopLen += Loop[i].DistanceTo(Loop[(i + 1) % Loop.Count]); Links = g.GetProperty("links").GetInt32(); Link = Net(g.GetProperty("link").GetInt32(), 0); }
@@ -73,7 +75,7 @@ public partial class VehicleModel : Node3D
     /// <summary>Lukendeckel mit Scharnier, Griff und gepolsterter Innenseite; darunter die dunkle Öffnung</summary>
     void Lids()
     {
-        if (Plan.Lid == "") return; float r = Plan.LidR; bool de = Plan.German; var host = Plan.HasTurret ? Turret : Body; Color c = de ? new(0.070f, 0.077f, 0.083f) : new(0.125f, 0.120f, 0.062f), inn = new(0.33f, 0.32f, 0.27f), pad = new(0.055f, 0.038f, 0.026f), st = new(0.10f, 0.095f, 0.09f, 0.5f); string key = $"{Plan.Lid}{r:0.000}{de}";
+        if (Plan.Lid == "") return; float r = Plan.LidR; bool de = Plan.German; var host = Plan.HasTurret ? Turret : Body; Color c = Plan.Paint, inn = new(0.33f, 0.32f, 0.27f), pad = new(0.055f, 0.038f, 0.026f), st = new(0.10f, 0.095f, 0.09f, 0.5f); string key = $"{Plan.Lid}{r:0.000}{c.ToHtml()}";
         if (!lidMesh.TryGetValue("o" + key, out var hole)) { var k = new MeshKit(); int N = 26; for (int i = 0; i < N; i++) { float a = Mathf.Tau * i / N, b = Mathf.Tau * (i + 1) / N; var ca = new Vector3(MathF.Cos(a), 0, MathF.Sin(a)) * r; var cb = new Vector3(MathF.Cos(b), 0, MathF.Sin(b)) * r; k.Tri(Vector3.Zero, ca, cb, Vector3.Up, new Color(0.008f, 0.008f, 0.009f)); k.Quad(ca, cb, cb * 1.09f + Vector3.Up * 0.012f, ca * 1.09f + Vector3.Up * 0.012f, Vector3.Up, c.Darkened(0.25f)); } lidMesh["o" + key] = hole = k.Build(Ground.Mat(0.01f, 0.5f)); }
         Mesh Half(int s)
         {

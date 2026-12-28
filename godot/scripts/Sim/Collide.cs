@@ -155,7 +155,7 @@ public static class Collide
         }
         foreach (var c in grid.Values) foreach (var e in c) foreach (int k in HousesNear(map, e.S.X, e.S.Y, e.R + 1))
         {
-            var h = map.Houses[k]; double R = (h.W + h.H) * 0.5 + 1; if (Math.Abs(e.S.X - h.X) > R || Math.Abs(e.S.Y - h.Y) > R) continue; if (e.S.Cover >= 0 && cover.Points[e.S.Cover].House == k) continue;
+            var h = map.Houses[k]; double R = (h.W + h.H) * 0.5 + 1; if (Math.Abs(e.S.X - h.X) > R || Math.Abs(e.S.Y - h.Y) > R) continue; if (real ? e.S.In == k || e.S.Climbing : e.S.Cover >= 0 && cover.Points[e.S.Cover].House == k) continue;
             var (g, nx, ny) = HouseGap(h, e.S.X, e.S.Y, e.R * 0.6); if (g >= 0) continue; double push = Math.Min(-g, 3 * dt + -g * 0.7), x = e.S.X + nx * push, y = e.S.Y + ny * push; if (PassF(x, y)) { e.S.X = x; e.S.Y = y; }
         }
         void Pair(in Entry a, in Entry b)

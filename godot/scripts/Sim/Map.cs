@@ -261,7 +261,7 @@ public class CoverGrid
     {
         foreach (var b in m.Barriers)
         {
-            double dx = b.X1 - b.X0, dy = b.Y1 - b.Y0, len = Hyp(dx, dy), ux = dx / len, uy = dy / len, nx = -uy, ny = ux; var (q, qHe) = b.Kind == "hedge" ? (0.55, 0.85) : b.Kind == "fence" ? (0.75, 0.95) : (0.3, 0.55);
+            if (b.Kind == "wire") continue; double dx = b.X1 - b.X0, dy = b.Y1 - b.Y0, len = Hyp(dx, dy), ux = dx / len, uy = dy / len, nx = -uy, ny = ux; var (q, qHe) = b.Kind == "hedge" ? (0.55, 0.85) : b.Kind == "fence" ? (0.75, 0.95) : (0.3, 0.55);
             for (double d = 1.5; d < len; d += 3) { double x = b.X0 + ux * d, y = b.Y0 + uy * d; Add(x + nx * 1.3, y + ny * 1.3, q, qHe, -nx, -ny, b.Kind); Add(x - nx * 1.3, y - ny * 1.3, q, qHe, nx, ny, b.Kind); }
         }
         foreach (var t in m.Trees) { double a = (t.X * 13.7 + t.Y * 7.3) % 6.28; Add(t.X + Math.Cos(a) * 1.2, t.Y + Math.Sin(a) * 1.2, 0.6, 0.8, -Math.Cos(a), -Math.Sin(a), "tree"); }

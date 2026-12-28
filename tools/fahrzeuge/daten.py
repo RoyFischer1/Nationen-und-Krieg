@@ -64,8 +64,8 @@ T = [
  ('pl_lazik', 'Polski Fiat 508 III/W Łazik', 'Łazik', 'trans', 39, 41, 15, 3, 1, 1, 1, 1, 8.0, .94, [KEIN], 0, {'seats': 3, 'hitch': 0, 'radius': 5}, 'Offener Geländewagen der polnischen Armee für Offiziere, Melder und Trupps.'),
  ('pl_fr_r35', 'Renault R35 (Frankreich)', 'R35', 'tank', 40, 40, 114, 11, 2, 43, 40, 14, 3.1, 10.6, [SA18, MG('Reibel-MG 7,5 mm')], .26, {'haeufig': 1.5}, 'Panzer der polnischen 10. Panzerkavalleriebrigade in Frankreich, Juni 1940.'),
  ('pl_fr_r40', 'Renault R40 (Frankreich)', 'R40', 'tank', 40, 40, 134, 11, 2, 43, 40, 14, 3.2, 12.5, [K('37 mm SA 38', 36, 12, .5), MG('Reibel-MG 7,5 mm')], .26, {}, 'Verbesserter R35 mit langer 37-mm-Kanone und geändertem Laufwerk hinter Schürzen.'),
- ('pl_uk_val', 'Valentine Mk II', 'Valentine', 'tank', 41, 41, 188, 13, 3, 60, 50, 15, 3.6, 16.0, [K('40 mm Zweipfünder', 60, 13, .2, 4, 3, 540, .52, 6), CKM('Besa-MG')], .35, {'haeufig': 2}, 'Infanteriepanzer des polnischen I. Korps in Schottland. Nur Ausbildung und Übungen, der Einsatz im Spiel ist erfunden.'),
- ('pl_uk_churchill', 'Churchill Mk II', 'Churchill', 'tank', 41, 41, 260, 18, 5, 100, 74, 17, 3.2, 38.5, [K('40 mm Zweipfünder', 60, 13, .2, 4, 3, 540, .52, 6), CKM('Besa-MG'), BUG('Besa-MG (Bug)')], .22, {'max': 2, 'haeufig': .4}, 'Schwerer Infanteriepanzer der polnischen 16. Panzerbrigade, Ende 1941 in Grossbritannien. Nur Ausbildung, der Einsatz im Spiel ist erfunden.'),
+ ('pl_uk_val', 'Valentine Mk II', 'Valentine', 'tank', 41, 41, 188, 13, 3, 60, 50, 15, 3.6, 16.0, [K('40 mm Zweipfünder', 46, 12, .2, 3.5, 3, 520, .52, 6), CKM('Besa-MG')], .35, {'haeufig': 2}, 'Infanteriepanzer des polnischen I. Korps in Schottland. Nur Ausbildung und Übungen, der Einsatz im Spiel ist erfunden.'),
+ ('pl_uk_churchill', 'Churchill Mk II', 'Churchill', 'tank', 41, 41, 260, 18, 5, 100, 74, 17, 3.2, 38.5, [K('40 mm Zweipfünder', 46, 12, .2, 3.5, 3, 520, .52, 6), CKM('Besa-MG'), BUG('Besa-MG (Bug)')], .22, {'max': 2, 'haeufig': .4}, 'Schwerer Infanteriepanzer der polnischen 16. Panzerbrigade, Ende 1941 in Grossbritannien. Nur Ausbildung, der Einsatz im Spiel ist erfunden.'),
 ]
 ZEIT = {'pl_wz34': (39, 39), 'pl_tks': (39, 39), 'pl_tks20': (39, 39), 'pl_7tp': (39, 39), 'pl_ulani': (39, 39), 'pl_ur': (39, 39)}
 TONNEN = {'de_pz1': 5.8, 'de_pz2': 8.9, 'de_pz38t': 9.7, 'de_pz4': 18.5, 'pl_tks': 2.7, 'pl_tks20': 2.8, 'pl_7tp': 9.9, 'de_sdkfz222': 4.8, 'pl_wz34': 2.4, 'de_pak36': .45, 'pl_bofors': .43, 'pl_75': 1.14, 'pl_100': 1.42, 'de_lefh18': 1.99, 'de_lkw': 3.6, 'pl_lkw': 3.6}
@@ -89,8 +89,8 @@ def rohre(u):
             if ismg and not q and sitz == 'koax': print('  kein eigenes Rohr:', u['id'], n)
         w.update(cx=round(c[0], 3), cy=round(c[1], 3), mx=round(p[0], 3), my=round(p[1], 3), mz=round(p[2], 3))
 def main():
-    d = json.load(open(F)); neu = {t[0] for t in T}; U = [u for u in d['units'] if u['id'] not in neu]
-    for u in U:
+    d = json.load(open(F)); neu = {t[0] for t in T}; U = [u for u in d['units'] if u['id'] not in neu and 'land' not in u]  # die Länder kommen am Schluss mit armeen.py wieder dazu
+    for u in [u for u in U if 'land' not in u]:
         for k in ('von', 'bis', 'tons', 'box', 'haeufig', 'max'): u.pop(k, None)
         if u['id'] in ZEIT: u['von'], u['bis'] = (1900 + z for z in ZEIT[u['id']])
         for q, k in ((TONNEN, 'tons'), (HAEUFIG, 'haeufig'), (MAX, 'max')):
@@ -106,7 +106,9 @@ def main():
             sp = t < 1.5; d['drive'][id] = {'acc': x.pop('acc', round(max(.42, .85 - t * .015), 2) if not rad else (1.0 if sp else .85)), 'brake': 2.2 if rad else 1.6, 'pivot': 0 if rad else round(max(.22, .62 - t * .013), 2), 'radius': x.pop('radius', 7) if rad else (x.pop('radius', 0) and 0), 'turret': tr, 'sway': round(max(.6, 1.3 - t * .03), 2)}
         x.pop('radius', None); n.update(x); U.append(n)
     p38 = [u for u in U if u['id'] == 'de_pz38t'][0]; p38['weapons'] = [w for w in p38['weapons'] if not w.get('neu')] + [BUG('MG 37(t) (Bug)')]
-    for u in U: u['weapons'] = [dict(w) for w in u['weapons']]; rohre(u)
+    for u in U:
+        u['weapons'] = [dict(w) for w in u['weapons']]
+        if 'land' not in u: rohre(u)
     d['units'] = U
     kopf = '{"units":[\n' + ',\n'.join(json.dumps(u, ensure_ascii=False) for u in U) + '\n],\n"drive":{\n' + ',\n'.join(json.dumps(k) + ':' + json.dumps(v) for k, v in d['drive'].items()) + '\n}}\n'
     open(F, 'w').write(kopf); print(len(U), 'Einheiten')

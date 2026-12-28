@@ -372,3 +372,14 @@ tests         automatische Tests inkl. KI-gegen-KI-Stichprobe
 - **Armeen:** `Nation` ist nur noch die Kartenseite, `Country` das Land (`Sim/Armies.cs`). Frankreich, Grossbritannien und Italien nach der Vorlage von ChatGPT (Armeen-1941), Daten in `tools/fahrzeuge/armeen.py`, 20 neue Fahrzeugmodelle in `fremd.py`. Reihenfolge: `daten.py`, `truppen.py`, `armeen.py`.
 - **Schrift:** als Abstandsfeld (MSDF), sonst rundet Godot die Buchstaben bei krummen Fenstergrössen.
 - **Offen:** Balance der neuen Paarungen ist nur grob eingestellt (`Armies.Supply`). Platzhalter: Lastwagen, Kräder und einige schwere Geschütze teilen sich Modelle zwischen den Ländern.
+
+## 0.37
+
+- **Modelle:** britische, italienische, französische Fahrzeuge und die polnischen Importe nach den Vorlagen von ChatGPT (Fleet41 V6). Ablauf: `gptlesen.py` liest, `gpt.py` überarbeitet und schreibt `.mdl`. Eigene Modelle bleiben: alle deutschen, Churchill, AB41, Char B1, Quad, Dingo, TL37, Fiat 508, Laffly. Matilda II neu nach Foto (`matilda.py`).
+- **Häuser:** `Sim/Doors.cs` – Männer kommen nur durch Türen (oder Breschen) hinein und hinaus; `Soldier.In` sagt, in welchem Haus einer ist. `Walls.cs` baut Wände mit echten Tür-, Fenster- und Einschussöffnungen; keine aufgemalten Löcher mehr.
+- **Infanterie:** neue Gangarten in `Rig.cs`; Gräben sind Hindernisse, man steigt hinein und wieder hinaus. Beim Graben liegt die Waffe auf dem Rücken, geschossen wird nicht; bei Feind in der Nähe fällt die Schaufel.
+- **Geschütze:** ohne Richtschützen am Platz kein Schwenken und kein Schuss (`Men.Manned`). Grosse Bedienungen fahren mit einem Begleitwagen (`Tow.Second`). Neu: 90/53. Zweipfünder: Durchschlag 60 → 46 mm (Panzer), 62 → 48 mm (Pak).
+- **Karte:** `Sim/Things.cs` legt Mulden, alte Trichter, Stämme, Mieten, Findlinge, Karren, Misthaufen, Kisten, Brunnen, Tröge, Bildstöcke, Sandsackwälle, Panzersperren und Drahtverhaue; Netze in `ThingMeshes.cs`.
+- **Fahrzeuge:** wer dreimal an derselben Ecke hängen bleibt, kommt nach kurzer Zeit frei (`Unit.Slip`, `Tow.Slip`).
+- **Menü:** nur das Kriegsjahr, darunter die Einheiten beider Seiten in diesem Jahr. Voreinstellung ohne Fluss.
+- **Tests:** `--teil=haus`, `gang`, `schaufel`, `zug`, `dinge`, `geschuetze`, `ohnefluss`.

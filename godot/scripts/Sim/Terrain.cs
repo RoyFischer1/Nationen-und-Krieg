@@ -7,7 +7,7 @@ namespace NationenUndKrieg.Sim;
 
 public enum DK { Crater, Hole, Trench, Ditch, Pit }
 /// <summary>Vertiefung im Boden: Trichter, Schützenloch, Grabenstück oder Strassengraben. L = halbe Länge, R = halbe Breite bzw. Radius</summary>
-public class Dent { public double X, Y, A, L, R, D, Rim; public DK Kind; public int Id; public double Reach => Kind == DK.Crater ? R * 1.75 : Hyp(L, 0) + R + 1.3; }
+public class Dent { public double X, Y, A, L, R, D, Rim; public DK Kind; public int Id; public bool Old; public double Reach => Kind == DK.Crater ? R * 1.75 : Hyp(L, 0) + R + 1.3; }
 /// <summary>Ding auf dem Feld, das deckt oder die Sicht nimmt</summary>
 public class Prop { public double X, Y, A, R, H; public string Kind = ""; public bool Gone; public double Hp = 100; }
 public enum Field { Meadow, Plough, Stubble, Potato, Tall }
@@ -61,6 +61,8 @@ public partial class GameMap
     /// <summary>nur was Räder und Ketten spüren: Trichter und Strassengräben, gedämpft</summary>
     public double RollAt(double x, double y) { if (Dents.Count == 0 || !dentGrid.TryGetValue(DKey(x, y), out var g)) return 0; double lo = 0; foreach (var q in g) { double h = One(q, x, y); lo = Math.Min(lo, q.Kind == DK.Pit ? h : q.Kind == DK.Crater ? h * 0.75 : q.Kind == DK.Ditch ? h * 0.8 : h * 0.12); } return lo; }
     public Dent? DentUnder(double x, double y, double deep = -0.25) { if (Dents.Count == 0 || !dentGrid.TryGetValue(DKey(x, y), out var g)) return null; Dent? b = null; double lo = deep; foreach (var q in g) { double h = One(q, x, y); if (h < lo) { lo = h; b = q; } } return b; }
+    /// <summary>alte Mulden und Trichter sind überwachsen, solange nichts Frisches darin liegt</summary>
+    public bool Overgrown(double x, double y) { if (!dentGrid.TryGetValue(DKey(x, y), out var g)) return false; bool old = false; foreach (var q in g) if (Math.Abs(One(q, x, y)) > 0.01) { if (!q.Old) return false; old = true; } return old; }
     public bool Dented(double x, double y) => Dents.Count > 0 && dentGrid.TryGetValue(DKey(x, y), out var g) && g.Any(q => Math.Abs(One(q, x, y)) > 0.02);
 
     // ------------------------------------------------------------ Fluren
@@ -108,7 +110,7 @@ public partial class GameMap
                 Pt a = rd[i], b = rd[i + 1]; double len = Hyp(b.X - a.X, b.Y - a.Y), an = Math.Atan2(b.Y - a.Y, b.X - a.X); for (double d = 3; d + 6 < len; d += 6) { acc += 6; if (FHash((int)(acc / 54), side * 3 + (int)(rd[0].X + rd[0].Y)) > 0.55) continue; double x = a.X + Math.Cos(an) * (d + 3) - Math.Sin(an) * side * 5.6, y = a.Y + Math.Sin(an) * (d + 3) + Math.Cos(an) * side * 5.6; if (!Ditchable(x, y)) continue; AddDent(DK.Ditch, x, y, an, 3.05, 1.15, 0.62, 0); }
             }
         }
-        DentNew.Clear();
+        Clutter(seed); DentNew.Clear();
     }
     bool Ditchable(double x, double y) => x > 12 && y > 12 && x < Width - 12 && y < Height - 12 && TerrainAt(x, y) == OPEN && RoadGap(x, y) > 5.2 && (Flow == null || Flow.Dist(x, y) > 70) && Hq.All(h => Hyp(h.X - x, h.Y - y) > 70) && Zones.All(z => Hyp(z.X - x, z.Y - y) > z.R * 0.95) && Houses.All(h => Hyp(h.X - x, h.Y - y) > Math.Max(h.W, h.H) / 2 + 8);
 }
@@ -119,13 +121,14 @@ public partial class World
     /// <summary>Deckung aus Feldgegenständen und Strassengräben; Büsche und Garben verbergen vor allem</summary>
     void FurnishCover()
     {
-        foreach (var p in Map.Props) { var (q, he) = p.Kind switch { "stack" => (0.4, 0.5), "stones" => (0.3, 0.4), "wood" => (0.35, 0.45), "shock" => (0.8, 0.9), _ => (0.75, 0.9) }; int n = p.Kind == "stack" ? 8 : p.Kind is "stones" or "wood" ? 4 : 2; for (int i = 0; i < n; i++) { double a = p.A + Math.PI * 2 * i / n, rr = p.R + 0.55; Cover.Add(p.X + Math.Cos(a) * rr, p.Y + Math.Sin(a) * rr, q, he, -Math.Cos(a), -Math.Sin(a), p.Kind); } }
+        foreach (var p in Map.Props) { var td = Things.Of(p.Kind); double q = td.Q, he = td.He; int n = td.Places; if (p.Kind is "log" or "mound" or "sack") { foreach (int sd in new[] { -1, 1 }) Cover.Add(p.X - Math.Sin(p.A) * sd * (p.R + 0.45), p.Y + Math.Cos(p.A) * sd * (p.R + 0.45), q, he, Math.Sin(p.A) * sd, -Math.Cos(p.A) * sd, p.Kind); continue; } for (int i = 0; i < n; i++) { double a = p.A + Math.PI * 2 * i / n, rr = p.R + 0.55; Cover.Add(p.X + Math.Cos(a) * rr, p.Y + Math.Sin(a) * rr, q, he, -Math.Cos(a), -Math.Sin(a), p.Kind); } }
         // aussen an der Hauswand: an die Mauer gedrückt, geschützt gegen alles von der anderen Seite
         for (int hi = 0; hi < Map.Houses.Count; hi++)
         {
             var h = Map.Houses[hi]; double ca = Math.Cos(h.A), sa = Math.Sin(h.A), hw = h.W / 2, hh = h.H / 2; void Side(double ax, double ay, double bx, double by, double nx, double ny) { double L = Hyp(bx - ax, by - ay); int n = Math.Max(1, (int)(L / 1.9)); for (int i = 0; i < n; i++) { double t = (i + 0.5) / n, lx = ax + (bx - ax) * t - nx * 0.8, ly = ay + (by - ay) * t - ny * 0.8, x = h.X + lx * ca - ly * sa, y = h.Y + lx * sa + ly * ca; if (x < 3 || y < 3 || x > Map.Width - 3 || y > Map.Height - 3 || GameMap.Speed[0][Map.TerrainAt(x, y)] <= 0 || Collide.HousesNear(Map, x, y, 1.5).Any(k => k != hi && Collide.HouseGap(Map.Houses[k], x, y, 0.3).g < 0)) continue; Cover.Add(x, y, 0.15, 0.3, nx * ca - ny * sa, nx * sa + ny * ca, "hauswand"); } }
             Side(-hw, -hh, hw, -hh, 0, 1); Side(-hw, hh, hw, hh, 0, -1); Side(-hw, -hh, -hw, hh, 1, 0); Side(hw, -hh, hw, hh, -1, 0);
         }
+        foreach (var (mx, my, mr) in Map.Mulden) { int n = mr > 3 ? 8 : mr > 1.6 ? 2 : 1; for (int i = 0; i < n; i++) { double a = Math.PI * 2 * i / n, rr = mr > 3 ? mr * 0.55 : n > 1 ? 0.6 : 0; Cover.Add(mx + Math.Cos(a) * rr, my + Math.Sin(a) * rr, mr > 3 ? 0.48 : 0.42, mr > 3 ? 0.55 : 0.38, 0, 0, "crater"); } }
         foreach (var d in Map.Dents) if (d.Kind == DK.Ditch) foreach (double o in new[] { -1.5, 1.5 }) Cover.Add(d.X + Math.Cos(d.A) * o, d.Y + Math.Sin(d.A) * o, 0.38, 0.45, 0, 0, "ditch");
     }
     /// <summary>Bodendeckung eines Mannes: wie tief er unter dem umgebenden Gelände steht</summary>

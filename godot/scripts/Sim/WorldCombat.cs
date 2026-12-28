@@ -17,7 +17,7 @@ public partial class World
         {
             // Trichter ist eine echte Vertiefung: hineinlegen schützt, Fahrzeuge schaukeln hindurch
             int tt = Map.TerrainAt(x, y); if (tt is GameMap.RIVER or GameMap.BRIDGE or GameMap.FORD || Collide.HousesNear(Map, x, y, r).Any(k => Collide.HouseGap(Map.Houses[k], x, y, r * 0.6).g < 0)) return; AddFx(new Fx { Kind = "crater", X0 = x, Y0 = y, X1 = x, Y1 = y, T0 = t0, Dur = 900, R = r }); if (r < 0.75) return; if (Map.DentUnder(x, y, -0.5) is { Kind: DK.Crater } near && near.R >= r) return;
-            Map.AddDent(DK.Crater, x, y, 0, 0, r, r * 0.44, r * 0.13); if (r >= 1) foreach (double o in r >= 1.7 ? new[] { -0.6, 0.6 } : new[] { 0.0 }) Cover.Add(x + o, y, 0.42, 0.35, 0, 0, "crater"); if (++craters > 170) { var old = Map.Dents.Find(q => q.Kind == DK.Crater)!; Map.RemoveDent(old); foreach (int ci in Cover.Near(old.X, old.Y, 1)) if (Cover.Points[ci].Kind == "crater") Cover.Points[ci].Q = Cover.Points[ci].QHe = 1; craters--; } return;
+            Map.AddDent(DK.Crater, x, y, 0, 0, r, r * 0.44, r * 0.13); if (r >= 1) foreach (double o in r >= 1.7 ? new[] { -0.6, 0.6 } : new[] { 0.0 }) Cover.Add(x + o, y, 0.42, 0.35, 0, 0, "crater"); if (++craters > 170) { var old = Map.Dents.Find(q => q.Kind == DK.Crater && !q.Old)!; Map.RemoveDent(old); foreach (int ci in Cover.Near(old.X, old.Y, 1)) if (Cover.Points[ci].Kind == "crater") Cover.Points[ci].Q = Cover.Points[ci].QHe = 1; craters--; } return;
         }
         AddFx(new Fx { Kind = "crater", X0 = x, Y0 = y, X1 = x, Y1 = y, T0 = t0, Dur = 900, R = r }); if (r >= 1.4) Cover.Add(x, y, 0.5, 0.45, 0, 0, "crater");
         if (++craters > 400) { int i = FxList.FindIndex(f => f.Kind == "crater"); if (i >= 0) FxList.RemoveAt(i); craters--; }
@@ -139,6 +139,7 @@ public partial class World
 
     // ------------------------------------------------------------ Sicht und Ziele
 
+    public bool LosFree(Unit a, Unit b) => Los(a, b);
     bool Los(Unit a, Unit b) { long key = a.Id < b.Id ? a.Id * 100000L + b.Id : b.Id * 100000L + a.Id; if (!losCache.TryGetValue(key, out bool v)) losCache[key] = v = (Realistic ? Clear(a.X, a.Y, b.X, b.Y, UnitHouse(a), UnitHouse(b), Eye(a), Eye(b)) : Map.LineOfSight(a.X, a.Y, b.X, b.Y)) && !(Smokes.Count > 0 && SmokeBlocks(a.X, a.Y, b.X, b.Y)); return v; }
     /// <summary>freie Schusslinie: Gelände, Wald und in der 3D-Fassung auch Häuser (ausser dem eigenen und dem des Ziels; dicht an der Ecke zählt nicht)</summary>
     public bool Clear(double ax, double ay, double bx, double by, int ha = -1, int hb = -1, double za = 1.6, double zb = 1.3)
@@ -146,7 +147,7 @@ public partial class World
         if (!Map.LineOfSight(ax, ay, bx, by)) return false; double d = Hyp(bx - ax, by - ay); if (d < 14) return true; { double z0 = Map.ElevAt(ax, ay) + za + 0.15, z1 = Map.ElevAt(bx, by) + zb + 0.15; int m = (int)(d / 12.5) + 1; for (int i = 1; i < m; i++) { double t = (double)i / m; if (Map.ElevAt(ax + (bx - ax) * t, ay + (by - ay) * t) > z0 + (z1 - z0) * t) return false; } } double cs = (bx - ax) / d, sn = (by - ay) / d; foreach (var h in Hulks) { double rx = h.X - ax, ry = h.Y - ay, t = rx * cs + ry * sn; if (t > 5 && t < d - 2.5 && Math.Abs(-rx * sn + ry * cs) < h.B.Wid * 0.5) return false; } foreach (var (h, i) in HousesOn(ax, ay, bx, by)) { if (i == ha || i == hb || h.Ruin) continue; double rx = h.X - ax, ry = h.Y - ay, t = rx * cs + ry * sn; if (t < 5 || t > d - 5) continue; double off = Math.Abs(-rx * sn + ry * cs), da = h.A - Math.Atan2(sn, cs), half = Math.Abs(Math.Sin(da)) * h.W / 2 + Math.Abs(Math.Cos(da)) * h.H / 2; if (off < half - 0.8 && !SeeThrough(h, ax, ay, bx, by)) return false; }
         // Büsche, Schober und Hecken nehmen die Sicht, wenn die Sehlinie darunter durchgeht
         double ea = Map.ElevAt(ax, ay) + za, eb = Map.ElevAt(bx, by) + zb; for (double q = 8; q < d + 8; q += 16) { double m = Math.Min(q, d); foreach (var p in Map.PropsNear(ax + cs * m, ay + sn * m, 9)) { double t = (p.X - ax) * cs + (p.Y - ay) * sn; if (t < 3.5 || t > d - 3.5 || Math.Abs(-(p.X - ax) * sn + (p.Y - ay) * cs) > p.R * 0.85) continue; if (ea + (eb - ea) * t / d < Map.ElevAt(p.X, p.Y) + p.H * 0.92) return false; } }
-        Grids(); int k0 = int.MinValue; for (double q = 0; q < d + 10; q += 10) { double m = Math.Min(q, d); int k = Key(ax + cs * m, ay + sn * m, 20); if (k == k0) continue; k0 = k; if (!barGrid.TryGetValue(k, out var bl)) continue; foreach (var b in bl) { if (b.Kind == "fence") continue; double rx = b.X1 - b.X0, ry = b.Y1 - b.Y0, den = cs * ry - sn * rx; if (Math.Abs(den) < 1e-9) continue; double t = ((b.X0 - ax) * ry - (b.Y0 - ay) * rx) / den, v = ((b.X0 - ax) * sn - (b.Y0 - ay) * cs) / den; if (t < 4 || t > d - 4 || v < 0 || v > 1) continue; if (ea + (eb - ea) * t / d < Map.ElevAt(ax + cs * t, ay + sn * t) + (b.Kind == "hedge" ? 1.4 : b.Kind == "ruin" ? b.Top : 1.1)) return false; } }
+        Grids(); int k0 = int.MinValue; for (double q = 0; q < d + 10; q += 10) { double m = Math.Min(q, d); int k = Key(ax + cs * m, ay + sn * m, 20); if (k == k0) continue; k0 = k; if (!barGrid.TryGetValue(k, out var bl)) continue; foreach (var b in bl) { if (b.Kind is "fence" or "wire") continue; double rx = b.X1 - b.X0, ry = b.Y1 - b.Y0, den = cs * ry - sn * rx; if (Math.Abs(den) < 1e-9) continue; double t = ((b.X0 - ax) * ry - (b.Y0 - ay) * rx) / den, v = ((b.X0 - ax) * sn - (b.Y0 - ay) * cs) / den; if (t < 4 || t > d - 4 || v < 0 || v > 1) continue; if (ea + (eb - ea) * t / d < Map.ElevAt(ax + cs * t, ay + sn * t) + (b.Kind == "hedge" ? 1.4 : b.Kind == "ruin" ? b.Top : 1.1)) return false; } }
         return true;
     }
     /// <summary>Augenhöhe bzw. sichtbare Höhe einer Einheit</summary>
@@ -298,7 +299,7 @@ public partial class World
         double step = u.V * dt; int sgn = u.Reversing ? -1 : 1; if (u.Path.Count == 0 && u.V < 0.05) { u.Reversing = false; if (Realistic && u.Side == Player && !S(u.Side).Ai) u.Reverse = false; }
         if (step > 0)
         {
-            double nx = u.X + Math.Cos(u.Heading) * step * sgn, ny = u.Y + Math.Sin(u.Heading) * step * sgn, ox = u.X, oy = u.Y; if (sp[Map.TerrainAt(nx, ny)] > 0) { u.X = nx; u.Y = ny; if (Realistic) { double hl = (u.Def.Look.Len ?? 4.5) / 2, hw = (u.Def.Look.Wid ?? 2.2) / 2; if (!Meet(ref u.X, ref u.Y, ox, oy, u.Heading, hl, hl, hw, Tons(u.Def), tracked, u.Reversing, ref u.V, ref u.Jam, u.Ram, dt)) { step = 0; if (u.Ram.On) { u.HouseT = 0; u.PitchV += 0.05 * sgn; } if (u.Jam > 1.5 && u.HouseT < 4) u.HouseT = 4.1; } } }
+            double nx = u.X + Math.Cos(u.Heading) * step * sgn, ny = u.Y + Math.Sin(u.Heading) * step * sgn, ox = u.X, oy = u.Y; if (sp[Map.TerrainAt(nx, ny)] > 0) { u.X = nx; u.Y = ny; if (Realistic) { double hl = (u.Def.Look.Len ?? 4.5) / 2, hw = (u.Def.Look.Wid ?? 2.2) / 2; if (Time >= u.Slip && !Meet(ref u.X, ref u.Y, ox, oy, u.Heading, hl, hl, hw, Tons(u.Def), tracked, u.Reversing, ref u.V, ref u.Jam, u.Ram, dt)) { step = 0; if (u.Ram.On) { u.HouseT = 0; u.PitchV += 0.05 * sgn; } if (u.Jam > 1.5 && u.HouseT < 4) { u.HouseT = 4.1; /* dreimal an derselben Ecke hängen geblieben: der Fahrer zirkelt daran vorbei */ if (Hyp(u.X - u.JamX, u.Y - u.JamY) > 8 || Time - u.JamAt > 60) { u.JamN = 0; u.JamX = u.X; u.JamY = u.Y; } u.JamAt = Time; if (++u.JamN >= 3) { u.JamN = 0; u.Slip = Time + 5; u.Jam = 0; } } } } }
             else { u.V = 0; if (u.Path.Count > 0 && !tracked) { var p = u.Path[0]; double dd = Or(Hyp(p.X - u.X, p.Y - u.Y), 1); u.X += (p.X - u.X) / dd * 0.8 * dt; u.Y += (p.Y - u.Y) / dd * 0.8 * dt; u.Heading += AngleDiff(Math.Atan2(p.Y - u.Y, p.X - u.X), u.Heading) * Math.Min(1, dt * 0.6); } }
             u.Odo += step * sgn;
         }
@@ -368,6 +369,7 @@ public partial class World
     }
     void UpdateAim(Unit u, double dt)
     {
+        if (GunLaid(u) && !u.Moving && !u.Limbered && u.LimberLeft <= 0 && !Men.Manned(u, Time)) { u.Shifting = false; return; }
         if (Realistic && u.Armored) AimMounts(u, dt);
         if (GunLaid(u) && u.Def.Look.Kind == "mg") { double w0 = u.Threat; if (!u.Moving && AimWant(u) is { } mp) w0 = Math.Atan2(mp.Y - u.Y, mp.X - u.X); double r0 = (u.Moving ? 3 : 0.8) * dt; u.Aim += Clamp(AngleDiff(w0, u.Aim), -r0, r0); return; }
         var dr = u.Def.Drive; bool gun = Men.IsCrew(u) && dr.Arc != null; if (!u.Armored && !gun) return; var p = AimWant(u); void TurnTo(double want, double rate) { u.Aim += Math.Max(-rate * dt, Math.Min(rate * dt, AngleDiff(want, u.Aim))); } double elWant = 0;

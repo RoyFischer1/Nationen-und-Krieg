@@ -27,13 +27,13 @@ public partial class World
 
     public World(long seed, Nation? player, MapOptions map, bool realistic = true)
     {
-        Realistic = realistic; Rng = new Rng(seed); Map = GameMap.Generate(seed, map); if (realistic) { Map.Flow = new GameMapRiver(Map); Map.ClearBanks(); Map.CutBarriers(); Map.Massive(seed); Map.MakeFine(); Map.Furnish(seed); foreach (var h in Map.Houses) h.Split(); Nav = new Nav(this); foreach (var p in Map.Props) if (p.Kind is "stack" or "stones" or "wood") Nav.AddSolid(p.X, p.Y, p.R * 0.9); } Cover = new CoverGrid(Map); if (realistic) FurnishCover(); Player = player;
+        Realistic = realistic; Rng = new Rng(seed); Map = GameMap.Generate(seed, map); if (realistic) { Map.Flow = new GameMapRiver(Map); Map.ClearBanks(); Map.CutBarriers(); Map.Massive(seed); Map.MakeFine(); Map.Furnish(seed); foreach (var h in Map.Houses) h.Split(); Nav = new Nav(this); foreach (var p in Map.Props) if (Things.Of(p.Kind).Solid && Things.Of(p.Kind).R > 0.5) Nav.AddSolid(p.X, p.Y, p.R * 0.9); } Cover = new CoverGrid(Map); if (realistic) FurnishCover(); Player = player;
         Sides = Both.Select(n => new SideState { Points = realistic ? (n == Nation.DE ? 810 * PeriodK : 860) : Rules.StartSupply[(int)n], Men = realistic ? MenStart(n) : Rules.StartMen[(int)n], Ai = player != n }).ToArray();
         Map.Zones[0].Base = new Base { Side = Nation.DE, Built = 1 }; Map.Zones[2].Base = new Base { Side = Nation.PL, Built = 1 }; foreach (var z in Map.Zones) RefreshOwner(z); if (Nav != null) foreach (var z in Map.Zones) if (z.Base != null) Nav.AddSolid(z.Site.X, z.Site.Y, 3.8); UpdateFront();
     }
 
     /// <summary>Nachschub der deutschen Seite: 1940 und 1941 höher, weil die gegnerischen Panzer deutlich stärker gepanzert sind</summary>
-    public double SupplyK = 0; double PeriodK => !Realistic ? 1 : SupplyK > 0 ? SupplyK : Armies.Supply(Map.Opt.Left, Map.Opt.Right, Year);
+    public double SupplyK = 0; double PeriodK => !Realistic ? 1 : SupplyK > 0 ? SupplyK : Armies.Supply(Map.Opt.Left, Map.Opt.Right, Year) * (!Map.Opt.River && Map.Opt.Left == Country.DE && Map.Opt.Right == Country.PL ? 0.88 : 1); // ohne Fluss fehlt Polen das Hindernis
     double MenStart(Nation n) => Army(n).Men(); /// <summary>Armeegrenze: in der 3D-Fassung deutlich mehr Infanterie</summary>
     public double ArmyCap => Realistic ? 230 : Rules.ArmyCap;
     public SideState S(Nation n) => Sides[(int)n]; public Pt Hq(Nation n) => Map.Hq[(int)n];
@@ -235,7 +235,7 @@ public partial class World
 
     // ------------------------------------------------------------ Schritt
 
-    public void Snapshot() { foreach (var u in Units) { u.PX = u.X; u.PY = u.Y; u.PH = u.Heading; u.PAim = u.Aim; foreach (var s in u.Men) { s.PX = s.X; s.PY = s.Y; } if (u.Tow is { } t) { t.PX = t.X; t.PY = t.Y; t.PH = t.H; } foreach (var m in u.Mounts) { m.PX = m.X; m.PY = m.Y; m.PH = m.H; } } }
+    public void Snapshot() { foreach (var u in Units) { u.PX = u.X; u.PY = u.Y; u.PH = u.Heading; u.PAim = u.Aim; foreach (var s in u.Men) { s.PX = s.X; s.PY = s.Y; } if (u.Tow is { } t) { if (t.Second && !t.Dead) TrailSecond(u, 0.05); t.PX = t.X; t.PY = t.Y; t.PH = t.H; } foreach (var m in u.Mounts) { m.PX = m.X; m.PY = m.Y; m.PH = m.H; } } }
 
     public void Step(double dt)
     { By = null;

@@ -32,6 +32,8 @@ public partial class World
         // jede Gruppe beginnt an ihrem Abschnitt und hilft danach bei den übrigen
         for (int k = 0; k < eng.Count; k++) { var u = eng[k]; var own = ids.Skip(k * ids.Count / eng.Count).Concat(ids.Take(k * ids.Count / eng.Count)).ToList(); var first = Works[own[Math.Min(own.Count - 1, 3)]]; ClearExtras(u); u.Order = OT.Move; SetPath(u, first.X, first.Y); u.Dig = new DigJob { Trench = true, Works = own }; } return true;
     }
+    /// <summary>so nah oder so heftig, dass man die Schaufel wegwirft</summary>
+    public bool DigDanger(Unit u) { if (u.State != US.Ok || u.Supp > 34) return true; if (Time - u.LastShotAt > 6 && !u.Weapons.Any(q => q.Target >= 0)) return false; foreach (var e in Units) if (e.Side != u.Side && !e.Dead && e.Visible[(int)u.Side] && Hyp(e.X - u.X, e.Y - u.Y) < (e.Armored ? 70 : 60)) return true; return false; }
     /// <summary>Anteil fertiger Arbeit am laufenden Auftrag</summary>
     public double DigShare(Unit u) => u.Dig is { Trench: true } d && d.Works.Count > 0 ? d.Works.Average(i => Math.Min(1, Works[i].Progress)) : -1;
 }

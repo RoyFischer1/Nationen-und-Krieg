@@ -14,8 +14,8 @@ public static class Armies
     /// <summary>Nachschub der linken Seite, damit die Paarung ungefähr ausgeglichen ist (aus Testgefechten der KI)</summary>
     public static double Supply(Country l, Country r, int year) => (l, r, year) switch
     {
-        (Country.DE, Country.PL, 1940) => 1.35, (Country.DE, Country.PL, 1941) => 1.45, (Country.DE, Country.PL, _) => 1.32,
-        (Country.DE, Country.FR, 1941) => 1.4, (Country.DE, Country.FR, _) => 1.55, (Country.DE, Country.UK, _) => 1.35, (Country.IT, Country.FR, _) => 1.65, (Country.IT, Country.UK, 1941) => 1.4, _ => 1.6
+        (Country.DE, Country.PL, 1940) => 1.35, (Country.DE, Country.PL, 1941) => 1.45, (Country.DE, Country.PL, _) => 1.28,
+        (Country.DE, Country.FR, 1941) => 1.4, (Country.DE, Country.FR, _) => 1.46, (Country.DE, Country.UK, _) => 1.24, (Country.IT, Country.FR, _) => 1.55, (Country.IT, Country.UK, 1941) => 1.52, _ => 1.6
     };
     /// <summary>worum es in dieser Paarung geht; erfundene Lagen sind als solche benannt</summary>
     public static string Scene(Country l, Country r, int year) => (l, r, year) switch

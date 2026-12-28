@@ -45,14 +45,41 @@ public partial class ManRig : Rig
     static readonly float T = Mathf.Tau;
     static (Vector3 l, Vector3 r) Gait(float t, float stride, float lift, float w, float back) { Vector3 F(float ph) { ph = Mathf.PosMod(ph, 1); if (ph < 0.55f) { float q = ph / 0.55f; return V(Mathf.Lerp(stride, -stride, q) + back, 0.07f + (q > 0.75f ? (q - 0.75f) * lift * 0.9f : 0), 0); } else { float q = (ph - 0.55f) / 0.45f, e = q * q * (3 - 2 * q); return V(Mathf.Lerp(-stride, stride, e) + back, 0.07f + lift * MathF.Sin(q * Mathf.Pi) * (1.25f - q * 0.5f) + 0.225f * lift * (1 - q), 0); } } var a = F(t); var b = F(t + 0.5f); a.Z = -w; b.Z = w; return (a, b); }
 
+    /// <summary>Weg je Doppelschritt in m, damit die Füsse beim Gehen und Laufen nicht rutschen</summary>
+    public const float CWalk = 1.42f, CJog = 1.93f, CRun = 2.70f, CSneak = 1.12f;
+    /// <summary>f/b = Reichweite des Fusses vor und hinter der Hüfte, st = Anteil der Standphase, heel = Fersenhub beim Abrollen, lift = Hub im Schwung</summary>
+    static (Vector3 l, Vector3 r) Step(float t, float f, float b, float st, float lift, float heel, float w)
+    {
+        Vector3 F(float ph)
+        {
+            ph = Mathf.PosMod(ph, 1); if (ph < st) { float q = ph / st, x = Mathf.Lerp(f, -b, q), up = q < 0.12f ? 0.03f * (1 - q / 0.12f) : q > 0.58f ? heel * MathF.Pow((q - 0.58f) / 0.42f, 1.6f) : 0; return V(x, 0.07f + up, 0); }
+            float k = (ph - st) / (1 - st), e = k < 0.5f ? 2 * k * k : 1 - 2 * (1 - k) * (1 - k); e = Mathf.Lerp(k, e, 0.75f); float y = 0.07f + heel * (1 - k) * (1 - k) + lift * MathF.Sin(MathF.Pow(k, 0.72f) * Mathf.Pi) + 0.03f * k; return V(Mathf.Lerp(-b, f, e), y, 0);
+        }
+        var a = F(t); var c = F(t + 0.5f); a.Z = -w; c.Z = w; return (a, c);
+    }
+    static P0 Gang(float t, int art)
+    {
+        // 0 gehen, 1 traben, 2 rennen, 3 geduckt; Becken senkt sich in der Doppelstütze, schwingt über das Standbein und dreht mit dem Schritt
+        var p = new P0(); float c1 = MathF.Cos(t * T), s1 = MathF.Sin(t * T), c2 = MathF.Cos(t * 2 * T); (p.FL, p.FR) = art switch { 1 => Step(t, 0.32f, 0.45f, 0.40f, 0.20f, 0.17f, 0.075f), 2 => Step(t, 0.40f, 0.57f, 0.36f, 0.34f, 0.24f, 0.065f), 3 => Step(t, 0.28f, 0.34f, 0.55f, 0.13f, 0.09f, 0.10f), _ => Step(t, 0.34f, 0.44f, 0.55f, 0.10f, 0.13f, 0.075f) };
+        switch (art)
+        {
+            case 1: p.Pel = V(0, 0.872f - 0.032f * MathF.Cos((t - 0.20f) * 2 * T), 0.016f * s1); p.PB = RY(8 * c1) * RX(2.5f * s1) * RZ(-7); p.CB = RY(-9 * c1) * RX(-1.5f * s1) * RZ(-14 + 1.5f * c2); p.HB = RZ(7); break;
+            case 2: p.Pel = V(0, 0.855f - 0.038f * MathF.Cos((t - 0.18f) * 2 * T), 0.014f * s1); p.PB = RY(11 * c1) * RX(3 * s1) * RZ(-13); p.CB = RY(-13 * c1) * RX(-2 * s1) * RZ(-23 + 2 * c2); p.HB = RZ(12); break;
+            case 3: p.Pel = V(-0.10f, 0.69f - 0.012f * c2, 0.014f * s1); p.PB = RY(6 * c1) * RZ(-26); p.CB = RY(-5 * c1) * RZ(-44); p.HB = RZ(12); break;
+            default: p.Pel = V(0, 0.905f - 0.022f * c2, 0.020f * s1); p.PB = RY(7 * c1) * RX(2.5f * s1) * RZ(-2); p.CB = RY(-6 * c1) * RX(-2 * s1) * RZ(-5 + 0.8f * c2); p.HB = RY(-1.5f * c1) * RZ(2); break;
+        }
+        return p;
+    }
+
     public ManRig() : base(12)
     {
         Bind = BindPose();
         Add("stand", 8, 4, t => Solve(Stand(t))); 
         Add("ease", 8, 5, t => { var p = Stand(t); p.W = V(0.14f, 0.98f, 0.15f); p.WD = V(0.35f, 0.1f, -0.9f); p.HB = RY(14 * MathF.Sin(t * T)); p.CB = RZ(-2); return Solve(p); });
-        Add("walk", 16, 1, t => { var p = new P0(); var (l, r) = Gait(t, 0.30f, 0.13f, 0.09f, 0); p.FL = l; p.FR = r; p.Pel = V(0, 0.905f + 0.018f * MathF.Cos(t * 2 * T), 0.012f * MathF.Sin(t * T)); p.PB = RY(5 * MathF.Cos(t * T)) * RZ(-3); p.CB = RY(-5 * MathF.Cos(t * T)) * RZ(-6); p.W += V(0.01f, -0.03f + 0.01f * MathF.Cos(t * 2 * T), 0.012f * MathF.Sin(t * T)); p.HB = RZ(-2); return Solve(p); });
-        Add("run", 16, 1, t => { var p = new P0(); var (l, r) = Gait(t, 0.42f, 0.34f, 0.08f, -0.08f); p.FL = l; p.FR = r; p.Pel = V(0, 0.86f + 0.035f * MathF.Cos(t * 2 * T), 0); p.PB = RY(8 * MathF.Cos(t * T)) * RZ(-12); p.CB = RY(-9 * MathF.Cos(t * T)) * RZ(-21); p.HB = RZ(-6); p.W = V(0.34f, 1.0f + 0.02f * MathF.Cos(t * 2 * T), 0.08f + 0.03f * MathF.Sin(t * T)); p.WD = V(0.75f, 0.25f, -0.6f); return Solve(p); });
-        Add("sneak", 16, 1, t => { var p = new P0(); var (l, r) = Gait(t, 0.30f, 0.16f, 0.11f, -0.02f); p.FL = l; p.FR = r; p.Pel = V(-0.08f, 0.72f + 0.015f * MathF.Cos(t * 2 * T), 0); p.PB = RZ(-25); p.CB = RZ(-42); p.HB = RZ(-8); p.W = V(0.36f, 0.85f, 0.10f); p.WD = V(0.85f, 0.1f, -0.35f); return Solve(p); });
+        Add("walk", 24, 1, t => { var p = Gang(t, 0); float c1 = MathF.Cos(t * T); p.W += V(0.015f, -0.02f + 0.012f * MathF.Cos(t * 2 * T + 0.6f), 0.02f * MathF.Sin(t * T)); p.WD += V(0, 0.04f * c1, 0.05f * c1); return Solve(p); });
+        Add("jog", 24, 1, t => { var p = Gang(t, 1); float c1 = MathF.Cos(t * T); p.W = V(0.27f, 1.02f + 0.022f * MathF.Cos(t * 2 * T + 0.8f), 0.10f + 0.035f * MathF.Sin(t * T)); p.WD = V(0.66f, 0.40f + 0.05f * c1, -0.62f + 0.06f * c1); return Solve(p); });
+        Add("run", 24, 1, t => { var p = Gang(t, 2); float c1 = MathF.Cos(t * T); p.W = V(0.36f, 0.98f + 0.03f * MathF.Cos(t * 2 * T + 0.8f), 0.08f + 0.05f * MathF.Sin(t * T)); p.WD = V(0.78f, 0.22f + 0.07f * c1, -0.58f + 0.08f * c1); return Solve(p); });
+        Add("sneak", 24, 1, t => { var p = Gang(t, 3); p.W = V(0.35f, 0.83f + 0.01f * MathF.Cos(t * 2 * T), 0.10f + 0.015f * MathF.Sin(t * T)); p.WD = V(0.85f, 0.08f, -0.38f); return Solve(p); });
         Add("aim", 1, 1, _ => Solve(new P0 { FL = V(0.24f, 0.07f, -0.10f), FR = V(-0.20f, 0.07f, 0.14f), Pel = V(-0.02f, 0.9f, 0), CB = RY(-32) * RZ(-4), HB = RX(8), W = V(0.29f, 1.415f, 0.11f), WD = Vector3.Right, EL = V(0, -1, -0.15f), ER = V(-0.2f, -0.5f, 1) }));
         Add("kneel", 8, 5, t => { var p = Kneel(); p.W = V(0.24f, 0.74f, 0.10f); p.WD = V(0.8f, 0.28f, -0.35f); p.HB = RY(18 * MathF.Sin(t * T)); return Solve(p); });
         Add("kneelaim", 1, 1, _ => { var p = Kneel(); p.CB = RY(-25) * RZ(-6); p.HB = RX(8); p.W = V(0.31f, 1.0f, 0.10f); p.WD = Vector3.Right; p.ER = V(-0.2f, -0.5f, 1); p.EL = V(0, -1, -0.1f); return Solve(p); });
@@ -82,13 +109,13 @@ public partial class ManRig : Rig
         Add("hatch", 8, 6, t => Solve(new P0 { HL = V(0.24f, 1.16f, -0.24f), HR = V(0.24f, 1.16f, 0.24f), EL = V(-0.3f, -0.6f, -1), ER = V(-0.3f, -0.6f, 1), HB = RY(24 * MathF.Sin(t * T)) }));
         // ---- freie Hände: Gewehr umgehängt oder Last auf Schulter, Rücken und in den Händen
         P0 Free(P0 p, float t, float sw, float hy, float bend) { float c = MathF.Cos(t * T); p.HL = V(0.04f + bend - sw * c, hy + 0.05f * Math.Max(0, -c), -0.27f + bend * 0.12f); p.HR = V(0.04f + bend + sw * c, hy + 0.05f * Math.Max(0, c), 0.27f - bend * 0.12f); p.EL = V(-1, -0.25f, -0.25f); p.ER = V(-1, -0.25f, 0.25f); return p; }
-        P0 WalkP(float t) { var p = new P0(); var (l, r) = Gait(t, 0.30f, 0.13f, 0.09f, 0); p.FL = l; p.FR = r; p.Pel = V(0, 0.905f + 0.018f * MathF.Cos(t * 2 * T), 0.012f * MathF.Sin(t * T)); p.PB = RY(5 * MathF.Cos(t * T)) * RZ(-3); p.CB = RY(-6 * MathF.Cos(t * T)) * RZ(-7); p.HB = RZ(-2); return p; }
-        P0 RunP(float t) { var p = new P0(); var (l, r) = Gait(t, 0.42f, 0.34f, 0.08f, -0.08f); p.FL = l; p.FR = r; p.Pel = V(0, 0.86f + 0.035f * MathF.Cos(t * 2 * T), 0); p.PB = RY(8 * MathF.Cos(t * T)) * RZ(-12); p.CB = RY(-11 * MathF.Cos(t * T)) * RZ(-21); p.HB = RZ(-6); return p; }
-        P0 SneakP(float t) { var p = new P0(); var (l, r) = Gait(t, 0.30f, 0.16f, 0.11f, -0.02f); p.FL = l; p.FR = r; p.Pel = V(-0.08f, 0.72f + 0.015f * MathF.Cos(t * 2 * T), 0); p.PB = RZ(-25); p.CB = RZ(-42); p.HB = RZ(-8); return p; }
+        P0 WalkP(float t) => Gang(t, 0); P0 JogP(float t) => Gang(t, 1);
+        P0 RunP(float t) => Gang(t, 2);
+        P0 SneakP(float t) => Gang(t, 3);
         Add("standF", 8, 4, t => { var p = Stand(t); p.HL = V(0.05f, 0.80f, -0.255f); p.HR = V(0.13f, 0.98f, 0.17f); p.ER = V(-0.6f, -0.4f, 0.9f); p.EL = V(-1, -0.2f, -0.3f); p.HB = RY(16 * MathF.Sin(t * T)); return Solve(p); });
-        Add("walkF", 16, 1, t => Solve(Free(WalkP(t), t, 0.20f, 0.80f, 0.02f))); Add("runF", 16, 1, t => Solve(Free(RunP(t), t, 0.24f, 1.05f, 0.24f))); Add("sneakF", 16, 1, t => Solve(Free(SneakP(t), t, 0.12f, 0.78f, 0.30f)));
-        Add("walkB", 16, 1, t => { var p = WalkP(t); p.HL = V(0.03f - 0.05f * MathF.Cos(t * T), 0.745f, -0.285f); p.HR = V(0.03f + 0.05f * MathF.Cos(t * T), 0.745f, 0.285f); p.EL = V(-1, 0, -0.3f); p.ER = V(-1, 0, 0.3f); return Solve(p); });
-        Add("walkT", 16, 1, t => { var p = Free(WalkP(t), t, 0.17f, 0.80f, 0.02f); p.CB = RX(-5) * p.CB; p.HR = V(0.30f, 1.44f + 0.01f * MathF.Cos(t * 2 * T), 0.17f); p.ER = V(0.1f, -1, 0.5f); return Solve(p); });
+        Add("walkF", 24, 1, t => Solve(Free(WalkP(t), t, 0.22f, 0.80f, 0.02f))); Add("jogF", 24, 1, t => Solve(Free(JogP(t), t, 0.20f, 1.02f, 0.20f))); Add("runF", 24, 1, t => Solve(Free(RunP(t), t, 0.24f, 1.05f, 0.24f))); Add("sneakF", 24, 1, t => Solve(Free(SneakP(t), t, 0.12f, 0.78f, 0.30f)));
+        Add("walkB", 24, 1, t => { var p = WalkP(t); p.HL = V(0.03f - 0.05f * MathF.Cos(t * T), 0.745f, -0.285f); p.HR = V(0.03f + 0.05f * MathF.Cos(t * T), 0.745f, 0.285f); p.EL = V(-1, 0, -0.3f); p.ER = V(-1, 0, 0.3f); return Solve(p); });
+        Add("walkT", 24, 1, t => { var p = Free(WalkP(t), t, 0.17f, 0.80f, 0.02f); p.CB = RX(-5) * p.CB; p.HR = V(0.30f, 1.44f + 0.01f * MathF.Cos(t * 2 * T), 0.17f); p.ER = V(0.1f, -1, 0.5f); return Solve(p); });
         Add("standT", 8, 4, t => { var p = Stand(t); p.HL = V(0.05f, 0.80f, -0.255f); p.EL = V(-1, -0.2f, -0.3f); p.HR = V(0.30f, 1.45f, 0.17f); p.ER = V(0.1f, -1, 0.5f); return Solve(p); });
         // ---- Geschütz schieben: am Holm, am Rad (links und rechts vom Geschütz) und am Zugseil
         Add("holm", 20, 1, t => { var p = new P0(); var (l, r) = Gait(t, 0.27f, 0.13f, 0.13f, -0.34f); p.FL = l; p.FR = r; float b2 = MathF.Cos(t * 2 * T), s1 = MathF.Sin(t * T); p.Pel = V(-0.20f, 0.74f + 0.018f * b2, 0.018f * s1); p.PB = RY(5 * MathF.Cos(t * T)) * RZ(-34); p.CB = RY(-4 * MathF.Cos(t * T)) * RX(3 * s1) * RZ(-57 + 2 * b2); p.HB = RZ(-18 + 2 * b2); p.HL = V(0.40f, 0.60f + 0.012f * b2, -0.15f); p.HR = V(0.40f, 0.60f + 0.012f * b2, 0.15f); p.EL = V(-0.6f, 0.2f, -1); p.ER = V(-0.6f, 0.2f, 1); return Solve(p); });
@@ -115,7 +142,19 @@ public partial class ManRig : Rig
         Add("nieder", 14, 1, t => Solve(Drop(Math.Min(1, t * 14 / 13)))); Add("auf", 18, 1, t => Solve(Drop(1 - Math.Min(1, t * 18 / 17))));
         // ---- an die Hauswand gedrückt: Rücken zur Mauer, Gewehr vor der Brust
         Add("wand", 8, 5, t => { var p = Stand(t); p.PB = RZ(5); p.CB = RZ(7); p.FL = V(0.20f, 0.07f, -0.13f); p.FR = V(0.12f, 0.07f, 0.12f); p.Pel = V(-0.03f, 0.88f, 0); p.W = V(0.20f, 0.96f, 0.09f); p.WD = V(0.12f, 1, -0.28f); p.WU = V(-1, 0, 0); p.HB = RY(46 * MathF.Sin(t * T)); return Solve(p); });
-        Add("dig", 12, 1.6f, t => { float s = MathF.Sin(t * T); var p = new P0 { FL = V(0.2f, 0.07f, -0.13f), FR = V(-0.15f, 0.07f, 0.13f), Pel = V(-0.1f, 0.78f, 0), PB = RZ(-20), CB = RY(18 * s) * RZ(-48 + 10 * MathF.Cos(t * T)), W = V(0.34f, 0.72f + 0.12f * s, 0.10f + 0.1f * s) }; p.WD = V(0.7f, -0.75f + 0.5f * Math.Max(0, s), -0.2f + 0.5f * s); return Solve(p); });
+        // ---- schaufeln: einstechen mit dem Fuss auf dem Blatt, abhebeln, heben, zur Seite werfen
+        Add("dig", 30, 2.7f, t => {
+            var p = new P0 { FL = V(0.30f, 0.07f, -0.15f), FR = V(-0.12f, 0.07f, 0.17f), Grip = 0.46f }; float F(params (float t, float v)[] k) => Key(t, k.Select(e => (e.t, V(e.v, 0, 0))).ToArray()).X;
+            p.W = Key(t, (0, V(0.10f, 1.02f, 0.16f)), (0.20f, V(0.15f, 0.84f, 0.15f)), (0.36f, V(0.00f, 0.72f, 0.17f)), (0.52f, V(0.04f, 0.88f, 0.17f)), (0.64f, V(0.06f, 1.02f, 0.15f)), (0.72f, V(0.16f, 1.10f, 0.08f)), (0.86f, V(0.10f, 1.04f, 0.14f)), (1, V(0.10f, 1.02f, 0.16f))); p.WD = Key(t, (0, V(0.42f, -1, -0.10f)), (0.20f, V(0.36f, -1, -0.10f)), (0.36f, V(0.85f, -0.60f, -0.16f)), (0.52f, V(1, -0.18f, -0.22f)), (0.64f, V(0.80f, 0.02f, -0.75f)), (0.72f, V(0.35f, 0.20f, -1.0f)), (0.86f, V(0.70f, -0.45f, -0.5f)), (1, V(0.42f, -1, -0.10f))); p.WU = Key(t, (0, V(1, 0.3f, 0)), (0.36f, V(0.5f, 1, 0)), (0.60f, V(0, 1, 0)), (0.72f, V(0.3f, 0.6f, 0.8f)), (1, V(1, 0.3f, 0)));
+            p.Pel = Key(t, (0, V(-0.06f, 0.86f, 0)), (0.20f, V(0.02f, 0.80f, 0)), (0.36f, V(-0.12f, 0.70f, 0)), (0.52f, V(-0.12f, 0.76f, 0)), (0.68f, V(-0.05f, 0.86f, 0)), (1, V(-0.06f, 0.86f, 0))); p.PB = RZ(F((0, -12), (0.36f, -24), (0.7f, -8), (1, -12))); p.CB = RY(F((0, 4), (0.36f, 8), (0.60f, 22), (0.72f, 46), (0.86f, 20), (1, 4))) * RZ(F((0, -34), (0.20f, -42), (0.36f, -52), (0.52f, -38), (0.72f, -16), (1, -34))); p.HB = RZ(-4);
+            p.FL = Key(t, (0, V(0.30f, 0.07f, -0.15f)), (0.07f, V(0.32f, 0.24f, -0.10f)), (0.20f, V(0.34f, 0.15f, -0.09f)), (0.30f, V(0.32f, 0.14f, -0.12f)), (0.40f, V(0.30f, 0.07f, -0.15f)), (1, V(0.30f, 0.07f, -0.15f))); p.EL = V(-0.2f, -0.6f, -1); p.ER = V(-0.8f, -0.4f, 0.8f); return Solve(p); });
+        // ---- in den Graben hinunter: am Rand in die Hocke, Hand auf die Kante, fallen lassen und federn. Höhe kommt aus der Lage der Figur
+        Add("rein", 24, 1, t => { var p = new P0(); float F(params (float t, float v)[] k) => Key(t, k.Select(e => (e.t, V(e.v, 0, 0))).ToArray()).X; p.Pel = Key(t, (0, V(0, 0.90f, 0)), (0.28f, V(-0.10f, 0.42f, 0)), (0.50f, V(-0.08f, 0.62f, 0)), (0.72f, V(-0.06f, 0.52f, 0)), (1, V(0, 0.90f, 0))); p.PB = RZ(F((0, 0), (0.28f, -14), (0.5f, 4), (0.72f, -26), (1, -2))); p.CB = RZ(F((0, -4), (0.28f, -26), (0.5f, -8), (0.72f, -42), (1, -5)));
+            p.FL = Key(t, (0, V(0.05f, 0.07f, -0.11f)), (0.28f, V(0.28f, 0.05f, -0.13f)), (0.50f, V(0.22f, -0.10f, -0.13f)), (0.72f, V(0.16f, 0.07f, -0.15f)), (1, V(0.04f, 0.07f, -0.11f))); p.FR = Key(t, (0, V(-0.04f, 0.07f, 0.11f)), (0.28f, V(0.08f, 0.07f, 0.13f)), (0.50f, V(0.08f, -0.06f, 0.13f)), (0.72f, V(-0.12f, 0.07f, 0.15f)), (1, V(-0.04f, 0.07f, 0.11f))); float h = t < 0.12f ? 0 : t < 0.26f ? (t - 0.12f) / 0.14f : t < 0.48f ? 1 : Math.Max(0, 1 - (t - 0.48f) / 0.16f); p.W = V(0.24f, 0.98f, 0.13f).Lerp(V(0.30f, 0.78f, 0.22f), F((0, 0), (0.3f, 1), (0.7f, 1), (1, 0))); p.WD = V(0.6f, 0.5f, -0.4f); var gw = p.W + p.WD.Normalized() * 0.33f; p.HL = gw.Lerp(V(-0.16f, 0.10f + 0.5f * Math.Max(0, (t - 0.35f) * 4), -0.30f), h); p.EL = V(-0.8f, 0.2f, -1); return Solve(p); });
+        // ---- aus dem Graben heraus: Hände auf die Kante, hochstemmen, Knie nachziehen, aufstehen
+        Add("raus", 30, 1, t => { var p = new P0(); float F(params (float t, float v)[] k) => Key(t, k.Select(e => (e.t, V(e.v, 0, 0))).ToArray()).X; p.Pel = Key(t, (0, V(0, 0.90f, 0)), (0.22f, V(0.02f, 0.78f, 0)), (0.42f, V(0.05f, 0.86f, 0)), (0.62f, V(0.00f, 0.50f, 0)), (0.80f, V(0.0f, 0.52f, 0)), (1, V(0, 0.90f, 0))); p.PB = RZ(F((0, 0), (0.22f, -12), (0.42f, -34), (0.62f, -58), (0.80f, -38), (1, -2))); p.CB = RZ(F((0, -4), (0.22f, -14), (0.42f, -44), (0.62f, -66), (0.80f, -44), (1, -5))) * RY(8 * MathF.Sin(t * 9)); p.HB = RZ(F((0, 0), (0.22f, 16), (0.62f, 34), (1, 0)));
+            p.FR = Key(t, (0, V(-0.04f, 0.07f, 0.11f)), (0.24f, V(0.05f, 0.09f, 0.12f)), (0.44f, V(0.30f, 0.52f, 0.18f)), (0.62f, V(0.26f, 0.20f, 0.20f)), (0.80f, V(0.28f, 0.07f, 0.15f)), (1, V(-0.02f, 0.07f, 0.11f))); p.FL = Key(t, (0, V(0.05f, 0.07f, -0.11f)), (0.24f, V(-0.08f, 0.10f, -0.12f)), (0.44f, V(-0.12f, 0.02f, -0.13f)), (0.62f, V(-0.42f, -0.12f, -0.15f)), (0.80f, V(-0.46f, 0.08f, -0.14f)), (1, V(0.05f, 0.07f, -0.11f))); p.KL = V(1, -0.2f, -0.3f); p.KR = V(1, 0.4f, 0.5f);
+            var lip = Key(t, (0, V(0.22f, 0.98f, 0)), (0.18f, V(0.40f, 1.34f, 0)), (0.42f, V(0.36f, 0.98f, 0)), (0.62f, V(0.38f, 0.12f, 0)), (0.78f, V(0.38f, 0.10f, 0)), (0.94f, V(0.20f, 0.95f, 0))); p.HL = lip + V(0, 0, -0.24f); p.HR = lip + V(0, 0, 0.22f); p.EL = V(-0.7f, 0.1f, -1); p.ER = V(-0.7f, 0.1f, 1); var ch = p.Pel + p.CB * V(-0.24f, 0.18f, -0.10f); p.W = ch; p.WD = p.CB * V(-0.1f, 1, 0.42f); p.WU = p.CB * V(-1, 0, 0); return Solve(p); });
     }
     static P0 Stand(float t) { var p = new P0(); p.Pel.Y += 0.004f * MathF.Sin(t * T); p.W.Y += 0.006f * MathF.Sin(t * T); return p; }
     static P0 Kneel() => new() { Pel = V(-0.08f, 0.47f, 0), CB = RZ(-8), FL = V(0.32f, 0.07f, -0.13f), FR = V(-0.44f, 0.08f, 0.13f), KL = V(0.5f, 1, -0.1f), KR = V(0.8f, -0.6f, 0.1f) };

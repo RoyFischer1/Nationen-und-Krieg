@@ -36,9 +36,11 @@ public class Nav
         foreach (var h in m.Houses) { double R = Hyp(h.W, h.H) / 2 + 6; if (h.X + R < x0 * C || h.X - R > (x1 + 1) * C || h.Y + R < y0 * C || h.Y - R > (y1 + 1) * C) continue; Area(h.X, h.Y, R, (c, x, y) => { double d = Collide.HouseGap(h, x, y, 0).g; for (int k = 0; k < K; k++) { if (h.Ruin) { if (d < 0.5) cost[k][c] *= k == 0 ? 1.8f : k == 3 ? 2.5f : 8; continue; } double r = Clear[k] + (k > 1 ? 0.6 : 0.3); if (d < r) cost[k][c] = 0; else if (d < r + 2.5) cost[k][c] *= k > 1 ? 1.7f : 1.15f; } }); }
         foreach (var b in m.Barriers)
         {
-            double dx = b.X1 - b.X0, dy = b.Y1 - b.Y0, L = Hyp(dx, dy), l2 = Or(L * L, 1), mx = (b.X0 + b.X1) / 2, my = (b.Y0 + b.Y1) / 2; float[] p = b.Kind == "wall" || b.Kind == "ruin" ? new[] { 5f, 10f, 160f, 35f, 160f } : b.Kind == "hedge" ? new[] { 4f, 5f, 90f, 3f, 90f } : new[] { 3.5f, 4f, 16f, 1.6f, 60f };
+            double dx = b.X1 - b.X0, dy = b.Y1 - b.Y0, L = Hyp(dx, dy), l2 = Or(L * L, 1), mx = (b.X0 + b.X1) / 2, my = (b.Y0 + b.Y1) / 2; float[] p = b.Kind == "wall" || b.Kind == "ruin" ? new[] { 5f, 10f, 160f, 35f, 160f } : b.Kind == "wire" ? new[] { 9f, 30f, 60f, 1.6f, 60f } : b.Kind == "hedge" ? new[] { 4f, 5f, 90f, 3f, 90f } : new[] { 3.5f, 4f, 16f, 1.6f, 60f };
             Area(mx, my, L / 2 + 4, (c, x, y) => { double t = Math.Clamp(((x - b.X0) * dx + (y - b.Y0) * dy) / l2, 0, 1), d = Hyp(x - b.X0 - dx * t, y - b.Y0 - dy * t); if (d < C * 0.62) for (int k = 0; k < K; k++) cost[k][c] *= p[k]; });
         }
+        // Gräben: Männer brauchen Zeit hinein und hinaus, Räder kommen gar nicht hinüber
+        foreach (var q in m.Dents) { if (q.Kind != DK.Trench || q.D < 0.7) continue; double c0 = Math.Cos(q.A), s0 = Math.Sin(q.A); Area(q.X, q.Y, q.L + q.R + 3, (c, x, y) => { double t = Math.Clamp((x - q.X) * c0 + (y - q.Y) * s0, -q.L, q.L), d = Hyp(x - q.X - c0 * t, y - q.Y - s0 * t) - q.R; if (d < C * 0.55) { cost[0][c] *= 1.7f; cost[1][c] *= 4; cost[2][c] *= 12; cost[3][c] *= 1.5f; cost[4][c] *= 12; } }); }
         foreach (var (sx, sy, r) in solid) Area(sx, sy, r + 4, (c, x, y) => { double d = Hyp(x - sx, y - sy) - r; for (int k = 0; k < K; k++) if (d < Clear[k]) cost[k][c] = 0; else if (d < Clear[k] + 2) cost[k][c] *= 1.5f; });
     }
 
