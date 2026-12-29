@@ -446,3 +446,15 @@ Nachträge: Bäume, deren Stamm im Grundriss eines Hauses läge, fallen weg (Pol
 - **2 gegen 2:** `MapOptions.Zwei`, 1600 × 1600 m, sieben Orte, Kartencode mit `-7`. Je Seite zwei Kommandeure mit eigenen Punkten, Männern und Hauptquartier (`SideState.K`, `Unit.Kdr`, `World.Als`). Der Verbündete ist immer KI, reines KI-Gefecht wie bei 1 gegen 1.
 - **Wüstenhäuser:** Lehmverputz mit Regenrinnen, abblätterndem Kalk und Lehmziegeln, Gitterfenster mit Läden, gewalztes Lehmdach.
 - **Prüfung:** `--teil=fuss` mit `NUR=ecken,haus,balken,flaechen,farben,gang,menue2,zwei,speicher`.
+
+## 0.44
+- **Sowjetunion und Vereinigte Staaten** (Ausrüstung bis Ende 1941): 50 und 38 Einheiten in `tools/fahrzeuge/armeen44.py` (**neuer letzter Schritt der Datenkette**, benutzt den Einbau aus `armeen.py`), Modelle in `sowjet.py` (24) und `usa.py` (15), nach jedem Bau `entflechten.py`. In den Daten stehen beide rechts (`nation: PL`); im Spiel zählt nur `land`, darum kann die Sowjetunion auch links antreten (Ostpolen 1939). Rot gegen Rot verhindert `Menu.Rot`.
+- **Panzerwerte:** geneigte Platten stehen mit ihrer Wirkung in den Daten (T-34 vorn 70 bis 72 statt 45 mm). Nicht im Feld gewesen und im Text so benannt: M2A1, Fallschirmjäger, amerikanische Gefechte vor Dezember 1941.
+- **Neue Waffenfelder:** `selbst` (Selbstlader M1 und SWT-40: kein Repetieren, schnellere Folge), `mag`, `salve` (Raketen je Salve). Sitz `erker` (75 mm im M3 Lee, 15° Seite), Muzzle2 gilt bei Fahrzeugen mit zweitem Turm für diesen, `TwinFree` für Haupttürme, die der zweite nicht sperrt.
+- **BM-13:** `UnitDef.Werfer`; rangiert, bis das Ziel vor dem Gestell liegt, richtet hoch, 16 Raketen in rund 8 s, dann 110 s Laden.
+- **Figuren:** Uniformen `su…`, `us…`, neun Kopfbedeckungen, elf Handwaffen, MG-Lafetten (Sokolow, Kolesnikow, M1917A1, M2, M3) in `GunModel.cs`. 1939 trägt die Rote Armee den SSch-36.
+- **Anstriche:** 4BO einfarbig, 1941 BT-7, T-26 und BA-10 mit Gelbbraun und Dunkelbraun; Olive Drab, in der Wüste mit Erdgelb.
+- **Schauplatz Ukraine** (`Sim/Ukraine.cs`, `Steppe.cs`, Kartencode mit `-U`): Schläge von 176 × 124 m (`Schlag`) statt Streifenfluren, `Field.Weizen` und `Field.Sonne`, Schluchten (`Balki`), Strassendörfer, Kolchoshöfe, Windschutzstreifen, Pappeln. `Hofland` hält Äcker von Häusern, Gärten, Dörfern und Schluchten fern. Kulturen stehen als Kacheln von 2,5 m (`Kulturen`, `Knicken` beim Überfahren), ab 135 bzw. 215 m trägt nur noch der Boden die Farbe (`splat_c`).
+- **Häuser der Ukraine:** Stil `thatch` erscheint dort als gekalktes Lehmhaus mit Walmdach (`Chata`, `Walme`), Kirche mit Zwiebelkuppeln, Flechtzäune.
+- **Alle Karten:** Himmel mit gerechneten Wolken (`Himmel.cs`), Strohwülste auf First und Grat (`Wulst`), in Polen Kopfweiden an Wegen und eine Bockwindmühle.
+- **Prüfung:** `--teil=fuss` mit `NUR=ukraine` (`TEIL=ueber,haus,kirche,muehle,sonne,weizen,balka,streifen,hof,zaun`), `NUR=salve`, `NUR=truppen` (`LAND=su,us`), `ORT=U`, `LINKS=`, `RECHTS=`; Galerie `FIG=fno` (Uniformen) und `FIG=go` (Geschütze).

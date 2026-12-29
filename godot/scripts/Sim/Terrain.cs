@@ -10,7 +10,7 @@ public enum DK { Crater, Hole, Trench, Ditch, Pit }
 public class Dent { public double X, Y, A, L, R, D, Rim; public DK Kind; public int Id; public bool Old; public double Reach => Kind == DK.Crater ? R * 1.75 : Hyp(L, 0) + R + 1.3; }
 /// <summary>Ding auf dem Feld, das deckt oder die Sicht nimmt</summary>
 public class Prop { public double X, Y, A, R, H; public string Kind = ""; public bool Gone; public double Hp = 100; }
-public enum Field { Meadow, Plough, Stubble, Potato, Tall }
+public enum Field { Meadow, Plough, Stubble, Potato, Tall, Weizen, Sonne }
 
 /// <summary>Alles, was die 3D-Fassung auf der Karte zusätzlich kennt: Bodenvertiefungen, Bewuchs, Feldgegenstände</summary>
 public partial class GameMap
@@ -72,6 +72,7 @@ public partial class GameMap
     public Field FieldAt(double x, double y, out double edge)
     {
         if (Dry) { edge = 9; return Halfa(x, y) > 0.4 ? Field.Tall : Field.Meadow; }
+        if (Steppe) return Schlag(x, y, out edge);
         double u = x * 0.94 - y * 0.35, v = x * 0.35 + y * 0.94; int bu = (int)Math.Floor(u / 150 + 0.25 * Math.Sin(v * 0.01)); double vv = v / 21 + FHash(bu, 7) * 5; int bv = (int)Math.Floor(vv); edge = Math.Min(vv - bv, bv + 1 - vv) * 21; if (FHash(bu / 3 + 40, bv / 6) < 0.22) return Field.Meadow; double h = FHash(bu, bv); return h < 0.22 ? Field.Plough : h < 0.46 ? Field.Stubble : h < 0.60 ? Field.Potato : h < 0.76 ? Field.Tall : Field.Meadow;
     }
     /// <summary>offene Feldflur: nicht am Waldrand, im Ort oder in der Flussaue (dort zeichnet die Ansicht Wiese)</summary>
@@ -97,10 +98,10 @@ public partial class GameMap
         for (int j = 0; j < vh; j++) for (int i = 0; i < vw; i++)
         {
             double x = (i + 0.5) * VC, y = (j + 0.5) * VC; int t = TerrainAt(x, y); double h = 0; if (Flow != null && t == OPEN) { double d = Flow.Dist(x, y); if (d < 39 && d > 29 && Flow.Cross.All(c => Hyp(c.Mid.X - x, c.Mid.Y - y) > 45) && FHash((int)(y / 38), 5) < 0.6) h = 1.5; else if (d < 62) { veg[j * vw + i] = 0; continue; } }
-            if (h == 0 && t == OPEN) { var f = FieldAt(x, y, out double e); if (!Arable(x, y)) h = 0.28; else if (e > 0.8) h = f == Field.Tall ? 0.85 : f == Field.Potato ? 0.5 : f == Field.Meadow ? 0.12 : 0; else h = 0.4; if (Hq.Any(q => Hyp(q.X - x, q.Y - y) < 45)) h = 0; } else if (t == FOREST) h = 0.25; veg[j * vw + i] = (byte)(h * 100);
+            if (h == 0 && t == OPEN) { var f = FieldAt(x, y, out double e); if (!Arable(x, y)) h = 0.28; else if (e > 0.8) h = f == Field.Weizen ? 0.95 : f == Field.Sonne ? 1.65 : f == Field.Tall ? 0.85 : f == Field.Potato ? 0.5 : f == Field.Meadow ? 0.12 : 0; else h = 0.4; if (Hq.Any(q => Hyp(q.X - x, q.Y - y) < 45)) h = 0; } else if (t == FOREST) h = 0.25; veg[j * vw + i] = (byte)(h * 100);
         }
         // Garben in Reihen und Schober auf Stoppelfeldern
-        for (double y = 10; y < Height - 10; y += 7) for (double x = 10; x < Width - 10; x += 7) { if (r.Next() > 0.10) continue; double px = x + r.Range(-1, 1), py = y + r.Range(-1, 1); if (FieldAt(px, py, out double e) != Field.Stubble || e < 3) continue; double q = r.Next(); if (!Arable(px, py) || !Clearing(px, py, 2.5)) continue; if (q < 0.10) AddProp("stack", px, py, r.Range(0, 3.1), 2.1, 3.4, 260); else for (int i = 0; i < 4; i++) { double sx = px + i * 3.6 * 0.94, sy = py - i * 3.6 * 0.35; if (FieldAt(sx, sy, out double e2) == Field.Stubble && e2 > 1.5 && Arable(sx, sy) && Clearing(sx, sy, 0.8)) AddProp("shock", sx, sy, r.Range(0, 6), 0.75, 1.45, 30); } }
+        for (double y = 10; y < Height - 10; y += 7) for (double x = 10; x < Width - 10; x += 7) { if (r.Next() > (Steppe ? 0.055 : 0.10)) continue; double px = x + r.Range(-1, 1), py = y + r.Range(-1, 1); if (FieldAt(px, py, out double e) != Field.Stubble || e < 3) continue; double q = r.Next(); if (!Arable(px, py) || !Clearing(px, py, 2.5)) continue; if (q < 0.10) AddProp("stack", px, py, r.Range(0, 3.1), 2.1, 3.4, 260); else for (int i = 0; i < 4; i++) { double sx = px + i * 3.6 * 0.94, sy = py - i * 3.6 * 0.35; if (FieldAt(sx, sy, out double e2) == Field.Stubble && e2 > 1.5 && Arable(sx, sy) && Clearing(sx, sy, 0.8)) AddProp("shock", sx, sy, r.Range(0, 6), 0.75, 1.45, 30); } }
         // Büsche an Feldrainen, Lesesteinhaufen
         int nb = (int)(Width * Height / 5200); for (int i = 0; i < nb * 6 && Props.Count(p => p.Kind == "bush") < nb; i++) { double x = r.Range(10, Width - 10), y = r.Range(10, Height - 10); FieldAt(x, y, out double e); if (e > 1.6 || !Clearing(x, y, 1)) continue; if (r.Next() < 0.12) { AddProp("stones", x, y, r.Range(0, 3), 1.1, 0.75, 900); continue; } int n = 1 + (int)(r.Next() * 3.5); for (int k = 0; k < n; k++) { double bx = x + k * 1.7 * 0.94 + r.Range(-0.4, 0.4), by = y - k * 1.7 * 0.35 + r.Range(-0.4, 0.4); AddProp("bush", bx, by, r.Range(0, 6), r.Range(0.9, 1.35), r.Range(1.2, 1.9), 60); } }
         // Holzstösse an Häusern
@@ -113,7 +114,7 @@ public partial class GameMap
                 Pt a = rd[i], b = rd[i + 1]; double len = Hyp(b.X - a.X, b.Y - a.Y), an = Math.Atan2(b.Y - a.Y, b.X - a.X); for (double d = 3; d + 6 < len; d += 6) { acc += 6; if (FHash((int)(acc / 54), side * 3 + (int)(rd[0].X + rd[0].Y)) > 0.55) continue; double x = a.X + Math.Cos(an) * (d + 3) - Math.Sin(an) * side * 5.6, y = a.Y + Math.Sin(an) * (d + 3) + Math.Cos(an) * side * 5.6; if (!Ditchable(x, y)) continue; AddDent(DK.Ditch, x, y, an, 3.05, 1.15, 0.62, 0); }
             }
         }
-        Clutter(seed); DentNew.Clear();
+        Clutter(seed); Weiden(seed); DentNew.Clear();
     }
     bool Ditchable(double x, double y) => x > 12 && y > 12 && x < Width - 12 && y < Height - 12 && TerrainAt(x, y) == OPEN && RoadGap(x, y) > 5.2 && (Flow == null || Flow.Dist(x, y) > 70) && Hq.All(h => Hyp(h.X - x, h.Y - y) > 70) && Zones.All(z => Hyp(z.X - x, z.Y - y) > z.R * 0.95) && Houses.All(h => Hyp(h.X - x, h.Y - y) > Math.Max(h.W, h.H) / 2 + 8);
 }

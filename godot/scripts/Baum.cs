@@ -62,6 +62,21 @@ public static class Baum
         }
         return b.K.Build(Mat(0.20f));
     }
+    /// <summary>Kopfweide: kurzer dicker Stamm mit knolligem Kopf, daraus ein Schopf aufrechter Ruten</summary>
+    public static Mesh Kopfweide(int seed, bool low)
+    {
+        var b = new Bau(seed, low); float H = b.F(1.9f, 2.4f); Color c = new(0.175f, 0.145f, 0.110f), g0 = new(0.150f, 0.205f, 0.085f), g1 = new(0.345f, 0.385f, 0.175f); var st = b.Bogen(Vector3.Down * 0.5f, new Vector3(b.F(-0.22f, 0.22f), H, b.F(-0.22f, 0.22f)), 0, 6, 0.03f); st.Insert(1, new Vector3(0, 0.0f, 0)); st.Insert(2, new Vector3(0, 0.25f, 0)); b.Holz(st, 0.36f, 0.34f, 14, c, Eiche, true); var kopf = st[^1]; for (int i = 0; i < (low ? 4 : 9); i++) { float w = i * 2.4f; var p = kopf + new Vector3(MathF.Cos(w) * 0.20f, b.F(-0.10f, 0.16f), MathF.Sin(w) * 0.20f); b.Holz(new List<Vector3> { p + Vector3.Down * 0.28f, p, p + Vector3.Up * 0.20f }, 0.20f, 0.12f, 8, c.Darkened(0.10f), Eiche); }
+        var kr = kopf + Vector3.Up * 1.4f; var kR = new Vector3(1.9f, 1.9f, 1.9f); for (int i = 0; i < 22; i++) { float w = i * 2.4f + b.F(-0.2f, 0.2f), weit = MathF.Sqrt((i + 0.5f) / 22), L = b.F(1.9f, 2.7f); var a = kopf + new Vector3(MathF.Cos(w), 0.3f, MathF.Sin(w)) * 0.22f; var e = kopf + new Vector3(MathF.Cos(w) * weit * 1.55f, L * (1 - 0.32f * weit), MathF.Sin(w) * weit * 1.55f); if (!low || i % 3 == 0) b.Holz(b.Bogen(a, e, 0.07f, 4, 0.02f), 0.030f, 0.007f, 5, c.Darkened(0.15f), Glatt); b.Ballen(e, new Vector3(0.34f, 0.62f, 0.34f), 12, 6, 0.52f, g0, g1, kr, kR, -0.3f); b.Ballen(a.Lerp(e, 0.58f), new Vector3(0.30f, 0.50f, 0.30f), 7, 6, 0.46f, g0, g1, kr, kR, -0.3f); }
+        return b.K.Build(Mat(0.16f));
+    }
+    /// <summary>Säulenpappel: hoher schmaler Kegel, Äste steil nach oben am Stamm</summary>
+    public static Mesh Pappel(int seed, bool low)
+    {
+        var b = new Bau(seed, low); float H = b.F(16, 20); Color c = new(0.205f, 0.180f, 0.140f), g0 = new(0.095f, 0.160f, 0.045f), g1 = new(0.235f, 0.300f, 0.085f); var st = b.Bogen(Vector3.Down * 0.5f, new Vector3(b.F(-0.4f, 0.4f), H, b.F(-0.4f, 0.4f)), 0, 10, 0.006f); st.Insert(1, new Vector3(0, 0.05f, 0)); st.Insert(2, new Vector3(0, 0.35f, 0)); b.Holz(st, 0.27f, 0.03f, 12, c, Eiche, true); var kr = new Vector3(0, H * 0.52f, 0); var kR = new Vector3(1.7f, H * 0.50f, 1.7f);
+        Vector3 At(float t) { float q = t * (st.Count - 1); int i = Math.Min(st.Count - 2, (int)q); return st[i].Lerp(st[i + 1], q - i); }
+        for (int i = 0; i < 46; i++) { float t = 0.10f + 0.86f * i / 45, w = i * 2.4f + b.F(-0.3f, 0.3f), rw = (0.35f + 1.15f * MathF.Sin(Math.Min(1, (1.10f - t) * 1.7f) * 1.57f) * Math.Min(1, 0.55f + t * 1.8f)) * b.F(0.8f, 1.08f); var a = At(t); var e = a + new Vector3(MathF.Cos(w) * rw, 1.5f + 0.5f * b.F(0, 1), MathF.Sin(w) * rw); if (e.Y > H + 0.2f) e.Y = H + 0.2f; if (!low || i % 3 == 0) b.Holz(b.Bogen(a, e, 0.12f, 4), 0.045f * (1.15f - t * 0.7f), 0.010f, 5, c.Darkened(0.12f), Glatt); b.Ballen(e, new Vector3(0.62f, 1.05f, 0.62f), 11, 0, 1.12f, g0, g1, kr, kR, -0.75f); if (i % 2 == 0) b.Ballen(a.Lerp(e, 0.55f), new Vector3(0.55f, 0.85f, 0.55f), 7, 0, 1.0f, g0, g1, kr, kR, -0.75f); }
+        return b.K.Build(Mat(0.24f));
+    }
     /// <summary>Waldkiefer: hoher Stamm, unten grau, oben rötlich, schirmförmige Krone</summary>
     public static Mesh Kief(int seed, bool low)
     {

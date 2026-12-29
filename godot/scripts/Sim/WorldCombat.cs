@@ -254,6 +254,8 @@ public partial class World
         {
             u.SetupLeft = Math.Max(0, u.SetupLeft - dt); if (tracked && u.V < 0.3) { Unit? t = null; foreach (var ws in u.Weapons) if (ws.Target >= 0) { t = Get(ws.Target); break; } t ??= HullGunTarget(u); if (t != null) { double zu = Math.Atan2(t.Y - u.Y, t.X - u.X); if (!Realistic || u.Def.Drive.Turret <= 0 || Math.Abs(AngleDiff(zu, u.Aim)) < 0.12 || Math.Abs(AngleDiff(zu, u.Heading)) > 1.9) turnWant = zu; /* erst schwenkt der Turm aufs Ziel, dann dreht der Fahrer die Wanne nach */ } else if (Realistic && u.Face is double f && Math.Abs(AngleDiff(f, u.Heading)) > 0.02) turnWant = f; }
         }
+        // Raketenwerfer: der Fahrer rangiert, bis das Ziel vor dem Startgestell liegt
+        if (u.Def.Werfer && u.Path.Count == 0 && u.V < 0.1 && !u.HoldFire && AimWant(u) is { } wz && Math.Atan2(wz.Y - u.Y, wz.X - u.X) is var wr && Math.Abs(AngleDiff(wr, u.Heading)) > HullArc * 0.8) turnWant = wr;
         if (Realistic && u.Armored && dr.Turret == 0 && u.Path.Count > 0 && (Time < u.HaltUntil || vt < 0.1)) foreach (var ws in u.Weapons) if (ws.Target >= 0 && Get(ws.Target) is { } ht) { turnWant = Math.Atan2(ht.Y - u.Y, ht.X - u.X); break; }
         var me = Collide.Of(u);
         if (me != null && (vt > 0 || u.V > 0.05))

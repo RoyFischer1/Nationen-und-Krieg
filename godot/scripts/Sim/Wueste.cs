@@ -6,7 +6,7 @@ using static NationenUndKrieg.Sim.M;
 namespace NationenUndKrieg.Sim;
 
 /// <summary>Schauplatz: eigenes Gelände, eigene Dörfer, eigene Gegenstände</summary>
-public enum Schauplatz { Polen, Nordafrika }
+public enum Schauplatz { Polen, Nordafrika, Ukraine }
 
 /// <summary>
 /// Karte Nordafrika (nur 3D): Kies- und Sandebene mit Höhenzügen, Dünenfeld und trockenem Wadi, Dörfer aus Lehmziegeln mit Moschee und ummauerten Höfen,
@@ -14,7 +14,7 @@ public enum Schauplatz { Polen, Nordafrika }
 /// </summary>
 public partial class GameMap
 {
-    public bool Dry => Opt.Ort == Schauplatz.Nordafrika;
+    public bool Dry => Opt.Ort == Schauplatz.Nordafrika; /** weite Steppe mit Schwarzerde und Sonnenblumen, gekalkte Häuser unter Stroh */ public bool Steppe => Opt.Ort == Schauplatz.Ukraine;
     static readonly string[] Oasen = { "Sidi Omar", "Bir Hacheim", "Gazala", "Tmimi", "Mechili", "El Adem", "Halfaya", "Agedabia", "Msus", "Buq Buq", "Sidi Rezegh", "Bir el Gubi", "Acroma", "Sidi Azeiz", "Mersa Brega" };
     /// <summary>Verlauf des Wadis: Mitte und Tiefe der Rinne</summary>
     public readonly List<Pt> Wadi = new();

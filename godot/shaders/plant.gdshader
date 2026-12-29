@@ -2,6 +2,7 @@ shader_type spatial;
 render_mode cull_disabled;
 // Gras und Bäume: Wind, Farbe je Exemplar. UV.y = Beweglichkeit
 uniform float wind = 0.12;
+uniform float bunt = 1.0; // Helligkeitsunterschied zwischen den Exemplaren
 uniform float fade_from = 60.0;
 uniform float fade_to = 110.0;
 varying float tn;
@@ -16,7 +17,7 @@ void vertex() {
 	VERTEX *= 1.0 - smoothstep(fade_from, fade_to, d);
 }
 void fragment() {
-	ALBEDO = COLOR.rgb * (0.75 + 0.5 * tn);
+	ALBEDO = COLOR.rgb * (1.0 + 0.5 * (tn - 0.5) * bunt);
 	NORMAL = normalize(nv);
 	ROUGHNESS = 0.95; SPECULAR = 0.15;
 	BACKLIGHT = COLOR.rgb * 0.35;

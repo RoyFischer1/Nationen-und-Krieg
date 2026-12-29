@@ -118,12 +118,12 @@ public partial class GameMap
         return a;
     }
 
-    public static string MapCode(long seed, MapOptions o) => $"{seed}-{Round(o.Size / 100.0)}-{(o.River ? "F" : "O")}-{o.Towns}{(o.Ort == Schauplatz.Nordafrika ? "-N" : "")}";
+    public static string MapCode(long seed, MapOptions o) => $"{seed}-{Round(o.Size / 100.0)}-{(o.River ? "F" : "O")}-{o.Towns}{(o.Ort switch { Schauplatz.Nordafrika => "-N", Schauplatz.Ukraine => "-U", _ => "" })}";
     public static (long seed, MapOptions o)? ParseCode(string c)
     {
-        var m = System.Text.RegularExpressions.Regex.Match(c.Trim(), @"^(\d{1,9})-(\d+)-([FO])-(\d)(-N)?$"); if (!m.Success) return null; int size = int.Parse(m.Groups[2].Value) * 100;
+        var m = System.Text.RegularExpressions.Regex.Match(c.Trim(), @"^(\d{1,9})-(\d+)-([FO])-(\d)(-[NU])?$"); if (!m.Success) return null; int size = int.Parse(m.Groups[2].Value) * 100;
         if (!new[] { 900, 1100, 1200, 1500, 1600, 2200 }.Contains(size)) return null;
-        return (long.Parse(m.Groups[1].Value), new MapOptions { Size = size, River = m.Groups[3].Value == "F", Towns = m.Groups[4].Value == "7" ? 7 : m.Groups[4].Value == "5" ? 5 : 3, Zwei = m.Groups[4].Value == "7", Ort = m.Groups[5].Success ? Schauplatz.Nordafrika : Schauplatz.Polen });
+        return (long.Parse(m.Groups[1].Value), new MapOptions { Size = size, River = m.Groups[3].Value == "F", Towns = m.Groups[4].Value == "7" ? 7 : m.Groups[4].Value == "5" ? 5 : 3, Zwei = m.Groups[4].Value == "7", Ort = m.Groups[5].Value switch { "-N" => Schauplatz.Nordafrika, "-U" => Schauplatz.Ukraine, _ => Schauplatz.Polen } });
     }
 
     // ------------------------------------------------------------ 2 gegen 2: quadratisch angelegte Karte mit sieben Orten
