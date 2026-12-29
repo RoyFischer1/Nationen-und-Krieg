@@ -386,7 +386,7 @@ tests         automatische Tests inkl. KI-gegen-KI-Stichprobe
 
 ## 0.38
 
-- **Italien:** `italien.py` (L3 mit längerem Heck, mit Solothurn, als Flammpanzer; L6/40, M11/39, Semovente 75/18, AB40, Schlepper Breda 41) und `autocannoni.py` (90/53 auf Lancia 3Ro, 20/65 auf SPA 38R, 65/17 auf Morris CS8). Die Stückzahl von Fahrzeugen und Geschützen ist nirgends mehr begrenzt, nur Spezialtrupps haben eine Obergrenze; 8,8 und 90/53 sind dafür teuer.
+- **Italien:** ursprünglich `italien.py`, seit 0.40 grösstenteils `italien2.py` (L3 mit längerem Heck, mit Solothurn, als Flammpanzer; L6/40, M11/39, Semovente 75/18, AB40, Schlepper Breda 41) und `autocannoni.py` (90/53 auf Lancia 3Ro, 20/65 auf SPA 38R, 65/17 auf Morris CS8). Die Stückzahl von Fahrzeugen und Geschützen ist nirgends mehr begrenzt, nur Spezialtrupps haben eine Obergrenze; 8,8 und 90/53 sind dafür teuer.
 - **Geschütz auf Lastwagen** (`Sim/Deck.cs`, `Pritsche.cs`): Feld `deck` = Männer am Geschütz. Schuss nur im Stand und nach der Rüstzeit (`setup`), einzelne Männer fallen aus und werden bei eigenen Orten ersetzt.
 - **Frankreich:** Char B1 bis und SOMUA neu nach Fotos (`franz.py`).
 - **Luken:** Kommandanten sitzen an der Luke des jeweiligen Modells (`hatch`), bei den APX-Türmen auf der Hecktür.
@@ -404,3 +404,13 @@ tests         automatische Tests inkl. KI-gegen-KI-Stichprobe
 - **Bewegungen** (`RigMehr.cs`): Rast, Umschau, Trinken, Fernglas, Zeichen, drei Trageweisen, Laden in drei Haltungen, Wegducken, Verbinden, vier Stürze. Auswahl je Mann in `Vielfalt.cs`.
 - **Verhalten:** Sprünge enden in der nächsten Deckung (`Soldier.HopTo`), wer in Deckung liegt, zieht bei nahen Einschlägen den Kopf ein und schiesst so lange nicht (`DuckUntil`), Ausfall des Gruppenführers bremst die Gruppe (`Unit.ChefAt`), Abstand in Bewegung grösser (`Collide`).
 - **Tests:** `--teil=mannschaft` (NUR, CLIPS), `verhalten`, `gefecht`.
+
+## 0.40
+- **Italienische Panzer neu** (`tools/fahrzeuge/italien2.py`): M11/39 nach der Farbtafel (37/40 im rechteckigen Rahmen auf der rechten Fahrzeugseite, Drehturm links mit Zwillings-MG), Semovente 75/18, L6/40 mit neuer Front, L3/35 mit Waffen links, Schlepper Breda 41. In `italien.py` steht nur noch der AB40. Python-Vorschaubilder sind spiegelverkehrt, im Spiel stimmen die Seiten.
+- **SOMUA S35:** Kommandant steht in der Kuppel mit zweiteiligem Deckel (Umbaukuppel nach Vorlagefoto; das Original hatte eine Hecktür im Turm, die Kuppel war geschlossen).
+- **Türme:** Meta `turret`/`gun` mit den Turmwaffen, Bugwaffen als eigenes `mgs`-Teil. Steht ein Panzer, schwenkt zuerst der Turm aufs Ziel, dann dreht der Fahrer die Wanne nach (nur 3D). Offen: Die Bugtürmchen von A9 und Crusader bleiben starr, nur ihre MG schwenken.
+- **Effetto Pronto:** `Weapon.Heat` (Daten: `hohl`), 70 mm auf jede Entfernung, v0 425 m/s, Semovente 144 statt 124 Punkte. Quellen nennen 70 bis 100 mm, gewählt ist der vorsichtige Wert von Pignato/Cappellano.
+- **Nachschub ohne Lastwagen** (nur 3D, `World.Flow`): Orte liefern laufend, Munition alle 50 s; steht der Feind am Ort, stockt beides. Der 2D-Prototyp behält die Lastwagen.
+- **KI** (`Sim/AiPlan.cs`): beurteilt je Ziel eigene und erkannte feindliche Kräfte, wählt Ziel und Zeitpunkt, sammelt gedeckt, bereitet mit Feuer vor, geht überschlagend vor, stösst nach, bricht bei Misserfolg ab. Panzer sind Vorteil, nicht Voraussetzung. Der Mut steigt nach Erfolg, bei Rückstand und mit der Wartezeit seit dem letzten Angriff. Angeschlagene Trupps füllen an ruhigen Orten auf. Stichprobe gegen 0.39: 22 von 32 Gefechten gewonnen, Verluste 37k gegen 55k.
+- **Schauplatz Nordafrika** (`Sim/Wueste.cs`, `WuesteBild.cs`, `shaders/wueste.gdshader`; Kartencode mit `-N`): Lehm- und Kalkhäuser mit Flachdach, Moschee, ummauerte Höfe, Palmenhaine, Olivengärten, Kaktushecken, Wadi, Dünen, Steinwüste, Zelte, Fässer; eigenes Licht und Staub. Kein Fluss. Voreinstellung Italien gegen Grossbritannien 1941.
+- **Prüfung:** `--teil=wueste` (`NUR=ueber,land,ding,mauer,haus,kampf,turm`), Simulation mit `ORT=N`; `KI39=DE|PL` spielt eine Seite mit der alten KI.

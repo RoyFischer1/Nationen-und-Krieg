@@ -26,7 +26,14 @@ public static class Armies
         (Country.DE, Country.FR, 1939) => "Saaroffensive, September 1939", (Country.DE, Country.FR, 1940) => "Westfeldzug, Mai 1940", (Country.DE, Country.UK, 1940) => "Westfeldzug, Mai 1940", (Country.DE, Country.UK, 1941) => "Nordafrika und Griechenland, 1941",
         (Country.IT, Country.FR, 1940) => "Alpenfront, Juni 1940", (Country.IT, Country.UK, 1940) => "Nordafrika, Ende 1940", (Country.IT, Country.UK, 1941) => "Nordafrika, 1941", _ => $"Übungsgefecht {year}, erfunden"
     };
-    public static string Match(this MapOptions o) => $"{o.Left.Title()} gegen {o.Right.Title()} · {Scene(o.Left, o.Right, o.Year)}";
+    public static string Match(this MapOptions o) => $"{o.Left.Title()} gegen {o.Right.Title()} · {Scene(o)}";
+    /// <summary>passt der gewählte Boden nicht zur Paarung, ist es ein erfundenes Gefecht</summary>
+    public static string Scene(MapOptions o)
+    {
+        var s = Scene(o.Left, o.Right, o.Year); bool afrika = s.StartsWith("Nordafrika");
+        if (o.Ort == Schauplatz.Nordafrika) return afrika ? s.Replace(" und Griechenland", "") : $"Übungsgefecht {o.Year} in Nordafrika, erfunden";
+        return !afrika ? s : o.Left == Country.DE ? "Griechenland, Frühjahr 1941" : $"Übungsgefecht {o.Year} auf der Polenkarte, erfunden";
+    }
     /// <summary>Anstrich von Geschützen und Lastwagen nach dem Kürzel der Einheit</summary>
     public static (float r, float g, float b) Paint(string id) => id[..2] switch { "de" => (0.070f, 0.077f, 0.083f), "fr" => (0.088f, 0.098f, 0.052f), "uk" => (0.105f, 0.100f, 0.055f), "it" => (0.120f, 0.118f, 0.078f), _ => (0.125f, 0.120f, 0.062f) };
 }
