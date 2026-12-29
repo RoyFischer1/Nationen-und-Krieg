@@ -23,6 +23,7 @@ public partial class SelfTest : Node
     async System.Threading.Tasks.Task Play()
     {
         string part = Main.Arg("teil") ?? "alles"; while (Portraits.Tex.Count < Sim.Data.All.Count || Sim.Data.All.Count == 0) await Frames(1);
+        if (part == "fuss") { await Fuss(); GetTree().Quit(); return; }
         if (part == "hausbild")
         {
             // jede Bauart heil, angeschlagen, halb zerstört, als Ruine; nah und von schräg oben. ORT=N für die Wüste

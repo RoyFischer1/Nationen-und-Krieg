@@ -102,6 +102,8 @@ public static class Collide
     struct Entry { public Soldier S; public Unit U; public double R; }
     static readonly Dictionary<long, List<Entry>> grid = new(); static readonly Stack<List<Entry>> pool = new();
 
+    /// <summary>Männer, die ein fahrender Wagen erfasst hat (wertet die Welt aus)</summary>
+    public static readonly List<(Unit v, Unit u, Soldier s, double nx, double ny, double g)> Treffer = new();
     public static void Resolve(List<Unit> units, GameMap map, double dt, CoverGrid cover, bool men, double dtMen, bool real = false, double now = 0)
     {
         var bodies = new List<(Unit u, Body b)>(); foreach (var u in units) { if (u.Dead) continue; var b = Of(u); if (b != null) bodies.Add((u, b)); }
@@ -136,7 +138,7 @@ public static class Collide
         foreach (var u in units)
         {
             if (u.Dead || IsVehicle(u)) continue; double r = u.Def.Mobility == "horse" ? RHorse : RMan;
-            foreach (var s in u.Men) { if (s.State == SS.Gone || s.State == SS.Dead) continue; long k = Key(F(s.X), F(s.Y)); if (!grid.TryGetValue(k, out var c)) grid[k] = c = pool.Count > 0 ? pool.Pop() : new(); c.Add(new Entry { S = s, U = u, R = s.State != SS.Ok ? RMan : real && s.Moving && r == RMan && !s.Riding && !s.Climbing && s.In < 0 && s.WayH < 0 && s.LeeId == 0 && u.FollowId == 0 && u.Spread > 0.45 && !Men.IsCrew(u) && u.State != US.Routed ? 1.15 : r }); }
+            foreach (var s in u.Men) { if (s.State == SS.Gone || s.State == SS.Dead) continue; long k = Key(F(s.X), F(s.Y)); if (!grid.TryGetValue(k, out var c)) grid[k] = c = pool.Count > 0 ? pool.Pop() : new(); c.Add(new Entry { S = s, U = u, R = s.State != SS.Ok ? RMan : real && s.Moving && r == RMan && !s.Riding && !s.Climbing && s.In < 0 && s.WayH < 0 && s.LeeId == 0 && u.FollowId == 0 && u.Spread > 0.45 && !Men.IsCrew(u) && u.State != US.Routed ? 1.15 : real && !u.Moving && s.Post >= 0 && Men.IsCrew(u) ? 0.36 : r }); }
         }
         var foot = GameMap.Speed[0]; bool PassF(double x, double y) => foot[map.TerrainAt(x, y)] > 0;
         foreach (var (u, b) in bodies)
@@ -147,7 +149,7 @@ public static class Collide
                 if (!grid.TryGetValue(Key(gx, gy), out var c)) continue;
                 foreach (var e in c)
                 {
-                    if (e.U == u) continue; var (g, nx, ny) = PointGap(b, e.S.X, e.S.Y, e.R); double margin = moving && (e.S.X - b.X) * fx + (e.S.Y - b.Y) * fy > 0 ? 1.2 : 0.1; if (g >= margin) continue;
+                    if (e.U == u) continue; var (g, nx, ny) = PointGap(b, e.S.X, e.S.Y, e.R); if (real && !e.S.Riding && e.S.State == SS.Ok && g < 0.1 && u.V > 0.5 && IsVehicle(u)) { if (g < -0.12) Treffer.Add((u, e.U, e.S, nx, ny, g)); if (map.DentAt(e.S.X, e.S.Y) < -0.6 || e.S.WeichBis > now) continue; } double margin = moving && (e.S.X - b.X) * fx + (e.S.Y - b.Y) * fy > 0 ? 1.2 : 0.1; if (g >= margin) continue;
                     double ox = nx, oy = ny; if (moving) { int side = -fy * nx + fx * ny >= 0 ? 1 : -1; ox = nx * 0.4 + -fy * side * 0.9; oy = ny * 0.4 + fx * side * 0.9; double l = Or(Hyp(ox, oy), 1); ox /= l; oy /= l; }
                     double push = Math.Min(margin - g, (moving ? 4 : 2) * dt + Math.Max(0, -g) * 0.8), x = e.S.X + ox * push, y = e.S.Y + oy * push; if (PassF(x, y)) { e.S.X = x; e.S.Y = y; }
                 }

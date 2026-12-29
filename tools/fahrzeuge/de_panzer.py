@@ -14,7 +14,7 @@ def _pz3wanne(f, var):
     R = f.rumpf; hw = .955; R.prism([(-2.42, .42), (1.95, .40), (2.52, .66), (2.62, .82), (2.50, 1.02), (1.50, 1.16), (-2.55, 1.16), (-2.62, .90)], -hw, hw, None, .012); R.box(-2.5, 1.52, -hw, hw, 1.10, 1.20)
     # Bug: Bremsluken, Schleppösen, Schweissnähte
     F = R.frame((2.0, 0, 1.09), Y, norm(V(1.0, 0, -.14))); F = R.frame((2.0, 0, 1.092), V(1, 0, -.14), Y)
-    for s in (-1, 1): F.luke(-.30, .22, s * .50 - .28, s * .50 + .28, .018, 0); schaekel(R, 2.62, s * .72, .80); R.lampe((2.33, s * 1.22, 1.36), .085)
+    for s in (-1, 1): F.luke(-.30, .22, s * .50 - .28, s * .50 + .28, .018, 0); schaekel(R, 2.62, s * .72, .80); var != 'stug' and R.lampe((2.33, s * 1.22, 1.36), .085)
     if var in ('h', 'j'): ersatzglieder(R, -.0, 0, .12, 0, 0, 0); [R.merge(glied(.12, .36, 'offen'), np.array([[0, 0, 1], [0, 1, 0], [-1, 0, 0]], float), (2.60 - .02, y, .74)) for y in (-.38, 0, .38)]
     kotfluegel(R, [(-2.70, .98), (-2.52, 1.13), (2.18, 1.135), (2.68, .98), (2.78, .84)], .95, tc + w / 2 + .05, loop=f.loop)
     # Auspuff, Heck
@@ -72,22 +72,6 @@ def de_pz3f():
     return f
 def de_pz3gh(): return _pz3('de_pz3gh', 'h')
 def de_pz3j(): return _pz3('de_pz3j', 'j')
-def de_stug3b():
-    f = Fahrzeug('de_stug3b', DE); R, *_ = _pz3wanne(f, 'stug'); k = R; h = 1.94
-    # niedriger Kasten bis über die Ketten, seitliche Schürzenkästen schräg, abgesetztes Motordeck
-    k.hull([(x, s * y, z) for s in (-1, 1) for x, y, z in ((1.55, 1.02, 1.14), (1.40, .92, 1.62), (-.72, .92, 1.78), (-.72, 1.02, 1.14))], None, .014); k.hull([(x, s * y, z) for s in (-1, 1) for x, y, z in ((1.02, .90, 1.55), (.78, .82, 1.90), (-.62, .82, h), (-.80, .90, 1.55))], None, .014)
-    for s in (-1, 1): k.hull([(x, s * y, z) for x, y, z in ((1.12, .95, 1.15), (1.12, 1.38, 1.15), (.95, .95, 1.62), (.95, 1.08, 1.62), (-.55, .95, 1.62), (-.55, 1.08, 1.62), (-.62, .95, 1.15), (-.62, 1.38, 1.15))], None, .012); k.antenne((-.50, s * 1.05, 1.60), 1.9)
-    k.hull([(x, s * y, z) for s in (-1, 1) for x, y, z in ((-.60, 1.0, 1.13), (-.60, .98, 1.55), (-2.12, .98, 1.50), (-2.60, .96, 1.20), (-2.60, .96, 1.13))], None, .014); D = k.frame((-1.1, 0, 1.533), V(1, 0, .033), Y); D.n = V(-.033, 0, 1)
-    for x0, x1 in ((-.42, .34), (-.95, -.50)):
-        for s in (-1, 1): D.luke(x0, x1, s * .46 - .38, s * .46 + .38, .02, 0); D.gitter(x0 + .1, x1 - .1, s * .46 - .2, s * .46 + .2, 6, .03)
-    for s in (-1, 1): F = k.frame((-1.4, s * 1.0, 1.31), X * -s, Z); F.box(-.62, .62, -.12, .12, 0, .10); F2 = k.frame((-1.4, s * 1.10, 1.31), X * -s, Z); F2.gitter(-.55, .55, -.10, .10, 10, .02); kasten(k, -2.30, -1.75, min(s * 1.10, s * 1.42), max(s * 1.10, s * 1.42), 1.15, 1.36)
-    # Kanonenscharte leicht rechts der Mitte, Fahrerklappe links
-    k.box(.80, 1.36, -.18, .62, 1.38, 1.86, None, .02); k.box(1.35, 1.375, -.10, .54, 1.44, 1.80, DARK, .004); fr = k.frame((1.485, -.55, 1.44), Y, V(-.15, 0, .48)); fr.n = V(.95, 0, .3); fr.seh(0, 0, .40, .17, .06); k.bolts((1.36, -.14, 1.42), (1.36, -.14, 1.82), 4, X, .016); k.bolts((1.36, .58, 1.42), (1.36, .58, 1.82), 4, X, .016)
-    T = k.frame((.1, 0, 1.922), V(1, 0, -.028), Y); T.n = V(.028, 0, 1)
-    T.luke(-.62, -.16, -.70, -.22, .02, 1); T.luke(-.62, -.16, .22, .70, .02, 1); T.luke(.12, .50, -.70, -.30, .02, 0); f.meta['hatch'] = (-.30, -.46, 1.95); k.box(.38, .60, -.62, -.44, 1.90, 2.0); k.box(.60, .612, -.60, -.46, 1.92, 1.98, GLASS)
-    for s in (-1, 1): S = k.frame((.2, s * 1.23, 1.39), X * -s, V(0, -s * .30, .47)); S.n = S.n if S.n[1] * s > 0 else -S.n; S.kreuz(0, 0, .15, 41)
-    f.meta['gun'] = (1.30, .22, 1.62); g = f.rohr; g.ball((.10, 0, 0), (.14, .22, .19), None, 20); rohr(g, 1.10, .052, .066, .50, .115, x0=.12); g.rod((.14, 0, .15), (.52, 0, .15), .042, None, 12); f.meta['muzzle'] = (1.22, 0, 0); return f
-
 def de_pz1a():
     f = Fahrzeug('de_pz1a', DE); p = f.paint; tc = .835; w = .28; r = .265; wh = r + .045; wx = [1.02, .42, -.18, -.78]; sp = (1.62, .53, .27); le = (-1.42, .35, .30); rol = [.95, .22, -.50]
     f.raeder(laufrolle(r, w * .42, p, False, .82, 'speichen', 5), wx, wh, tc, r); f.raeder(laufrolle(.085, w * .5, p, False, .8), rol, .70, tc, .085); f.raeder(triebrad(sp[2], w * .8, p, 19, 'speichen', 7), [sp[0]], sp[1], tc, sp[2]); f.raeder(laufrolle(le[2], w * .42, p, False, .84, 'speichen', 5), [le[0]], le[1], tc, le[2])
@@ -174,5 +158,5 @@ def de_pz4f():
     for s in (-1, 1): a_ = V(-.70, s * .985, .03); b_ = V(.52, s * 1.0, .03); F = t.frame((a_ + b_) / 2 + V(0, -s * .09, h / 2), (b_ - a_) * -s, V(0, -s * .18, h)); F.n = F.n if F.n[1] * s > 0 else -F.n; F.haft = False; turmluke_seite(t, F, -s * -.05, 0, .62, .42, 2); F.seh(-s * .50 * 1, .05, .2, .1); F.bolts((-.55, -.2), (.55, -.2), 8)
     kuppel(t, -.72, 0, h, .36, .30); f.meta['hatch'] = (-.72, 0, h + .30); t.box(-1.62, -1.10, -.72, .72, .05, .42, None, .04); t.box(-1.64, -1.09, -.74, .74, .38, .435, None, .012); U = t.frame((0, 0, h), X, Y); U.luke(.02, .34, -.62, -.28, .018); t.lathe((-.05, .45, h), Z, [(.11, 0), (.11, .03), (.06, .05), (0, .05)], 16)
     g = f.rohr; f.meta['gun'] = (.90, 0, .27); g.skin([[(.02 + .17 * math.cos(q), y, .23 * math.sin(q)) for q in np.linspace(-1.5, 1.5, 11)] for y in (-.42, .56)], None, False); g.hull([(x, y, z) for x in (-.03, .06) for y in (-.42, .56) for z in (-.22, .22)], None, .01); rohr(g, 1.05, .052, .066, .42, .125, x0=.14); g.rod((.16, 0, .14), (.60, 0, .14), .045, None, 12); mg(g, (.17, .33, .02), .36); f.meta['muzzle'] = (1.19, 0, 0); return f
-ALLE = [de_pz1a, de_bef1, de_pzj1, de_pz2f, de_pz35t, de_pz3e, de_pz3f, de_pz3gh, de_pz3j, de_stug3b, de_pz4f]
+ALLE = [de_pz1a, de_bef1, de_pzj1, de_pz2f, de_pz35t, de_pz3e, de_pz3f, de_pz3gh, de_pz3j, de_pz4f]
 if __name__ == '__main__': main(ALLE, '/tmp/dep.jpg')

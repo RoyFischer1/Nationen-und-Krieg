@@ -5,7 +5,7 @@ from daten import F, G, K, MG, BUG, KEIN, mit, kasten, rohre
 from truppen import W, gew, lmg, mp, smg, zf, pzb, pak, auto, steil, gun, posten, GEO
 SEITE = {'FR': 'PL', 'UK': 'PL', 'IT': 'DE'}
 def ladung(n='Sprengladung'): return W(n, 18, 3, .6, 1, 55, 6, 20, art='Charge')
-FLAMM = W('Flammenwerfer Mod. 35', 25, 10, .8, 2.1, 6, 2, 35, bild='Flammen+F')
+FLAMM = W('Flammenwerfer Mod. 35', 25, 10, .8, 2.9, 6, 2, 42, bild='Flammen+F')
 MAS = lambda r: gew('MAS-36', r, bild='MAS36'); BER = lambda r: gew('Berthier M16', r); FM = lambda **k: lmg('FM 24/29', 'FM24', 24, **k); LE = lambda r: gew('Lee-Enfield', r); BREN = lambda **k: lmg('Bren', 'Bren', 22, **k); CAR = lambda r: gew('Carcano M91', r, bild='Carcano'); BR = lambda **k: lmg('Breda 30', 'Breda30', 17, 5, **k)
 # id, Name, kurz, Gattung, von, bis, Preis, Mann, Vorlage, look, Waffen, Uniform, Zusätze, Text
 T = [
@@ -96,7 +96,7 @@ V = [
  ('it_m14', 'Carro armato M14/41', 'M14/41', 'tank', 41, 41, 116, 11, 4, 32, 25, 9, 5.0, 14.5, [C47, BM(), BUG('Breda-MG (Bugzwilling)', 30)], .32, dict(haeufig=1.3), 'M13 mit stärkerem Motor, Wüstenfiltern und durchgehenden Kotflügeln.'),
  ('it_ab41', 'Autoblinda AB41', 'AB41', 'recon', 41, 41, 58, 7, 4, 17, 9, 6, 8.6, 7.5, [B20, BM(), mit(MG('Breda-MG (Heck)'), sitz='wheck', rof=20, neu=True)], .5, dict(radius=6), 'Hervorragender Spähwagen: vier gelenkte Räder, 20 mm im Turm, zweiter Fahrerplatz im Heck.'),
  ('it_l3s', 'Carro veloce L3/35 (Solothurn)', 'L3 Solothurn', 'tank', 40, 41, 36, 6, 2, 14, 8, 5, 5.9, 3.3, [{'name': '20 mm Solothurn S-18/1000', 'range': 420, 'rof': 13, 'acc': .42, 'he': .4, 'ap': 32, 'dmg': 2.5, 'supp': 7, 'aoe': 3}], 0, dict(stealth=.6, haeufig=.9), 'L3 mit der Schweizer 20-mm-Panzerbüchse statt der MG. In Afrika umgerüstet, damit die Tanketten wenigstens leichte Panzer durchschlagen.'),
- ('it_l3f', 'Carro veloce L3 Lf', 'L3 Flamm', 'tank', 39, 41, 40, 6, 2, 14, 8, 5, 5.6, 3.6, [{'name': 'Flammenwerfer', 'range': 42, 'rof': 14, 'acc': .85, 'he': 2.4, 'ap': 8, 'dmg': 2.5, 'supp': 45, 'aoe': 5}], 0, dict(stealth=.6, haeufig=.5), 'Flammpanzer auf L3-Fahrgestell mit Druckbehälter am Heck. Verheerend gegen Gräben und Häuser, muss aber auf 40 m heran.'),
+ ('it_l3f', 'Carro veloce L3 Lf', 'L3 Flamm', 'tank', 39, 41, 40, 6, 2, 14, 8, 5, 5.6, 3.6, [{'name': 'Flammenwerfer', 'range': 75, 'rof': 14, 'acc': .85, 'he': 3.3, 'ap': 8, 'dmg': 2.5, 'supp': 50, 'aoe': 5.5}], 0, dict(stealth=.6, haeufig=.5), 'Flammpanzer auf L3-Fahrgestell mit Druckbehälter am Heck. Verheerend gegen Gräben und Häuser, wirft den Strahl bis 75 m.'),
  ('it_f3000', 'Fiat 3000', 'Fiat 3000', 'tank', 39, 41, 38, 7, 2, 16, 16, 6, 2.8, 5.5, [K('37/40 Kanone', 28, 11, .45, 3, 5, 420, .4, 9)], .35, dict(haeufig=.3), 'Italienischer Nachbau des Renault FT von 1921, 1940 noch bei Reserve- und Garnisonstruppen.'),
  ('it_l6', 'Carro armato L6/40', 'L6/40', 'tank', 41, 41, 74, 8, 2, 30, 15, 6, 6.6, 6.8, [B20, BM()], .5, dict(stealth=.7, haeufig=1.0), 'Leichter Panzer mit 20-mm-Kanone für Aufklärung und Kavallerie. Zwei Mann, hoher Aufzug, 1941 erst in kleiner Zahl.'),
  ('it_m11', 'Carro armato M11/39', 'M11/39', 'tank', 39, 41, 72, 9, 3, 30, 15, 7, 4.6, 11.0, [dict(BM(), name='Breda-MG (Turmzwilling)', rof=40, sitz='haupt'), dict(K('37/40 Kanone', 30, 12, .5, 4, 5, 440, .42, 9), sitz='bug', neu=True)], .42, dict(haeufig=1.1), '37-mm-Kanone rechts im Aufbau mit engem Schwenkbereich, im Drehturm nur zwei MG. 1940 in Libyen und Ostafrika, den britischen Kreuzerpanzern unterlegen.'),

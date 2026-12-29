@@ -38,7 +38,7 @@ public partial class World
     public void ThrowBig(Unit u, Soldier s, Unit t)
     {
         double x = t.X, y = t.Y; if (!t.Armored) { var m = t.Men.Where(Men.Able).OrderBy(m => Hyp(m.X - s.X, m.Y - s.Y)).FirstOrDefault(); if (m != null) { x = m.X; y = m.Y; } } double d = Hyp(x - s.X, y - s.Y), dur = 0.75 + d * 0.045; if (t.Armored) { x += Math.Cos(t.Heading) * t.V * (dur + 0.4); y += Math.Sin(t.Heading) * t.V * (dur + 0.4); } double sp = 0.35 + d * 0.075 + u.Supp * 0.012; x += Rng.Gauss() * sp; y += Rng.Gauss() * sp;
-        Grenades.Add(new Grenade { X0 = s.X, Y0 = s.Y, X1 = x, Y1 = y, T0 = Time + 0.48, Dur = dur, Side = u.Side, Stick = true, Big = true, By = u, Tank = t.Armored ? t.Id : 0 }); s.ThrowAt = Time; s.LastFired = Time; s.Face = Math.Atan2(y - s.Y, x - s.X); s.Cool = 3; s.Big = true; s.Hunt = 0; s.HoldT = Time + 1.2; s.LieUntil = Time + 5; u.LastFired = Time; Shout(u, "throw");
+        Grenades.Add(new Grenade { X0 = s.X, Y0 = s.Y, X1 = x, Y1 = y, Mann = s, T0 = Time + WurfLos, Dur = dur + 0.35, Side = u.Side, Stick = true, Big = true, By = u, Tank = t.Armored ? t.Id : 0 }); s.ThrowAt = Time; s.LastFired = Time; s.Face = Math.Atan2(y - s.Y, x - s.X); s.Cool = 3; s.Big = true; s.Hunt = 0; s.HoldT = Time + 1.7; s.LieUntil = Time + 5; u.LastFired = Time; Shout(u, "throw");
     }
     /// <summary>Wirkung der geballten Ladung: auf dem Panzer schlägt sie durch dünne Decken, daneben zerreisst sie die Kette</summary>
     void BigBlast(Grenade g)

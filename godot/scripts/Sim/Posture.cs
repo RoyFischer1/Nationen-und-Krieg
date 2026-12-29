@@ -17,8 +17,8 @@ public partial class World
     /// <summary>gewünschte Haltung aus Men.Update gegen Mindestzeiten prüfen; x0, y0 = Lage vor diesem Schritt</summary>
     public void Calm(Unit u, Soldier s, double x0, double y0, double dt)
     {
-        double t = Time; bool stay = false; if (s.State != SS.Ok || s.Riding || s.Climbing || s.HasFly || s.Daze > t || s.Dive > t || u.Pushing || u.Limbering) { if (s.Lay != s.Prone) { s.Lay = s.Prone; s.LayT = t; s.HoldT = t + 2; } s.LastKneel = s.Kneel; return; }
-        bool near = t - s.Near < 2 || u.State == US.Pinned, routed = u.State == US.Routed; if (!s.Moving && !s.Prone) s.Crawl = false;
+        double t = Time; bool stay = false; if (s.State != SS.Ok || s.Riding || s.Climbing || s.HasFly || s.Daze > t || s.Dive > t || u.Pushing || u.Limbering) { if (s.Daze > t || s.Dive > t) s.Prone = true; if (s.Lay != s.Prone) { s.Lay = s.Prone; s.LayT = t; s.HoldT = t + 2; } s.LastKneel = s.Kneel; return; }
+        if (s.WeichBis > t) { s.Lay = false; s.LayT = -99; s.LastKneel = false; return; } bool near = t - s.Near < 2 || u.State == US.Pinned, routed = u.State == US.Routed; if (!s.Moving && !s.Prone) s.Crawl = false;
         if (s.Prone && !s.Lay) { if (!near && t - s.LayT < 3 && !s.Moving) { s.Prone = false; s.Kneel = true; } else { s.Lay = true; s.LayT = t; s.HoldT = t + (near ? 3.6 : 2.8) + 2.6 * (1.2 - s.Nerve); s.BusyT = t + DownT; } }
         else if (!s.Prone && s.Lay)
         {
@@ -29,6 +29,7 @@ public partial class World
             }
             else { s.Lay = false; s.LayT = t; s.BusyT = t + (routed ? 0.6 : UpT); }
         }
+        else if (s.Prone && s.Moving && !s.Crawl) { s.Crawl = true; double st = Hyp(s.X - x0, s.Y - y0), k = st > 1e-4 ? Math.Min(1, 0.6 * dt / st) : 1; s.X = x0 + (s.X - x0) * k; s.Y = y0 + (s.Y - y0) * k; s.Sp = 0.6; }
         else if (s.Prone && near) s.HoldT = Math.Max(s.HoldT, t + 1.6);
         if (!s.Prone && !s.Moving && s.Kneel != s.LastKneel) { if (t - s.KneelT < 2.2) s.Kneel = s.LastKneel; else s.KneelT = t; } s.LastKneel = s.Kneel;
         if (stay || t < s.BusyT) { s.X = x0; s.Y = y0; s.Moving = false; s.Crawl = false; s.Sp = 0; }

@@ -77,13 +77,15 @@ public partial class World
         double sum = 0, dx = bx - ax, dy = by - ay, l2 = Or(dx * dx + dy * dy, 1); foreach (var s in Smokes) { if (SmokeNow(s) is not { } n || n.d < 0.05) continue; double t = Math.Max(0, Math.Min(1, ((n.x - ax) * dx + (n.y - ay) * dy) / l2)), d = Hyp(ax + dx * t - n.x, ay + dy * t - n.y); if (d >= n.r) continue; sum += n.d * 1.6 * (1 - d / n.r * (d / n.r)); if (sum >= 1) return true; }
         return false;
     }
-    public void ThrowGrenade(Unit u, double x0, double y0, double x1, double y1) { Grenades.Add(new Grenade { By = u, X0 = x0, Y0 = y0, X1 = x1, Y1 = y1, T0 = Time, Dur = 0.8 + Hyp(x1 - x0, y1 - y0) * 0.035, Side = u.Side, Stick = u.Side == Nation.DE }); u.ShoutAt = Math.Min(u.ShoutAt, Time - 4); Shout(u, "throw"); }
+    /// <summary>Dauer des Wurfs und der Augenblick, in dem die Hand loslässt</summary>
+    public const double WurfDauer = 1.55, WurfLos = 1.02;
+    public void ThrowGrenade(Unit u, double x0, double y0, double x1, double y1, Soldier? mann = null) { Grenades.Add(new Grenade { Mann = mann, By = u, X0 = x0, Y0 = y0, X1 = x1, Y1 = y1, T0 = Time + (Realistic ? WurfLos : 0), Dur = Realistic ? 1.35 + Hyp(x1 - x0, y1 - y0) * 0.042 : 0.8 + Hyp(x1 - x0, y1 - y0) * 0.035, Side = u.Side, Stick = u.Side == Nation.DE }); u.ShoutAt = Math.Min(u.ShoutAt, Time - 4); Shout(u, "throw"); }
     void UpdateGrenades()
     {
         if (Grenades.Count == 0) return; var cur = Grenades; var left = new List<Grenade>();
         foreach (var g in cur)
         {
-            double k = (Time - g.T0) / g.Dur; if (k < 0) { left.Add(g); continue; }
+            double k = (Time - g.T0) / g.Dur; if (k < 0) { if (g.Mann is { } gm && gm.State != SS.Ok) { g.X1 = g.X0 + 0.6; g.Y1 = g.Y0; g.T0 = Time; g.Mann = null; } left.Add(g); continue; }
             if (!g.Warned && k > 0.35)
             {
                 g.Warned = true; foreach (var u in Units) { if (u.Side == g.Side || u.Armored || u.Dead) continue; bool near = false; foreach (var s in u.Men) { if (s.State != SS.Ok || Hyp(s.X - g.X1, s.Y - g.Y1) > 7) continue; near = true; if (Rng.Next() > 0.7 || s.Daze > Time) continue; Men.DiveAway(this, s, g.X1, g.Y1, g.T0 + g.Dur + 0.6); } if (near) { u.ShoutAt = Math.Min(u.ShoutAt, Time - 4); Shout(u, "grenade"); } }
@@ -169,14 +171,22 @@ public partial class World
         {
             if (t.Side == side) continue; bool seen = false, was = t.Visible[(int)side];
             foreach (var o in Units) { if (o.Side != side) continue; double d = Hyp(o.X - t.X, o.Y - t.Y); if (d > o.Def.Vision * 1.4) continue; if (d <= DetectRange(o, t) && Los(o, t)) { seen = true; if (!was && Phase == "battle") Shout(o, t.Armored ? "tank" : "contact"); break; } }
-            t.Visible[(int)side] = seen; if (seen) t.LastSeen[(int)side] = new Pt(t.X, t.Y);
+            t.Visible[(int)side] = seen; if (seen) { t.LastSeen[(int)side] = new Pt(t.X, t.Y); t.SeenAt[(int)side] = Time; }
         }
     }
     double Effectiveness(Weapon w, Unit s, Unit t, double d) { if (t.Armored) return (w.Heat ? w.Ap : ApOf(w, t.Side, d) * (1 - 0.35 * d / w.Range)) >= FacingArmor(s.X, s.Y, t) ? w.Dmg / t.Def.Strength : 0; return w.He * (w.Squad ? s.Ratio : 1) + w.Supp * 0.02; }
     static double FacingArmor(double sx, double sy, Unit t) => Math.Abs(AngleDiff(Math.Atan2(sy - t.Y, sx - t.X), t.Heading)) < Math.PI / 4 ? t.Def.ArmorFront : t.Def.ArmorSide;
+    /// <summary>Waffen, um die es bei einem Angriffsbefehl geht: Geschütz, Bordkanone, MG der Bedienung; Gewehre gegen einen Panzer gehören nicht dazu</summary>
+    static bool Hauptwaffe(Unit u, Weapon w) => Men.IsCrew(u) && !w.Squad || u.Armored && (w.Ap >= 8 || w == u.Def.Weapons[0]);
+    /// <summary>befohlenes Ziel: auch kurz nachdem es aus der Sicht geraten ist, wird weiter dorthin geschossen</summary>
+    bool Befohlen(Unit u, Unit t) => t.Visible[(int)u.Side] || Time - t.SeenAt[(int)u.Side] < 9;
+    /// <summary>steht zum Schiessen und bleibt stehen: Geschütze immer, MG und Mörser, sobald das Ziel in Reichweite ist</summary>
+    static bool Standwaffe(Unit u, double d) => u.Def.Mobility == "towed" || u.Def.Look.Kind is "mg" or "mortar" && d <= u.MaxRange;
+    /// <summary>Angriffsbefehl aufheben: die Einheit wählt ihre Ziele wieder selbst</summary>
+    public void OrderFree(IEnumerable<Unit> units) { foreach (var u in units) { u.HoldFire = false; if (u.Order is OT.Attack or OT.Fire) { u.Order = OT.None; u.Path = new(); u.AimPt = null; } } }
     void UpdateTargets()
     {
-        foreach (var u in Units) { var forced = u.Order == OT.Attack ? Get(u.OrderTarget) : null; foreach (var ws in u.Weapons) { ws.Target = -1; if (ws.W.Indirect) continue; int best = -1; double bs = 0; foreach (var t in Units) { if (t.Side == u.Side || !t.Visible[(int)u.Side]) continue; double d = Hyp(t.X - u.X, t.Y - u.Y); if (d > ws.W.Range) continue; double eff = Effectiveness(ws.W, u, t, d); if (Realistic && ws.W.Own && !InArc(u, ws, t.X, t.Y)) continue; if (eff <= 0 || !Los(u, t)) continue; double sc = eff / (0.3 + d / ws.W.Range); if (forced == t) sc *= 100; if (sc > bs) { bs = sc; best = t.Id; } } ws.Target = best; } }
+        foreach (var u in Units) { var forced = u.Order == OT.Attack ? Get(u.OrderTarget) : null; foreach (var ws in u.Weapons) { ws.Target = -1; if (ws.W.Indirect) continue; if (Realistic && forced is { Dead: false } && Hauptwaffe(u, ws.W)) { if (Befohlen(u, forced) && Hyp(forced.X - u.X, forced.Y - u.Y) <= ws.W.Range && !(ws.W.Own && !InArc(u, ws, forced.X, forced.Y)) && Los(u, forced)) { ws.Target = forced.Id; continue; } if (Men.IsCrew(u) || ws.W == u.Def.Weapons[0]) continue; } int best = -1; double bs = 0; foreach (var t in Units) { if (t.Side == u.Side || !t.Visible[(int)u.Side]) continue; double d = Hyp(t.X - u.X, t.Y - u.Y); if (d > ws.W.Range) continue; double eff = Effectiveness(ws.W, u, t, d); if (Realistic && ws.W.Own && !InArc(u, ws, t.X, t.Y)) continue; if (eff <= 0 || !Los(u, t)) continue; double sc = eff / (0.3 + d / ws.W.Range); if (forced == t) sc *= 100; if (sc > bs) { bs = sc; best = t.Id; } } ws.Target = best; } }
     }
     void UpdateMorale(Unit u, double dt)
     {
@@ -188,6 +198,7 @@ public partial class World
     void UpdateOrder(Unit u)
     {
         if (u.Order != OT.Attack || u.State == US.Routed) return; var t = Get(u.OrderTarget); if (t == null || t.Dead) { u.Order = OT.None; u.Path = new(); return; } double d = Hyp(t.X - u.X, t.Y - u.Y), range = 0; foreach (var w in u.Def.Weapons) if (!w.Indirect) range = Math.Max(range, w.Range);
+        if (Realistic && Standwaffe(u, d)) { if (u.Path.Count > 0) { u.Path = new(); u.Moving = false; } return; }
         // reine Steilfeuerwaffen gehen auf ihre eigene Schussweite, statt in den Feind zu laufen
         if (Realistic && t.Armored && !u.Armored) { range = 0; foreach (var w in u.Def.Weapons) if (!w.Indirect && KindOf(w) != WK.Charge && w.Ap * 1.12 >= t.Def.ArmorSide) range = Math.Max(range, w.Range * 0.8); if (range == 0 && u.Men.Any(m => Men.Able(m) && AntiTank(m, u)) && !u.Indirect) range = 32; if (range == 0 && !u.Indirect) range = 140; }
         if (Realistic && range == 0 && u.Indirect && d <= u.MaxRange * 0.95) { u.Path = new(); return; }
@@ -275,7 +286,7 @@ public partial class World
             if (vt > 2 && Time >= u.MenAt)
             {
                 u.MenAt = Time + 0.3; bool men = false; double cd = Math.Cos(dir), sd = Math.Sin(dir);
-                foreach (var o in Units) { if (o.Dead || o == u || o.Men.Count == 0 || Math.Abs(o.X - u.X) > 45 || Math.Abs(o.Y - u.Y) > 45) continue; foreach (var m in o.Men) { if (m.State != SS.Ok) continue; double ah = (m.X - u.X) * cd + (m.Y - u.Y) * sd; if (ah < 0 || ah > me.A + me.R + 8) continue; if (Collide.PointGap(me, m.X, m.Y, 0.5).g < 2.5) { men = true; break; } } if (men) break; }
+                foreach (var o in Units) { if (o.Dead || o == u || o.Men.Count == 0 || Realistic && o.Side != u.Side || Math.Abs(o.X - u.X) > 45 || Math.Abs(o.Y - u.Y) > 45) continue; foreach (var m in o.Men) { if (m.State != SS.Ok) continue; double ah = (m.X - u.X) * cd + (m.Y - u.Y) * sd; if (ah < 0 || ah > me.A + me.R + 8) continue; if (Collide.PointGap(me, m.X, m.Y, 0.5).g < 2.5) { men = true; break; } } if (men) break; }
                 u.MenAhead = men;
             }
             if (u.MenAhead && vt > 2) vt = 2;
@@ -357,7 +368,7 @@ public partial class World
     Pt? AimWant(Unit u)
     {
         if (GunLaid(u)) foreach (var ws in u.Weapons) if (ws.Target >= 0 && !ws.W.Indirect && !ws.W.Squad && Get(ws.Target) is { } gt) return AimPoint(u, gt);
-        foreach (var ws in u.Weapons) if (ws.Target >= 0 && !ws.W.Indirect && !(Realistic && ws.W.Own)) { var t = Get(ws.Target); if (t != null) return new Pt(t.X, t.Y); break; } if (u.Order == OT.Fire) return new Pt(u.OrderX, u.OrderY); if (u.Order == OT.Attack) { var a = Get(u.OrderTarget); if (a != null) return new Pt(a.X, a.Y); } return u.AimPt;
+        foreach (var ws in u.Weapons) if (ws.Target >= 0 && !ws.W.Indirect && !(Realistic && ws.W.Own)) { var t = Get(ws.Target); if (t != null) return new Pt(t.X, t.Y); break; } if (u.Order == OT.Fire) return new Pt(u.OrderX, u.OrderY); if (u.Order == OT.Attack) { var a = Get(u.OrderTarget); if (Realistic && a != null && !Befohlen(u, a) && a.LastSeen[(int)u.Side] is { } ls) return ls; if (a != null) return new Pt(a.X, a.Y); } return u.AimPt;
     }
     /// <summary>Mitte des eigenen Schwenkbereichs einer Waffe</summary>
     static double MountDir(Unit u, Weapon w) => w.Sitz switch { "wheck" => u.Heading + Math.PI, "heck" => u.Aim + 2.36, _ => u.Heading };

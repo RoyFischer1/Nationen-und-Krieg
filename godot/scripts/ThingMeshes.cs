@@ -11,6 +11,8 @@ public static class ThingMeshes
     // Die Deckkraft trägt den Werkstoff für shaders/ding.gdshader: 0,9 Holz, 0,8 Rinde, 0,7 Stein, 0,6 Erde, 0,5 Stroh, 0,4 Sackleinen, 0,3 Eisen, 0,2 Ziegel, 0,1 Wasser
     static readonly Color Bark = new(0.200f, 0.150f, 0.105f, 0.8f), Cut = new(0.36f, 0.26f, 0.150f, 0.9f), Oak = new(0.215f, 0.158f, 0.105f, 0.9f), Rock = new(0.285f, 0.275f, 0.250f, 0.7f), Moss = new(0.095f, 0.115f, 0.045f, 0.7f), Iron = new(0.085f, 0.072f, 0.064f, 0.3f), Rust = new(0.150f, 0.078f, 0.042f, 0.3f), Sack = new(0.390f, 0.325f, 0.205f, 0.4f), Soil = new(0.165f, 0.120f, 0.078f, 0.6f), Putz = new(0.52f, 0.50f, 0.445f, 1), Hay = new(0.38f, 0.295f, 0.140f, 0.5f);
     static ShaderMaterial? stoff; public static ShaderMaterial Stoff() => stoff ??= new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/ding.gdshader") };
+    /// <summary>grobes Netz für die Ferne, wo sich das lohnt</summary>
+    public static Mesh Fern(string id, Mesh nah) => id == "sack" ? Erdwerk.Sandsaecke(true) : nah;
     public static Mesh Make(string id)
     {
         if (Wahrzeichen.Netz(id) is { } wz) return wz; var k = new MeshKit { Weld = true, Grain = true }; var r = new Random(id.Length * 77 + id[0]); double N() => r.NextDouble(); float F(double a, double b) => (float)(a + (b - a) * r.NextDouble()); Basis Dreh(float a) => new(new Vector3(F(-1, 1), F(-1, 1), F(-1, 1)).Normalized(), a);
@@ -35,15 +37,7 @@ public static class ThingMeshes
                     foreach (int s in new[] { -1, 1 }) { for (int j = 0; j + 1 < M; j++) { var a = ring[s < 0 ? 0 : 6][j]; var b = ring[s < 0 ? 0 : 6][j + 1]; k.Tri(a, b, P(s * 0.92, 0, -0.1), new Vector3(s, 0, 0), Soil.Darkened(0.2f)); } for (int i = 0; i < 15; i++) { double x = -0.88 + 1.76 * N(); k.Ball(P(x, s * (0.98 + 0.16 * N()), 0.05 + 0.08 * N()), new Vector3(0.085f, 0.075f, 0.085f), 7, new Color(0.34f, 0.25f, 0.17f, 0.6f).Darkened((float)N() * 0.35f)); } for (int i = 0; i < 26; i++) { var p = P(-0.9 + 1.8 * N(), s * (0.86 + 0.2 * N()), 0.14 + 0.16 * N()); k.Rod(p, p + new Vector3(F(-0.12, 0.12), F(-0.10, 0.02), s * F(0.05, 0.16)), 0.006, Hay, 3); } } break;
                 }
             case "boulder":
-                {
-                    // Findling: aus schrägen Ebenen geschnittener Stein, Kanten leicht gerundet, halb im Boden
-                    for (int q = 0; q < 3; q++)
-                    {
-                        var o = q switch { 0 => P(0, 0, 0.30), 1 => P(0.78, 0.60, 0.08), _ => P(-0.86, -0.42, 0.10) }; var sz = q switch { 0 => new Vector3(1.05f, 0.92f, 0.82f), 1 => new Vector3(0.40f, 0.34f, 0.36f), _ => new Vector3(0.34f, 0.30f, 0.40f) }; var pl = new List<(Vector3 n, float h)>(); for (int i = 0; i < 15; i++) { double y = 1 - 2 * (i + 0.5) / 15, w = i * 2.39996 + q; double c = Math.Sqrt(1 - y * y); var n = new Vector3((float)(Math.Cos(w) * c) + F(-0.25, 0.25), (float)y + F(-0.2, 0.2), (float)(Math.Sin(w) * c) + F(-0.25, 0.25)).Normalized(); pl.Add((n, F(0.74, 0.98))); }
-                        const int A = 30, B = 18; var ring = new List<Vector3[]>(); for (int i = 0; i <= B; i++) { double e = -Math.PI / 2 + Math.PI * i / B; var g = new Vector3[A]; for (int j = 0; j < A; j++) { double w = Math.Tau * j / A; var d = new Vector3((float)(Math.Cos(w) * Math.Cos(e)), (float)Math.Sin(e), (float)(Math.Sin(w) * Math.Cos(e))); double sum = 0; foreach (var (n, h) in pl) { double t = d.Dot(n) / h; if (t > 0) sum += Math.Pow(t, 14); } double r0 = Math.Pow(sum, -1 / 14.0) * (1 + 0.018 * Math.Sin(d.X * 17 + d.Y * 11) + 0.014 * Math.Sin(d.Z * 23 - d.Y * 19)); g[j] = o + d * (float)r0 * sz; } ring.Add(g); }
-                        k.Skin(ring, Rock, true, null, (i, j) => { double m = Math.Sin(i * 0.9 + j * 0.55) + Math.Sin(j * 1.3 - i * 0.4); return i >= B - 6 && m > 0.7 ? Rock.Lerp(Moss, 0.6f) : i < 8 ? Rock.Darkened(0.25f) : Rock.Darkened(0.10f * ((i * 3 + j * 7) % 5) / 5f); });
-                    } break;
-                }
+                Erdwerk.Brocken(k, r, P(0, 0, 0.32), new(1.10f, 0.90f, 0.96f), Rock, 44, 0.2f); Erdwerk.Brocken(k, r, P(0.82, 0.62, 0.10), new(0.42f, 0.32f, 0.36f), Rock.Darkened(0.06f), 24, 0.2f); Erdwerk.Brocken(k, r, P(-0.90, -0.44, 0.10), new(0.36f, 0.28f, 0.42f), Rock.Darkened(0.12f), 24, 0.2f); for (int i = 0; i < 7; i++) { double a = Math.Tau * N(), q = 1.0 + 0.5 * N(); float g = F(0.06, 0.17); Erdwerk.Brocken(k, r, P(Math.Cos(a) * q, Math.Sin(a) * q, g * 0.3), new(g, g * 0.65f, g * 0.9f), Rock.Darkened(F(0, 0.2)), 12); } break;
             case "dung":
                 {
                     // Misthaufen in einer Bretterwand auf drei Seiten
@@ -77,11 +71,7 @@ public static class ThingMeshes
                 {
                     k.Box(-0.42, 0.42, -0.42, 0.42, -0.2, 0.22, Rock, 0.03); k.Box(-0.30, 0.30, -0.30, 0.30, 0.2, 0.42, Putz.Darkened(0.12f), 0.02); k.Box(-0.20, 0.20, -0.20, 0.20, 0.42, 1.45, Putz, 0.025); k.Box(-0.28, 0.28, -0.28, 0.28, 1.45, 1.55, Rock, 0.02); k.Box(-0.26, 0.26, -0.26, 0.26, 1.55, 2.12, Putz, 0.02); k.Box(0.255, 0.27, -0.17, 0.17, 1.62, 2.04, new Color(0.03f, 0.05f, 0.09f, 0.1f), 0.002); k.Rod(P(0.275, 0, 1.68), P(0.275, 0, 1.98), 0.012, new Color(0.35f, 0.27f, 0.10f, 0.3f), 5); k.Rod(P(0.275, -0.08, 1.88), P(0.275, 0.08, 1.88), 0.012, new Color(0.35f, 0.27f, 0.10f, 0.3f), 5); var t = P(0, 0, 2.50); Vector3[] c = { P(-0.36, -0.36, 2.10), P(0.36, -0.36, 2.10), P(0.36, 0.36, 2.10), P(-0.36, 0.36, 2.10) }; for (int i = 0; i < 4; i++) k.Tri(c[i], c[(i + 1) % 4], t, (c[i] + c[(i + 1) % 4]) / 2 - P(0, 0, 2.1) + Vector3.Up * 0.2f, new Color(0.26f, 0.105f, 0.062f, 0.2f)); k.Rod(t, t + Vector3.Up * 0.36f, 0.016, Iron, 6); k.Rod(t + new Vector3(0, 0.24f, -0.09f), t + new Vector3(0, 0.24f, 0.09f), 0.014, Iron, 6); break;
                 }
-            case "sack":
-                {
-                    // Sandsackwall: versetzte Lagen, oben unregelmässig
-                    for (int row = 0; row < 6; row++) for (int d = 0; d < (row < 3 ? 2 : 1); d++) for (int i = 0; i < 3; i++) { if (row == 5 && i == 1) continue; double x = -0.46 + i * 0.46 + (row % 2) * 0.12 - 0.06, y = row < 3 ? -0.17 + d * 0.34 : 0; int n0 = k.Count; k.Ball(Vector3.Zero, new Vector3(0.27f, 0.095f, 0.185f), 9, Sack.Darkened((float)N() * 0.32f)); k.Transform(n0, new Transform3D(new Basis(Vector3.Up, F(-0.12, 0.12)) * new Basis(Vector3.Back, F(-0.05, 0.05)), P(x, y, 0.07 + row * 0.155))); } break;
-                }
+            case "sack": return Erdwerk.Sandsaecke(false);
             case "igel":
                 {
                     // Tschechenigel: drei gekreuzte Winkelträger mit Knotenblech

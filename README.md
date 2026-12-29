@@ -17,6 +17,7 @@ Polen September 1939, Deutsches Reich gegen Polen, auf generierten Karten von 0,
 | Rechtsklick | bewegen, auf sichtbaren Feind: angreifen, auf ein Haus: besetzen |
 | F, dann Klick | Feuerauftrag für Mörser und Artillerie |
 | H | Feuer halten (Hinterhalt) |
+| Z | Feuer nach Ermessen: Angriffsbefehl oder Feuerverbot aufheben |
 | B, dann Klick | Pioniere: Stützpunkt im Ort bauen; Kaserne, Fahrzeugpark, Sanitätszelt über die Knöpfe im Infofeld (Shift: mehrere planen, Esc: abbrechen) |
 | G | Eingraben (Schützenlöcher) |
 | T, dann Linie ziehen | Graben ausheben |

@@ -14,10 +14,12 @@ public static class Baum
     {
         public readonly MeshKit K = new(); public readonly Random R; public readonly bool Low; public Bau(int seed, bool low) { R = new Random(seed * 7919); Low = low; }
         public float F(float a, float b) => a + (b - a) * (float)R.NextDouble(); public Vector3 D() { while (true) { var v = new Vector3(F(-1, 1), F(-1, 1), F(-1, 1)); float l = v.LengthSquared(); if (l is > 0.02f and < 1) return v / MathF.Sqrt(l); } }
+        /// <summary>Knicke zu Bögen: Kurve durch alle Punkte, drei Stücke je Abschnitt</summary>
+        static List<Vector3> Rund(IList<Vector3> p) { var l = new List<Vector3>(); for (int i = 0; i + 1 < p.Count; i++) { var a = p[Math.Max(0, i - 1)]; var b = p[i]; var c = p[i + 1]; var d = p[Math.Min(p.Count - 1, i + 2)]; int n = b.DistanceTo(c) < 0.12f ? 1 : 3; for (int j = 0; j < n; j++) l.Add(b.CubicInterpolate(c, a, d, j / (float)n)); } l.Add(p[^1]); return l; }
         /// <summary>Stamm oder Ast entlang einer Punktfolge; wurzel = Anlauf am Boden</summary>
         public void Holz(IList<Vector3> p, float r0, float r1, int seg, Color c, float art, bool wurzel = false, Func<float, Color>? hoch = null)
         {
-            if (Low) seg = Math.Max(4, seg / 2); c.A = art; Vector3[] vor = null!, nvor = null!; float len = 0; Vector3 x = Vector3.Zero; var u = new float[seg + 1]; float phase = F(0, 6);
+            if (Low) seg = Math.Max(4, seg / 2); else if (p.Count is > 3 and < 9 && r0 > 0.05f) p = Rund(p); c.A = art; Vector3[] vor = null!, nvor = null!; float len = 0; Vector3 x = Vector3.Zero; var u = new float[seg + 1]; float phase = F(0, 6);
             for (int i = 0; i < p.Count; i++)
             {
                 var t = (i == 0 ? p[1] - p[0] : i == p.Count - 1 ? p[i] - p[i - 1] : p[i + 1] - p[i - 1]).Normalized(); if (i == 0) x = t.Cross(Math.Abs(t.X) < 0.9f ? Vector3.Right : Vector3.Forward).Normalized(); x = (x - t * x.Dot(t)).Normalized(); var y = t.Cross(x); if (i > 0) len += p[i].DistanceTo(p[i - 1]); float q = i / (float)(p.Count - 1), r = Mathf.Lerp(r0, r1, q); var a = new Vector3[seg + 1]; var n = new Vector3[seg + 1]; var ca = hoch != null ? hoch(p[i].Y) : c; ca.A = art;
@@ -31,7 +33,7 @@ public static class Baum
         /// <summary>Zweigbild: beginnt bei p, wächst nach dir; flach = Lage der Fläche; n = weiche Lichtnormale</summary>
         public void Zweig(Vector3 p, Vector3 dir, Vector3 flach, float w, float h, int feld, Color c, Vector3 n, float bew)
         {
-            dir = dir.Normalized(); var s = dir.Cross(flach).Normalized() * w * 0.5f; if (s.LengthSquared() < 1e-6f) return; c.A = 0.5f + Math.Clamp(bew, 0, 1) * 0.5f; float u0 = feld % 3 / 3f + 0.004f, u1 = (feld % 3 + 1) / 3f - 0.004f, v0 = feld / 3 * 0.5f + 0.004f, v1 = (feld / 3 + 1) * 0.5f - 0.004f; var e = p + dir * h; Vector2 A = new(u0, v1), B = new(u1, v1), C = new(u1, v0), E = new(u0, v0); if (R.Next(2) == 0) (A, B, C, E) = (B, A, E, C);
+            dir = dir.Normalized(); var s = dir.Cross(flach).Normalized() * w * 0.5f; if (s.LengthSquared() < 1e-6f) return; c.A = 0.5f + Math.Clamp(bew, 0, 1) * 0.5f; float u0 = feld % 3 / 3f + 0.004f, u1 = (feld % 3 + 1) / 3f - 0.004f, v0 = feld / 3 / 3f + 0.004f, v1 = (feld / 3 + 1) / 3f - 0.004f; var e = p + dir * h; Vector2 A = new(u0, v1), B = new(u1, v1), C = new(u1, v0), E = new(u0, v0); if (R.Next(2) == 0) (A, B, C, E) = (B, A, E, C);
             // leicht gewölbt: Mitte steht vor
             var m = p + dir * h * 0.5f + s.Cross(dir).Normalized() * w * 0.10f; var tm = (A + C) / 2; n = n.Normalized(); var cd = c.Darkened(0.18f); cd.A = c.A; K.Emit3(p - s, p + s, m, n, n, n, cd, cd, c, A, B, tm); K.Emit3(p + s, e + s, m, n, n, n, cd, c, c, B, C, tm); K.Emit3(e + s, e - s, m, n, n, n, c, c, c, C, E, tm); K.Emit3(e - s, p - s, m, n, n, n, c, cd, c, E, A, tm);
         }
@@ -84,14 +86,14 @@ public static class Baum
     /// <summary>Olivenbaum: kurzer, verdrehter Stamm, silbriggraue Krone</summary>
     public static Mesh Olive(int seed, bool low)
     {
-        var b = new Bau(seed, low); Color c = new(0.185f, 0.158f, 0.125f), g0 = new(0.215f, 0.250f, 0.150f), g1 = new(0.455f, 0.480f, 0.330f); var gp = new Vector3(b.F(-0.25f, 0.25f), 1.0f, b.F(-0.25f, 0.25f)); var st = b.Bogen(Vector3.Down * 0.4f, gp, 0, 5, 0.09f); st.Insert(1, new Vector3(0, -0.02f, 0)); st.RemoveAt(2); st.Insert(2, new Vector3(0.03f, 0.14f, 0)); b.Holz(st, 0.21f, 0.15f, 11, c, Eiche, true); var kr = new Vector3(0, 2.4f, 0); var kR = new Vector3(2.1f, 1.35f, 2.1f);
-        for (int i = 0; i < 8; i++) { float w = Mathf.Tau * i / 7 + b.F(-0.25f, 0.25f), rw = i == 7 ? 0.2f : b.F(0.95f, 1.55f); var e = new Vector3(MathF.Cos(w) * rw, i == 7 ? 3.0f : b.F(2.0f, 2.8f), MathF.Sin(w) * rw); b.Holz(b.Bogen(gp, e, -0.08f, 4, 0.10f), 0.075f, 0.018f, 6, c, Eiche); b.Ballen(e, new Vector3(0.66f, 0.46f, 0.66f), 22, 5, 0.46f, g0, g1, kr, kR, 0.15f); if (!low) b.Ballen(gp.Lerp(e, 0.62f), new Vector3(0.50f, 0.36f, 0.50f), 10, 5, 0.42f, g0, g1, kr, kR); } return b.K.Build(Mat(0.10f));
+        var b = new Bau(seed, low); Color c = new(0.300f, 0.262f, 0.210f), g0 = new(0.285f, 0.330f, 0.200f), g1 = new(0.520f, 0.555f, 0.390f); var gp = new Vector3(b.F(-0.25f, 0.25f), 1.0f, b.F(-0.25f, 0.25f)); var st = b.Bogen(Vector3.Down * 0.4f, gp, 0, 5, 0.09f); st.Insert(1, new Vector3(0, -0.02f, 0)); st.RemoveAt(2); st.Insert(2, new Vector3(0.03f, 0.14f, 0)); b.Holz(st, 0.21f, 0.15f, 11, c, Eiche, true); var kr = new Vector3(0, 2.4f, 0); var kR = new Vector3(2.1f, 1.35f, 2.1f);
+        for (int i = 0; i < 8; i++) { float w = Mathf.Tau * i / 7 + b.F(-0.25f, 0.25f), rw = i == 7 ? 0.2f : b.F(0.95f, 1.55f); var e = new Vector3(MathF.Cos(w) * rw, i == 7 ? 3.0f : b.F(2.0f, 2.8f), MathF.Sin(w) * rw); b.Holz(b.Bogen(gp, e, -0.08f, 4, 0.10f), 0.075f, 0.018f, 6, c, Eiche); b.Ballen(e, new Vector3(0.66f, 0.46f, 0.66f), 40, 6, 0.42f, g0, g1, kr, kR, 0.15f); if (!low) b.Ballen(gp.Lerp(e, 0.62f), new Vector3(0.50f, 0.36f, 0.50f), 18, 6, 0.38f, g0, g1, kr, kR); } return b.K.Build(Mat(0.10f));
     }
     /// <summary>Schirmakazie: schräge Äste, flache Krone</summary>
     public static Mesh Akazie(int seed, bool low)
     {
-        var b = new Bau(seed, low); Color c = new(0.175f, 0.135f, 0.098f), g0 = new(0.205f, 0.215f, 0.085f), g1 = new(0.420f, 0.410f, 0.185f); var gp = new Vector3(b.F(-0.3f, 0.3f), 1.3f, b.F(-0.3f, 0.3f)); var st = b.Bogen(Vector3.Down * 0.4f, gp, 0, 5, 0.06f); st.Insert(1, new Vector3(0, -0.02f, 0)); st.RemoveAt(2); st.Insert(2, new Vector3(0, 0.14f, 0)); b.Holz(st, 0.16f, 0.12f, 10, c, Eiche, true); var kr = new Vector3(0, 3.5f, 0); var kR = new Vector3(2.7f, 0.9f, 2.7f);
-        for (int i = 0; i < 10; i++) { float w = Mathf.Tau * i / 7 + b.F(-0.25f, 0.25f), rw = i > 6 ? b.F(0.3f, 0.9f) : b.F(1.4f, 2.2f); var e = new Vector3(MathF.Cos(w) * rw, b.F(3.3f, 3.65f), MathF.Sin(w) * rw); b.Holz(b.Bogen(gp, e, 0.05f, 4, 0.05f), 0.060f, 0.015f, 6, c, Eiche); b.Ballen(e, new Vector3(0.85f, 0.24f, 0.85f), 22, 5, 0.46f, g0, g1, kr, kR); } return b.K.Build(Mat(0.12f));
+        var b = new Bau(seed, low); Color c = new(0.270f, 0.212f, 0.155f), g0 = new(0.285f, 0.310f, 0.125f), g1 = new(0.530f, 0.535f, 0.240f); var gp = new Vector3(b.F(-0.3f, 0.3f), 1.3f, b.F(-0.3f, 0.3f)); var st = b.Bogen(Vector3.Down * 0.4f, gp, 0, 5, 0.06f); st.Insert(1, new Vector3(0, -0.02f, 0)); st.RemoveAt(2); st.Insert(2, new Vector3(0, 0.14f, 0)); b.Holz(st, 0.16f, 0.12f, 10, c, Eiche, true); var kr = new Vector3(0, 3.5f, 0); var kR = new Vector3(2.7f, 0.9f, 2.7f);
+        for (int i = 0; i < 10; i++) { float w = Mathf.Tau * i / 7 + b.F(-0.25f, 0.25f), rw = i > 6 ? b.F(0.3f, 0.9f) : b.F(1.4f, 2.2f); var e = new Vector3(MathF.Cos(w) * rw, b.F(3.3f, 3.65f), MathF.Sin(w) * rw); b.Holz(b.Bogen(gp, e, 0.05f, 4, 0.05f), 0.060f, 0.015f, 6, c, Eiche); b.Ballen(e, new Vector3(0.85f, 0.24f, 0.85f), 52, 7, 0.40f, g0, g1, kr, kR); } return b.K.Build(Mat(0.12f));
     }
     /// <summary>Busch oder Heckenstück: dicht, unten dunkel, einzelne Triebe stehen heraus</summary>
     public static Mesh Busch(int seed, Vector3 r, int n, bool low, Color c0, Color c1, int feld = 5, float gr = 0.62f, float wind = 0.08f, float f0 = 1e5f, float f1 = 1.1e5f)

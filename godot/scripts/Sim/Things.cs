@@ -78,12 +78,3 @@ public partial class GameMap
     /// <summary>Drahthindernis, sofern Platz ist</summary>
     void Wire(double x0, double y0, double x1, double y1) { double L = Hyp(x1 - x0, y1 - y0); int n = Math.Max(2, (int)(L / 1.5)); for (int i = 0; i <= n; i++) { double x = x0 + (x1 - x0) * i / n, y = y0 + (y1 - y0) * i / n; if (!Clearing(x, y, 1.2) || PropsNear(x, y, 0.8).Any()) return; } Barriers.Add(new Barrier { X0 = x0, Y0 = y0, X1 = x1, Y1 = y1, Kind = "wire" }); }
 }
-
-public partial class World
-{
-    /// <summary>Männer laufen um feste Dinge herum, nicht hindurch</summary>
-    public void KeepOff(Soldier s, double x0, double y0)
-    {
-        foreach (var p in Map.PropsNear(s.X, s.Y, 0.4)) { if (!Things.Of(p.Kind).Solid) continue; double dx = s.X - p.X, dy = s.Y - p.Y, d = Hyp(dx, dy), min = p.R * 0.78 + 0.26; if (d >= min) continue; if (d < 1e-3) { dx = 1; dy = 0; d = 1; } double nx = dx / d, ny = dy / d, mx = s.X - x0, my = s.Y - y0, st = Hyp(mx, my); double k = min - d; s.X += nx * k; s.Y += ny * k; if (st > 1e-4) { double sd = -ny * mx + nx * my >= 0 ? 1 : -1; s.X += -ny * sd * st * 0.8; s.Y += nx * sd * st * 0.8; } }
-    }
-}
