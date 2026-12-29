@@ -23,6 +23,18 @@ public partial class SelfTest : Node
     async System.Threading.Tasks.Task Play()
     {
         string part = Main.Arg("teil") ?? "alles"; while (Portraits.Tex.Count < Sim.Data.All.Count || Sim.Data.All.Count == 0) await Frames(1);
+        if (part == "hausbild")
+        {
+            // jede Bauart heil, angeschlagen, halb zerstört, als Ruine; nah und von schräg oben. ORT=N für die Wüste
+            bool af = System.Environment.GetEnvironmentVariable("ORT") == "N"; g = Host.Start(new GameConfig { Player = Nation.DE, Seed = long.TryParse(System.Environment.GetEnvironmentVariable("SEED"), out long sd) ? sd : 41, Map = new MapOptions { River = false, Ort = af ? Schauplatz.Nordafrika : Schauplatz.Polen, Year = 1941, Left = Country.IT, Right = Country.UK } }); g.Manual = true; await Frames(2); g.Ui.Visible = false; var W = g.W; var mp = W.Map; W.StartBattle(); W.S(Nation.PL).Ai = W.S(Nation.DE).Ai = false; g.SetAuto(Nation.DE, false); g.SetAuto(Nation.PL, false);
+            foreach (var sty in (System.Environment.GetEnvironmentVariable("NUR") ?? (af ? "lehm,weiss,church" : "brick,beton,wood,thatch,barn,church")).Split(','))
+            {
+                var h = mp.Houses.Where(q => (sty is "barn" or "church" ? q.Kind == sty : q.Kind == "house" && q.Style == sty) && !q.Ruin).OrderBy(q => mp.Trees.Count(t => M.Hyp(t.X - q.X, t.Y - q.Y) < 14) + mp.Houses.Count(o => M.Hyp(o.X - q.X, o.Y - q.Y) < 16)).FirstOrDefault(); if (h == null) { GD.Print("kein " + sty); continue; } float ha = (float)h.A, w0 = sty == "church" ? 34 : 17; var rs = new Random(5);
+                View(h.X, h.Y, ha + 1.05f, w0, 0.10f); await Snap($"h_{sty}_0"); for (int i = 0; i < 3; i++) { var (sx, sy) = h.Out((i - 1) * h.W * 0.25, -h.H / 2 + 0.05); W.DamageHouses(sx, sy, i == 1 ? 9 : 5); } for (int i = 0; i < 50; i++) g.Frame(0.05); await Snap($"h_{sty}_1");
+                for (int i = 0; i < 4 && !h.Ruin; i++) { var (sx, sy) = h.Out((rs.NextDouble() - 0.7) * h.W * 0.5, -h.H / 2 + 0.05); W.DamageHouses(sx, sy, 11); } for (int i = 0; i < 60; i++) g.Frame(0.05); await Snap($"h_{sty}_2"); for (int i = 0; i < 30 && !h.Ruin; i++) { var (sx, sy) = h.Out((rs.NextDouble() - 0.5) * h.W, (rs.NextDouble() - 0.5) * h.H); W.DamageHouses(sx, sy, 14); } for (int i = 0; i < 9; i++) g.Frame(0.05); await Snap($"h_{sty}_3"); for (int i = 0; i < 22; i++) g.Frame(0.05); await Snap($"h_{sty}_5"); for (int i = 0; i < 240; i++) g.Frame(0.05); await Snap($"h_{sty}_4");
+            }
+            GetTree().Quit(); return;
+        }
         if (part == "feuer")
         {
             // Filmstreifen der Waffeneffekte auf freiem Feld; ORT=N für die Wüste

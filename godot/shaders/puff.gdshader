@@ -4,9 +4,9 @@ render_mode unshaded, depth_draw_never, shadows_disabled, cull_disabled, blend_p
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 uniform sampler2D ta : filter_linear_mipmap, repeat_disable; uniform sampler2D tb : filter_linear_mipmap, repeat_disable;
 uniform vec3 sonne = vec3(0.5, 0.6, 0.5); uniform vec3 licht = vec3(1.0, 0.94, 0.84); uniform vec3 himmel = vec3(0.88, 0.94, 1.0);
-varying vec4 col; varying vec4 cus; varying flat vec3 sl; varying flat vec2 kachel; varying flat float flip;
+varying vec4 col; varying vec4 cus; varying flat vec3 sl; varying flat vec2 kachel; varying flat float flip; varying flat float gr;
 void vertex() {
-	col = COLOR; cus = INSTANCE_CUSTOM; float s = length(MODEL_MATRIX[0].xyz), a = cus.w, ca = cos(a), sa = sin(a); vec2 q = vec2(VERTEX.x * ca - VERTEX.y * sa, VERTEX.x * sa + VERTEX.y * ca);
+	col = COLOR; cus = INSTANCE_CUSTOM; float s = length(MODEL_MATRIX[0].xyz), a = cus.w; gr = s; float ca = cos(a), sa = sin(a); vec2 q = vec2(VERTEX.x * ca - VERTEX.y * sa, VERTEX.x * sa + VERTEX.y * ca);
 	vec4 c = VIEW_MATRIX * vec4(MODEL_MATRIX[3].xyz, 1.0); c.xy += q * s; POSITION = PROJECTION_MATRIX * c; VERTEX = c.xyz;
 	// Sonne in die gedrehte Kachel
 	vec3 v = normalize((VIEW_MATRIX * vec4(sonne, 0.0)).xyz); sl = vec3(v.x * ca + v.y * sa, -v.x * sa + v.y * ca, v.z);
@@ -17,7 +17,7 @@ void fragment() {
 	float alter = cus.x, rag = step(1.0, cus.y);
 	// mit dem Alter frisst sich der Ballen von den dünnen Stellen her auf
 	float e = mix(alter * 0.42, 0.16 + alter * 0.62, rag); float body = smoothstep(e, e + mix(0.95, 0.45, rag), A.a * mix(1.0, 0.62 + 0.45 * B.a + 0.25 * A.a, 0.7));
-	float d = texture(depth_tex, SCREEN_UV).r; vec4 w = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, d, 1.0); float soft = clamp((VERTEX.z - w.z / w.w) / 0.9, 0.0, 1.0); body *= soft;
+	float d = texture(depth_tex, SCREEN_UV).r; vec4 w = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, d, 1.0); float soft = smoothstep(0.0, clamp(gr * 0.8, 0.25, 2.2), VERTEX.z - w.z / w.w); body *= soft;
 	float lx = sl.x * flip; vec3 p = max(vec3(lx, sl.y, sl.z), 0.0), m = max(-vec3(lx, sl.y, sl.z), 0.0); float L = dot(A.rgb, p * p) + dot(B.rgb, m * m);
 	float oben = mix(B.g, A.g, 0.5 + 0.5 * cos(cus.w)); vec3 li = licht * (0.08 + 1.05 * L) + himmel * (0.10 + 0.24 * oben);
 	float al = body * col.a; vec3 rauch = col.rgb * li;

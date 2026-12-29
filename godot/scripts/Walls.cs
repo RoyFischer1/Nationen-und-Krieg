@@ -128,7 +128,7 @@ public partial class Buildings
 
     static void Church(MeshKit k, House h, double L, double W, int seed)
     {
-        double e = 6.2, rise = (W + 0.6) * 1.05, tx = -L + 3, x0 = -L + 5.4, x1 = L - 3; const double TH = 0.45; Color inn = new(0.45f, 0.43f, 0.38f), core = Brick.Darkened(0.1f); k.Box(x0 - 0.1, x1 + 0.1, -W - 0.15, W + 0.15, -1.4, 0.7, Stone, 0.03); k.Box(L - 3, L, -W * 0.6, W * 0.6, -1.4, 5, Lime, 0.03); k.Box(x0 + 0.1, x1 - 0.1, -W + 0.2, W - 0.2, 0.68, 0.72, Stone.Darkened(0.2f), 0);
+        double e = 6.2, rise = (W + 0.6) * 1.05, tx = -L + 3, x0 = -L + 5.4, x1 = L - 3; const double TH = 0.45; Color inn = new(0.45f, 0.43f, 0.38f, 0.8f), core = Brick.Darkened(0.1f); k.Box(x0 - 0.1, x1 + 0.1, -W - 0.15, W + 0.15, -1.4, 0.7, Stone, 0.03); k.Box(L - 3, L, -W * 0.6, W * 0.6, -1.4, 5, Lime, 0.03); k.Box(x0 + 0.1, x1 - 0.1, -W + 0.2, W - 0.2, 0.68, 0.72, Stone.Darkened(0.2f), 0);
         foreach (int side in new[] { 0, 1 })
         {
             int si = side; At_ at = (u, d, z) => si == 0 ? P(u, -W + d, z) : P(u, W - d, z); var open = new List<R4>(); for (double x = -L + 7.5; x < L - 3.5; x += 3.6) open.Add(new R4(x - 0.55, x + 0.55, 1.8, 4.4)); var hl = h.Holes.Where(q => q.Side == si && q.U > x0 + 0.8 && q.U < x1 - 0.8).ToList(); Mason(k, at, x0, x1, 0.6, e, TH, Lime, core, inn, open, hl, seed + si * 77);
