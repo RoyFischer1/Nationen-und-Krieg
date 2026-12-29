@@ -424,6 +424,8 @@ public partial class World
     public Pt? IndirectTarget(Unit u, Weapon w)
     {
         if (u.Order == OT.Fire) { double d = Hyp(u.OrderX - u.X, u.OrderY - u.Y); return d <= w.Range && d >= w.MinRange ? new Pt(u.OrderX, u.OrderY) : null; } if (u.HoldFire && u.Order != OT.Attack) return null; Unit? best = null; double bs = 0;
+        // Angriffsbefehl: nur das befohlene Ziel, auch an der zuletzt gesehenen Stelle
+        if (Realistic && u.Order == OT.Attack && Get(u.OrderTarget) is { Dead: false } bz) { var q = bz.Visible[(int)u.Side] ? new Pt(bz.X, bz.Y) : Befohlen(u, bz) ? bz.LastSeen[(int)u.Side] : null; if (q == null) return null; double d = Hyp(q.X - u.X, q.Y - u.Y); return d <= w.Range && d >= w.MinRange ? q : null; }
         foreach (var t in Units) { if (t.Side == u.Side || !t.Visible[(int)u.Side]) continue; double d = Hyp(t.X - u.X, t.Y - u.Y); if (d > w.Range || d < w.MinRange) continue; double sc = t.Armored ? 0.2 : 1; if (!t.Moving) sc *= 1.5; if (u.Order == OT.Attack && u.OrderTarget == t.Id) sc *= 100; sc /= 0.5 + d / w.Range; if (sc > bs) { bs = sc; best = t; } }
         return best != null ? new Pt(best.X, best.Y) : null;
     }

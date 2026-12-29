@@ -432,3 +432,5 @@ tests         automatische Tests inkl. KI-gegen-KI-Stichprobe
 - **Wüste:** Rauschen in `ding` und `haus.gdshader` blendet Einzelheiten unter Bildpunktgrösse aus, Schatten mit fester Weichheit und mehr Normalenversatz: kein Flimmern an Balkenköpfen und Mauern. `Erdwerk.cs`: Sandsäcke, Flugsandhügel, Felsbrocken. Zweigatlas 3×3 mit Olive, Akazie, Dornbusch. Brände sitzen auf Dach und Fenstern.
 - **Fahrzeuge:** Universal Carrier und StuG III Ausf. B aus `tools/fahrzeuge/vorlagen42.py`.
 - **Prüfung:** `--teil=fuss` (`NUR=wurf,crew,schaufel,sack,fahr,ruine,flamm,brand,liegen,natur,befehl,flimmer`, `ORT=P`).
+
+Nachträge: Bäume, deren Stamm im Grundriss eines Hauses läge, fallen weg (Polen rund 7, Nordafrika rund 3 je Karte). Steilfeuerwaffen schiessen bei einem Angriffsbefehl nur auf das befohlene Ziel. Schatten: Versatz so klein, dass Fahrzeuge auch aus der Ferne Schatten werfen, ohne dass die Brüstungen flimmern.

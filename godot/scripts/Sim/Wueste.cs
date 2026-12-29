@@ -75,11 +75,15 @@ public partial class GameMap
         var trees = m.Trees; for (int cy = 0; cy < h; cy++) for (int cx = 0; cx < w; cx++) if (terrain[cy * w + cx] == FOREST) for (int q = 0; q < 5; q++) { double tx = (cx + rng.Next()) * cell, ty = (cy + rng.Next()) * cell; trees.Add(new Tree { X = tx, Y = ty, R = 3 + rng.Next() * 2.4, Conifer = rng.Next() < 0.86 }); }
         foreach (var y in m.Yards) if (y.Kind == "orchard") { double ca = Math.Cos(y.A), sa = Math.Sin(y.A); for (double lx = -y.W / 2 + 3; lx < y.W / 2 - 1; lx += 6.5) for (double ly = -y.H / 2 + 3; ly < y.H / 2 - 1; ly += 6.5) if (rng.Next() < 0.85) trees.Add(new Tree { X = y.X + lx * ca - ly * sa, Y = y.Y + lx * sa + ly * ca, R = 2.2 + rng.Next() }); } else if (y.Kind == "hof" && rng.Next() < 0.28) trees.Add(new Tree { X = y.X + rng.Range(-1, 1), Y = y.Y + rng.Range(-1, 1), R = 3 + rng.Next(), Conifer = rng.Next() < 0.7 });
         for (int i = 0, c = 0; i < 400 && c < 26 * S * S / 1.44e6; i++) { double x = rng.Range(20, width - 20), y = rng.Range(20, height - 20); if (!Offen(x, y) || m.DuneAt(x, y) > 0.1 || roads.Any(q => DistToPolyline(x, y, q) < 7) || !Fits(x, y, 6)) continue; trees.Add(new Tree { X = x, Y = y, R = 2.8 + rng.Next() * 1.2 }); c++; }
+        trees.RemoveAll(t => m.ImHaus(t.X, t.Y, 1.3)); // Höfe grenzen an Nachbarhäuser: kein Baum wächst durch ein Dach
         m.Name = $"{opts.Match()} · Nordafrika · {(S / 1000).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',')} km"; m.Code = MapCode(seed, opts); return m;
     }
 
     /// <summary>Kamelgras in Büscheln: Dichte 0 bis 1</summary>
     public double Halfa(double x, double y) { double V(double s, int o) { double fx = x / s, fy = y / s; int i = (int)Math.Floor(fx), j = (int)Math.Floor(fy); double tx = fx - i, ty = fy - j; tx = tx * tx * (3 - 2 * tx); ty = ty * ty * (3 - 2 * ty); return (FHash(i + o, j) * (1 - tx) + FHash(i + 1 + o, j) * tx) * (1 - ty) + (FHash(i + o, j + 1) * (1 - tx) + FHash(i + 1 + o, j + 1) * tx) * ty; } double v = V(46, 0) * 0.65 + V(17, 300) * 0.35; double wd = Wadi.Count > 0 ? DistToPolyline(x, y, Wadi) : 99; v += 0.22 * Clamp(1 - wd / 34, 0, 1) - DuneAt(x, y) * 0.35; return Clamp((v - 0.52) / 0.2, 0, 1); }
+
+    /// <summary>Punkt im Grundriss eines Hauses, um rand Meter erweitert</summary>
+    public bool ImHaus(double x, double y, double rand) { foreach (var o in Houses) { double c = Math.Cos(o.A), s = Math.Sin(o.A), dx = x - o.X, dy = y - o.Y; if (Math.Abs(dx * c + dy * s) < o.W / 2 + rand && Math.Abs(-dx * s + dy * c) < o.H / 2 + rand) return true; } return false; }
 
     bool Garten(double x, double y, double r) => Yards.Any(q => { if (q.Kind == "hof") return false; double c = Math.Cos(q.A), s = Math.Sin(q.A), dx = x - q.X, dy = y - q.Y; return Math.Abs(dx * c + dy * s) < q.W / 2 + r + 0.5 && Math.Abs(-dx * s + dy * c) < q.H / 2 + r + 0.5; });
     void FurnishDry(long seed)
