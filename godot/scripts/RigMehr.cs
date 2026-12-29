@@ -38,6 +38,9 @@ public partial class ManRig
         P0 Frei(P0 p, float t, float sw, float hy) { float c = MathF.Cos(t * T); p.HL = V(0.05f - sw * c, hy + 0.05f * Math.Max(0, -c), -0.27f); p.EL = V(-1, -0.25f, -0.25f); return p; }
         P0 Schulter(P0 p, float t) { float b = 0.010f * MathF.Cos(t * 2 * T); var d = V(-0.86f, 0.50f, 0.02f).Normalized(); p.W = V(-0.02f, 1.475f + b, 0.150f); p.WD = d; p.WU = V(0.5f, 0.86f, 0); p.HR = p.W - d * 0.30f + V(0, -0.03f, 0); p.ER = V(-0.3f, -1, 0.35f); return p; }
         P0 Hand(P0 p, float t, float hy, float bend) { float c = MathF.Cos(t * T); p.HR = V(0.05f + bend + 0.13f * c, hy + 0.03f * Math.Max(0, c), 0.285f - bend * 0.1f); p.W = p.HR.Value + V(-0.14f, 0.012f, 0); p.WD = V(1, 0.05f - 0.07f * c, 0.02f); p.ER = V(-1, -0.25f, 0.25f); return p; }
+        // auf der Stelle treten: ein Fuss nach dem anderen hebt kurz ab, das Gewicht geht auf den anderen
+        P0 Tritt(P0 p, float t) { float l = MathF.Max(0, MathF.Sin(t * T)), r = MathF.Max(0, -MathF.Sin(t * T)); p.FL += V(0.03f * l, 0.075f * l, -0.02f * l); p.FR += V(0.03f * r, 0.075f * r, 0.02f * r); p.Pel += V(0, -0.018f - 0.012f * MathF.Cos(t * 2 * T), 0.028f * (l - r)); return p; }
+        Add("tritt", 24, 1, t => Solve(Tritt(Stand(0), t))); Add("trittA", 24, 1, t => { var p = Tritt(new P0 { FL = V(0.24f, 0.07f, -0.10f), FR = V(-0.20f, 0.07f, 0.14f), Pel = V(-0.02f, 0.9f, 0), CB = RY(-32) * RZ(-4), HB = RX(8), W = V(0.29f, 1.415f, 0.11f), WD = Vector3.Right, EL = V(0, -1, -0.15f), ER = V(-0.2f, -0.5f, 1) }, t); p.W += V(0, p.Pel.Y - 0.9f, 0); return Solve(p); });
         Add("walkU", 24, 1, t => { var p = Frei(Schulter(Gang(t, 0), t), t, 0.20f, 0.80f); return Solve(p); });
         Add("standU", 8, 5, t => { var p = Frei(Schulter(Stand(t), 0.25f), 0.25f, 0, 0.80f); p.HB = RY(18 * MathF.Sin(t * T)); return Solve(p); });
         Add("walkR", 24, 1, t => Solve(Frei(Hand(Gang(t, 0), t, 0.79f, 0), t, 0.21f, 0.80f)));

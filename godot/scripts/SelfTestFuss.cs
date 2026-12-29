@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Godot;
 using System;
 using System.Linq;
@@ -65,10 +66,18 @@ public partial class SelfTest
             foreach (var sty in new[] { "lehm", "weiss" }) { int n = 0; foreach (var h in mp.Houses.Where(q => q.Kind == "house" && q.Style == sty).OrderBy(q => mp.Houses.Count(o => M.Hyp(o.X - q.X, o.Y - q.Y) < 24)).Take(2)) { double c = Math.Cos(h.A), sn = Math.Sin(h.A); View(h.X, h.Y, (float)h.A + 0.95f, 15, 0.02f); await Snap($"h_{sty}{n}a"); View(h.X - sn * -h.H / 2 * -1, h.Y + c * -h.H / 2, (float)h.A + 1.25f, 5.5f, -0.05f); g.Cam.Pivot += Vector3.Up * 0.8f; g.Cam.Apply(0.0001f); await Snap($"h_{sty}{n}b"); View(h.X, h.Y, (float)h.A + 4.1f, 16, 0.45f); await Snap($"h_{sty}{n}c"); n++; } }
             var ki = mp.Houses.First(q => q.Kind == "church"); View(ki.X, ki.Y, (float)ki.A + 0.9f, 26, 0.10f); await Snap("h_moschee");
         }
+        if (Mit("flaechen"))
+        {
+            // deckungsgleiche Flächen an Häusern, Fahrzeugen und Geschützen
+            void Melde(string n, IEnumerable<Mesh> ms) { float m = 0; var li = new List<string>(); foreach (var q in ms) { var (f, wo) = Flaechen.Suche(q); m += f; li.AddRange(wo); } if (m > 0.002f) GD.Print($"{n}: {m * 1e4:0} cm² | {string.Join(" | ", li.DistinctBy(q => q[(q.IndexOf("Farbe"))..]).Take(12))}"); }
+            static IEnumerable<Mesh> Netze(Node n) { if (n is MeshInstance3D { Mesh: not null } mi) yield return mi.Mesh; foreach (var c in n.GetChildren()) foreach (var q in Netze(c)) yield return q; }
+            foreach (var gr in mp.Houses.Select((h, i) => (h, i)).GroupBy(q => q.h.Kind + " " + q.h.Style)) foreach (var (h, i) in gr.Take(System.Environment.GetEnvironmentVariable("VIELE") != null ? 6 : 2)) Melde($"Haus {gr.Key} {i}", Netze(g.Houses.Knoten(i)));
+            if (System.Environment.GetEnvironmentVariable("NURHAUS") == null) foreach (var d in Sim.Data.All) { if (d.Look.Kind == "inf" || !(d.Look.Kind == "truck" || d.Model is { Length: > 0 })) continue; string mo = d.Look.Kind == "truck" ? d.Id : d.Model!; Node3D v; try { v = d.Mobility == "towed" ? new GunModel(d.Id, d.Model) : new VehicleModel(mo); } catch { GD.Print("nicht gebaut: " + d.Id); continue; } g.AddChild(v); Melde("Modell " + mo, Netze(v)); v.QueueFree(); }
+        }
         if (Mit("balken"))
         {
             // Kamerafahrt an den Balkenköpfen: Flackern je Bildpunkt, gemessen als zweite Differenz über drei Bilder
-            var h = mp.Houses.Where(q => q.Kind == "house" && q.Style == "weiss" && Math.Cos(q.A) > 0.3).OrderBy(q => mp.Houses.Count(o => M.Hyp(o.X - q.X, o.Y - q.Y) < 24)).First(); foreach (float d in new[] { 18f, 34f, 60f }) { View(h.X, h.Y, (float)h.A + 1.35f, d, 0.02f); for (int i = 0; i < 6; i++) { g.Cam.Yaw += 0.0011f; g.Cam.Pivot += new Vector3(0.013f, 0, 0.009f); g.Cam.Apply(0.0001f); await Snap($"b_{d:0}_{i}"); } }
+            var h = mp.Houses.Where(q => q.Kind == "house" && q.Style == "weiss" && Math.Cos(q.A) > 0.3).OrderBy(q => mp.Houses.Count(o => M.Hyp(o.X - q.X, o.Y - q.Y) < 24)).First(); foreach (float d in (System.Environment.GetEnvironmentVariable("ABST") ?? "18,34,60").Split(',').Select(float.Parse)) { View(h.X, h.Y, (float)h.A + 1.35f, d, 0.02f); for (int i = 0; i < 6; i++) { g.Cam.Yaw += 0.0011f; g.Cam.Pivot += new Vector3(0.013f, 0, 0.009f); g.Cam.Apply(0.0001f); await Snap($"b_{d:0}_{i}"); } }
         }
         if (Mit("farben"))
         {
@@ -88,6 +97,23 @@ public partial class SelfTest
             foreach (var kind in af ? new[] { "nebka", "boulder", "stones", "stein", "bush", "log", "sack" } : new[] { "boulder", "stones", "sack", "log", "bush" }) { var ps = mp.Props.Where(q => q.Kind == kind && !q.Gone).OrderBy(q => fr.Count(o => M.Hyp(o.X - q.X, o.Y - q.Y) < 12) + mp.Houses.Count(o => M.Hyp(o.X - q.X, o.Y - q.Y) < 20)).FirstOrDefault(); if (ps == null) continue; View(ps.X, ps.Y, 0.7f, 5.5f, 0.08f); await Snap("u_ding_" + kind); }
             if (af) { var b = mp.Barriers.Where(q => q.Kind == "wall" && M.Hyp(q.X1 - q.X0, q.Y1 - q.Y0) > 8).First(); double a = Math.Atan2(b.Y1 - b.Y0, b.X1 - b.X0); View(b.X0 + 3 * Math.Cos(a), b.Y0 + 3 * Math.Sin(a), (float)a + 1.0f, 8, 0.02f); await Snap("u_mauer1"); View(b.X0 + 3 * Math.Cos(a), b.Y0 + 3 * Math.Sin(a), (float)a + 0.6f, 32, 0.0f); await Snap("u_mauer2"); }
             foreach (var sty in af ? new[] { "lehm", "weiss" } : new[] { "brick", "wood" }) { var h = mp.Houses.First(q => q.Kind == "house" && q.Style == sty); View(h.X, h.Y, (float)h.A + 1.9f, 9.5f, -0.05f); await Snap("u_wand_" + sty); View(h.X, h.Y, (float)h.A + 1.9f, 45, 0.05f); await Snap("u_wand_" + sty + "2"); g.Cam.Yaw += 0.004f; g.Cam.Apply(0.0001f); await Snap("u_wand_" + sty + "3"); }
+        }
+        if (Mit("gang"))
+        {
+            // Körpergefühl: Marsch, Vorgehen mit Feind von der Seite, Wenden im Stand, Warten
+            Unit A(string id, double x, double y) => Neu(id, Nation.DE, x, y); var a1 = A("de_schuetzen", cx, cy); var a2 = A("de_schuetzen", cx, cy + 14); for (int i = 0; i < 40; i++) g.Frame(0.05);
+            void Schau(Unit u, float yaw, float d) { double x = u.Men.Average(m => m.X), y = u.Men.Average(m => m.Y); View(x, y, yaw, d, 0.02f); }
+            Schau(a1, 1.2f, 9); await Snap("g_warten"); for (int i = 0; i < 50; i++) g.Frame(0.05); await Snap("g_warten2");
+            W.OrderMove(new[] { a1 }, cx + 60, cy); W.OrderMove(new[] { a2 }, cx + 60, cy + 14); for (int i = 0; i < 90; i++) g.Frame(0.05); Schau(a1, 1.5708f, 10); await Snap("g_marsch"); Schau(a1, 0.3f, 10); await Snap("g_marsch2");
+            for (int i = 0; i < 60; i++) { a2.Alert = true; a2.LastShotAt = W.Time; a2.Threat = 1.2; g.Frame(0.05); } Schau(a2, 1.5708f, 10); await Snap("g_seite"); Schau(a2, 0.2f, 10); await Snap("g_seite2");
+            W.OrderMove(new[] { a1 }, a1.X, a1.Y); W.OrderMove(new[] { a2 }, a2.X, a2.Y); for (int i = 0; i < 10; i++) g.Frame(0.05); Schau(a1, 1.5708f, 9); await Snap("g_halt"); for (int i = 0; i < 100; i++) g.Frame(0.05);
+            foreach (var m in a1.Men) { m.Face += 1.9; m.Stance = 2; } for (int i = 0; i < 6; i++) { a1.Threat = 1.9; g.Frame(0.05); } Schau(a1, 1.5708f, 8); await Snap("g_wende1"); for (int i = 0; i < 6; i++) g.Frame(0.05); await Snap("g_wende2");
+        }
+        if (Mit("lkw"))
+        {
+            // Mannschaftslastwagen mit aufgesessener Gruppe
+            var ws = new[] { ("de_mlkw", "de_schuetzen"), ("pl_mlkw", "pl_druzyna"), ("uk_mlkw", "uk_inf"), ("it_mlkw", "it_inf"), ("fr_mlkw", "fr_inf") }.Select((q, i) => { var c = Neu(q.Item1, Nation.DE, cx + i * 11, cy); var u = Neu(q.Item2, Nation.DE, cx + i * 11 - 9, cy + 1); W.OrderMount(new[] { u }, c); return c; }).ToList(); for (int i = 0; i < 500; i++) g.Frame(0.05);
+            GD.Print("aufgesessen: " + string.Join(", ", ws.Select(c => $"{c.Def.Short} {c.Load.Sum(u => u.Men.Count)}/{c.Def.Seats}"))); View(cx + 14, cy, 1.0f, 20, 0.1f); await Snap("l_alle"); View(ws[0].X, ws[0].Y, 0.8f, 9, 0.1f); await Snap("l_de"); View(ws[1].X, ws[1].Y, 0.8f, 9, 0.1f); await Snap("l_pl");
         }
         if (Mit("liegen"))
         {

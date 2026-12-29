@@ -75,7 +75,7 @@ public partial class ManRig : Rig
     {
         Bind = BindPose();
         Add("stand", 8, 4, t => Solve(Stand(t))); 
-        Add("ease", 8, 5, t => { var p = Stand(t); p.W = V(0.14f, 0.98f, 0.15f); p.WD = V(0.35f, 0.1f, -0.9f); p.HB = RY(14 * MathF.Sin(t * T)); p.CB = RZ(-2); return Solve(p); });
+        Add("ease", 8, 5, t => { var p = Stand(t); p.W = V(0.14f, 0.98f, 0.15f); p.WD = V(0.35f, 0.1f, -0.9f); p.HB = RY(3 * MathF.Sin(t * T)); p.CB = RZ(-2); return Solve(p); });
         Add("walk", 24, 1, t => { var p = Gang(t, 0); float c1 = MathF.Cos(t * T); p.W += V(0.015f, -0.02f + 0.012f * MathF.Cos(t * 2 * T + 0.6f), 0.02f * MathF.Sin(t * T)); p.WD += V(0, 0.04f * c1, 0.05f * c1); return Solve(p); });
         Add("jog", 24, 1, t => { var p = Gang(t, 1); float c1 = MathF.Cos(t * T); p.W = V(0.27f, 1.02f + 0.022f * MathF.Cos(t * 2 * T + 0.8f), 0.10f + 0.035f * MathF.Sin(t * T)); p.WD = V(0.66f, 0.40f + 0.05f * c1, -0.62f + 0.06f * c1); return Solve(p); });
         Add("run", 24, 1, t => { var p = Gang(t, 2); float c1 = MathF.Cos(t * T); p.W = V(0.36f, 0.98f + 0.03f * MathF.Cos(t * 2 * T + 0.8f), 0.08f + 0.05f * MathF.Sin(t * T)); p.WD = V(0.78f, 0.22f + 0.07f * c1, -0.58f + 0.08f * c1); return Solve(p); });
@@ -88,9 +88,9 @@ public partial class ManRig : Rig
         Add("proneaimB", 14, 1.03f, t => Solve(Bolt(Prone(), t)));
         // Maschinenpistole im Vorgehen: Schritt wie geduckt, Waffe an der Schulter
         Add("aimwalk", 24, 1, t => { var p = Gang(t, 3); p.Pel.Y += 0.10f; p.CB = RY(-24 - 4 * MathF.Cos(t * T)) * RZ(-22); p.HB = RX(6) * RZ(6); p.W = V(0.36f, 1.17f + 0.008f * MathF.Cos(t * 2 * T), 0.10f); p.WD = Vector3.Right; p.EL = V(0, -1, -0.2f); p.ER = V(-0.3f, -0.6f, 1); return Solve(p); });
-        Add("kneel", 8, 5, t => { var p = Kneel(); p.W = V(0.24f, 0.74f, 0.10f); p.WD = V(0.8f, 0.28f, -0.35f); p.HB = RY(18 * MathF.Sin(t * T)); return Solve(p); });
+        Add("kneel", 8, 5, t => { var p = Kneel(); p.W = V(0.24f, 0.74f, 0.10f); p.WD = V(0.8f, 0.28f, -0.35f); p.HB = RY(3 * MathF.Sin(t * T)); return Solve(p); });
         Add("kneelaim", 1, 1, _ => { var p = Kneel(); p.CB = RY(-25) * RZ(-6); p.HB = RX(8); p.W = V(0.31f, 1.0f, 0.10f); p.WD = Vector3.Right; p.ER = V(-0.2f, -0.5f, 1); p.EL = V(0, -1, -0.1f); return Solve(p); });
-        Add("prone", 6, 6, t => { var p = Prone(); p.W = V(0.46f, 0.17f, 0.05f); p.WD = V(1, 0.03f, -0.25f); p.HB = RY(22 * MathF.Sin(t * T)); return Solve(p); });
+        Add("prone", 6, 6, t => { var p = Prone(); p.W = V(0.46f, 0.17f, 0.05f); p.WD = V(1, 0.03f, -0.25f); p.HB = RY(4 * MathF.Sin(t * T)); return Solve(p); });
         Add("proneaim", 1, 1, _ => Solve(Prone()));
         Add("proneaimS", 1, 1, _ => { var p = Prone(); p.Pel = V(-0.38f, -0.02f, 0); p.PB = RZ(-62); p.CB = RZ(-58); p.HB = RZ(-4); p.FL = V(-1.12f, -0.42f, -0.24f); p.FR = V(-1.12f, -0.42f, 0.22f); p.W = V(0.30f, 0.34f, 0.09f); return Solve(p); });
         Add("crawl", 16, 1, t => { var p = Prone(); float s = MathF.Sin(t * T); p.Pel.Y = 0.15f; p.CB = RY(7 * s) * RZ(-79); p.W = V(0.55f, 0.13f, 0.05f + 0.05f * s); p.WD = V(0.45f, 0.05f, -1); p.FL = V(-1.12f + 0.24f * Math.Max(0, s), 0.09f, -0.22f - 0.16f * Math.Max(0, s)); p.FR = V(-1.12f + 0.24f * Math.Max(0, -s), 0.09f, 0.22f + 0.16f * Math.Max(0, -s)); p.KL = V(0.2f, 0, -1); p.KR = V(0.2f, 0, 1); return Solve(p); });

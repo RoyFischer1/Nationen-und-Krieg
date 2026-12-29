@@ -4,13 +4,20 @@ shader_type spatial;
 uniform sampler2D poses : filter_nearest, repeat_disable;
 varying float tint; varying vec3 lp; varying float hide;
 mat4 pose(int b, int f) { vec4 r0 = texelFetch(poses, ivec2(b * 3, f), 0), r1 = texelFetch(poses, ivec2(b * 3 + 1, f), 0), r2 = texelFetch(poses, ivec2(b * 3 + 2, f), 0); return transpose(mat4(r0, r1, r2, vec4(0.0, 0.0, 0.0, 1.0))); }
+mat4 mix4(int b, int fa, int fb, float k) { return pose(b, fa) * (1.0 - k) + pose(b, fb) * k; }
+// Die Nachkommastelle der Bildnummern trägt Drehung von Oberkörper (x) und Kopf (y); ganze Zahl = keine
+float winkel(float v) { float f = fract(v); return f < 0.06 || f > 0.96 ? 0.0 : (f - 0.5) * 3.0; }
+mat4 um(vec3 p, float a) { float c = cos(a), n = sin(a); return mat4(vec4(c, 0.0, n, 0.0), vec4(0.0, 1.0, 0.0, 0.0), vec4(-n, 0.0, c, 0.0), vec4(p.x - c * p.x + n * p.z, 0.0, p.z - n * p.x - c * p.z, 1.0)); }
+// Oberkörper dreht über dem Becken, Kopf zusätzlich am Hals; Beine bleiben, wo sie stehen
+mat4 glied(int b, int fa, int fb, float k, float dreh, float kopf, vec3 pb, vec3 pk) { mat4 m = mix4(b, fa, fb, k); if (b == 2 && kopf != 0.0) m = um(pk, kopf) * m; if (dreh != 0.0 && (b >= 1 && b <= 6 || b == 11)) m = um(pb, dreh) * m; return m; }
 float h31(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }
 float vn(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(h31(i), h31(i + vec3(1,0,0)), f.x), mix(h31(i + vec3(0,1,0)), h31(i + vec3(1,1,0)), f.x), f.y), mix(mix(h31(i + vec3(0,0,1)), h31(i + vec3(1,0,1)), f.x), mix(h31(i + vec3(0,1,1)), h31(i + vec3(1,1,1)), f.x), f.y), f.z); }
 void vertex() {
 	int b = int(UV.x + 0.01), b2 = int(floor(UV.y + 0.001)); float w = UV.y - float(b2), k = INSTANCE_CUSTOM.z; if (w < 0.01) w = 0.0;
-	int fa = int(INSTANCE_CUSTOM.x + 0.5), fb = int(INSTANCE_CUSTOM.y + 0.5);
-	mat4 m = pose(b, fa) * (1.0 - k) + pose(b, fb) * k;
-	if (w > 0.0) m = m * (1.0 - w) + (pose(b2, fa) * (1.0 - k) + pose(b2, fb) * k) * w;
+	int fa = int(floor(INSTANCE_CUSTOM.x + 0.02)), fb = int(floor(INSTANCE_CUSTOM.y + 0.02)); float dreh = winkel(INSTANCE_CUSTOM.x), kopf = winkel(INSTANCE_CUSTOM.y);
+	vec3 pb = vec3(0.0), pk = vec3(0.0); if (dreh != 0.0 || kopf != 0.0) { pb = (mix4(1, fa, fb, k) * vec4(0.0, 1.0, 0.0, 1.0)).xyz; pk = (mix4(2, fa, fb, k) * vec4(0.012, 1.47, 0.0, 1.0)).xyz; }
+	mat4 m = glied(b, fa, fb, k, dreh, kopf, pb, pk);
+	if (w > 0.0) m = m * (1.0 - w) + glied(b2, fa, fb, k, dreh, kopf, pb, pk) * w;
 	lp = VERTEX; float ei = INSTANCE_CUSTOM.w; vec4 g4 = fract(ei * vec4(23.17, 37.71, 51.93, 67.39));
 	if (COLOR.a > 0.45) {
 		// Eigenart: Kiefer, Kinn, Nase, Stirn, Wangen; dazu etwas Bauch oder schmale Brust

@@ -181,7 +181,7 @@ public partial class Ai
     /// <summary>Einkauf nach Lage: Sturmtruppen und Panzer für den Angriff, Pak nach dem Anteil gegnerischer Panzer, Unterstützung, solange genug Schützen da sind</summary>
     Dictionary<string, double> Bedarf()
     {
-        double all = 1, arm = 0, gun = 0; foreach (var s in known.Values) { double v = s.V * Math.Max(0.3, Alt(s)); all += v; if (s.Arm) arm += v; else if (s.Ap > 25) gun += v; } double pa = Math.Min(0.6, arm / all), pg = Math.Min(0.4, gun / all); return new() { ["inf"] = 0.46, ["sup"] = 0.13, ["at"] = 0.05 + 0.16 * pa, ["recon"] = 0.04, ["tank"] = 0.24 - 0.22 * pg, ["art"] = 0.07 + 0.08 * pg, ["log"] = 0, ["fuehr"] = 0.02, ["trans"] = V42 ? 0.05 : 0.08 };
+        double all = 1, arm = 0, gun = 0; foreach (var s in known.Values) { double v = s.V * Math.Max(0.3, Alt(s)); all += v; if (s.Arm) arm += v; else if (s.Ap > 25) gun += v; } double pa = Math.Min(0.6, arm / all), pg = Math.Min(0.4, gun / all); return new() { ["inf"] = 0.46, ["sup"] = 0.13, ["at"] = 0.05 + 0.16 * pa, ["recon"] = 0.04, ["tank"] = 0.24 - 0.22 * pg, ["art"] = 0.07 + 0.08 * pg, ["log"] = 0, ["fuehr"] = 0.02, ["trans"] = V42 ? 0.05 : 0.11 };
     }
     /// <summary>Aufklärung: dorthin schauen, wo das Lagebild am ältesten ist, am ehesten beim Angriffsziel</summary>
     bool Spaehen(Unit u)

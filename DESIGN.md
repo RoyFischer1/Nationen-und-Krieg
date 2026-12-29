@@ -434,3 +434,15 @@ tests         automatische Tests inkl. KI-gegen-KI-Stichprobe
 - **Prüfung:** `--teil=fuss` (`NUR=wurf,crew,schaufel,sack,fahr,ruine,flamm,brand,liegen,natur,befehl,flimmer`, `ORT=P`).
 
 Nachträge: Bäume, deren Stamm im Grundriss eines Hauses läge, fallen weg (Polen rund 7, Nordafrika rund 3 je Karte). Steilfeuerwaffen schiessen bei einem Angriffsbefehl nur auf das befohlene Ziel. Schatten: Versatz so klein, dass Fahrzeuge auch aus der Ferne Schatten werfen, ohne dass die Brüstungen flimmern.
+
+## 0.43
+- **Karte aufräumen** (`Sim/Ordnung.cs`): `Ordnen()` läuft nach dem Aufbau jeder Karte: doppelte und kreuzende Mauern und Zäune weg, Enden schliessen aneinander und an Hauswände an, Türen und Strassen frei, Häuser nicht ineinander und nicht am Steilhang. `Pruefen()` zählt die Reste (`tools/simtest`, Betrieb `karte`).
+- **Lehmmauern** (`Lehmmauer.cs`): ein durchgehendes Netz je 48-m-Feld mit Gehrung an den Ecken, abgerundeten Enden und Bruchkanten. Polen erhält Pfeiler und Pfosten an Mauer- und Zaunenden.
+- **Flackern:** Ursache waren deckungsgleiche Flächen, vor allem Deckenbalken, die genau in der Wandebene endeten. `Flaechen.Suche` (`NUR=flaechen`) findet solche Stellen; `tools/fahrzeuge/entflechten.py` hebt sie in den Fahrzeugmodellen um 2,5 mm auseinander und muss **nach jedem Modellbau** laufen, mehrmals, bis nichts mehr gemeldet wird. Balkenschatten rechnet `haus.gdshader` selbst.
+- **Mechanisierter Stoss der KI** (`Sim/AiMech.cs`): aufsitzen, Flankenweg nach Einsicht des Feindes, Panzer voraus, absitzen am Ziel oder sobald die Kolonne gefasst wird, dann Angriff. Neu je Armee ein Mannschaftslastwagen für eine ganze Gruppe (`tools/fahrzeuge/mannschaft.py`, Datenkette endet neu damit).
+- **Treffer geprüft** (`tools/simtest/Treffer.cs`, `DECKUNG=`, `PANZER=`): Splitter dicht neben Loch und Graben trafen vorher fast immer, jetzt 20 bis 30 % (`Schirm`). Trefferkästen von Semovente und L3 waren zu niedrig.
+- **Körpergefühl der Infanterie** (`Blick.cs`): Oberkörper und Kopf drehen im Shader unabhängig von den Beinen; die Winkel stecken in der Nachkommastelle der Bildnummern. Beim Wenden wandert erst der Blick, dann der Oberkörper, dann treten die Füsse nach (`tritt`, `trittA`). Im Vorgehen bleibt die Waffe beim Feind, der Kopf sucht in Sprüngen statt zu pendeln, dazu Neigung aus Beschleunigung und Kurve.
+- **Fahrzeuge:** Matilda-Turm (`matilda.py`, `turm42`) und Valentine (`vorlagen43.py`) nach den Bildern neu. `Tarnung.cs`: 18 Anstriche nach Nation, Jahr und Schauplatz, nur auf Lackflächen (UV.x = 1).
+- **2 gegen 2:** `MapOptions.Zwei`, 1600 × 1600 m, sieben Orte, Kartencode mit `-7`. Je Seite zwei Kommandeure mit eigenen Punkten, Männern und Hauptquartier (`SideState.K`, `Unit.Kdr`, `World.Als`). Der Verbündete ist immer KI, reines KI-Gefecht wie bei 1 gegen 1.
+- **Wüstenhäuser:** Lehmverputz mit Regenrinnen, abblätterndem Kalk und Lehmziegeln, Gitterfenster mit Läden, gewalztes Lehmdach.
+- **Prüfung:** `--teil=fuss` mit `NUR=ecken,haus,balken,flaechen,farben,gang,menue2,zwei,speicher`.

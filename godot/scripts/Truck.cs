@@ -62,6 +62,8 @@ public partial class VehiclePlan
         foreach (int s in new[] { -1, 1 }) { for (int i = 0; i < 5; i++) { double x = rear + 0.12 + i * (b1 - rear - 0.24) / 4; k.Box(x - 0.022, x + 0.022, s * (bw + 0.008) - 0.010, s * (bw + 0.008) + 0.010, bed - 0.10, bed + side, Steel, 0.003); k.Ball(P(x, s * (bw + 0.02), bed + side * 0.5), Vector3.One * 0.012f, 6, Steel); } k.Rod(P(rear - 0.012, s * 0.55, bed - 0.05), P(rear - 0.012, s * 0.55, bed + side), 0.012, Steel, 6); k.Box(rear - 0.03, rear + 0.05, s * (bw + 0.01) - 0.018, s * (bw + 0.01) + 0.018, bed + side * 0.55, bed + side * 0.75, Steel, 0.004); k.Box(rear - 0.02, rear + 0.01, s * 0.85 - 0.06, s * 0.85 + 0.06, 0.80, 0.88, new Color(0.22f, 0.02f, 0.015f), 0.008);
             // Schmutzfänger hinten
             Fender(k, Arc(rx, r + 0.03, r + 0.14, 168, 12, 14), 0.56, 1.06, s, c2, 0.03); }
+        // Sitzplätze: Bänke längs mit Blick nach innen, danach die Mitte
+        if (open) { int nb = 7; double x1 = b1 - 0.32, x0 = rear + 0.42; for (int i = 0; i < nb; i++) foreach (int s in new[] { -1, 1 }) Seats.Add((new Vector3((float)(x1 + (x0 - x1) * i / (nb - 1)), 1.36f, s * 0.80f), s * 1.5708f)); for (int i = 0; i < 4; i++) Seats.Add((new Vector3((float)(x1 - 0.15 - i * 0.68), (float)bed + 0.02f, i % 2 == 0 ? 0.08f : -0.08f), Mathf.Pi)); Cab = true; }
         if (open) foreach (int s in new[] { -1, 1 }) { k.Box(rear + 0.25, b1 - 0.08, s * 0.82 - 0.17, s * 0.82 + 0.17, 1.37, 1.41, wood, 0.006); for (int i = 0; i < 4; i++) k.Box(rear + 0.4 + i * 0.75, rear + 0.44 + i * 0.75, s * 0.75 - 0.02, s * 0.75 + 0.02, bed, 1.37, wood.Darkened(0.3f), 0.004); }
         else
         {

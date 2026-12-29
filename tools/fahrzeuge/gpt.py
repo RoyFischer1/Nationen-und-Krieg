@@ -67,7 +67,7 @@ def fertig(id, neu=None, farbe=None):
         for y in np.linspace(-.93, .93, 9)[:-1]: f.rumpf.box(x0 + .08, x1 - .05, y + .008, y + .224, z - .03, z, WOOD, .004)
         for s in (-1, 1): f.rumpf.box(x0 + .25, x1 - .15, min(s * .58, s * .92), max(s * .58, s * .92), z + .42, z + .46, WOOD, .006); [f.rumpf.box(x - .03, x + .03, min(s * .62, s * .68), max(s * .62, s * .68), z, z + .42, WOOD, 0) for x in np.linspace(x0 + .4, x1 - .3, 3)]
         f.rumpf.box(x1 + .06, x1 + .10, -.90, .90, 1.2, 1.95, None, .01)
-        f.meta['seats'] = [[x1 - .42 - .55 * i, s * .72, z + .46, 1.571 * -s] for i in range(5) for s in (-1, 1) if x1 - .42 - .55 * i > x0 + .3]; f.meta['open'] = True
+        f.meta['seats'] = [[x1 - .42 - .55 * i, s * .72, z + .46, 1.571 * s] for i in range(5) for s in (-1, 1) if x1 - .42 - .55 * i > x0 + .3]; f.meta['open'] = True
     return f
 if __name__ == '__main__':
     a = sys.argv[1:]; L = [q for q in S if q not in ('it_l3', 'fr_s35', 'it_tl37', 'fr_w15', 'uk_dingo') and not q.endswith('truck')] + list(ALS); L = a or L; ims = []
