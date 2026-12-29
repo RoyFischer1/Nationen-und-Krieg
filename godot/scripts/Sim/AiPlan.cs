@@ -16,7 +16,7 @@ public partial class Ai
     public bool V39; bool Klug => Neu && !V39;
     class Sicht { public double X, Y, V, T, Dick, Ap; public bool Arm; }
     class Ziel { public Zone Z = null!; public double Need, Arm, Dick, Gun, Score, Laune, LauneT = -1e9, Peak, Start = -1, Cool; }
-    readonly Dictionary<int, Sicht> known = new(); readonly Dictionary<string, double> scouted = new(); readonly Dictionary<string, Ziel> ziele = new(); readonly Dictionary<int, double> salve = new(); double planAt, mut = 0.5, mine, foe; string schwer = "";
+    readonly Dictionary<int, Sicht> known = new(); readonly Dictionary<string, double> scouted = new(); readonly Dictionary<string, Ziel> ziele = new(); readonly Dictionary<int, double> salve = new(); double planAt, zuletzt, mut = 0.5, mine, foe; string schwer = "";
     /// <summary>Zähler für die Auswertung: begonnene Angriffe, davon ohne Panzer, abgebrochene</summary>
     public Action<string>? Spur; public int Attacks, OnFoot, Broken;
 
@@ -37,7 +37,7 @@ public partial class Ai
         mine = own.Sum(Kraft); double sicher = known.Values.Sum(s => s.V * Alt(s)); foe = Math.Max(sicher, 0.7 * mine * Math.Clamp(w.S(En).Morale / Math.Max(1, w.S(Side).Morale), 0.5, 1.4)); int nz = Math.Max(1, m.Zones.Count(z => z.Owner == En)), mz = m.Zones.Count(z => z.Owner == Side);
         foreach (var z in m.Zones) if (own.Any(o => Hyp(o.X - z.Site.X, o.Y - z.Site.Y) is var d && (d < 95 || d < 330 && o.Path.Count == 0 && w.Clear(o.X, o.Y, z.Site.X, z.Site.Y, -1, -1, 1.6, 1.6)))) scouted[z.Id] = T;
         // Wagemut: Rückstand, Zeitdruck, volle Reihen und Überlegenheit drängen zum Angriff
-        double voll = w.ArmySize(Side) / Math.Max(1, w.ArmyCap); mut = Math.Clamp(0.42 + 0.10 * (nz - mz) + 0.004 * (w.S(En).Morale - w.S(Side).Morale) + 0.18 * Math.Min(1, T / 1500) + 0.35 * Math.Max(0, voll - 0.65) + 0.10 * Math.Min(1, w.S(Side).Points / 400) + 0.30 * Math.Clamp(mine / Math.Max(1, foe) - 1, -0.6, 0.8), 0.1, 1.15);
+        double voll = w.ArmySize(Side) / Math.Max(1, w.ArmyCap); mut = Math.Clamp(0.42 + 0.10 * (nz - mz) + 0.004 * (w.S(En).Morale - w.S(Side).Morale) + 0.18 * Math.Min(1, T / 1500) + 0.35 * Math.Max(0, voll - 0.65) + 0.10 * Math.Min(1, w.S(Side).Points / 400) + 0.30 * Math.Clamp(mine / Math.Max(1, foe) - 1, -0.6, 0.8) + 0.45 * Math.Clamp((T - zuletzt - 140) / 360, 0, 1), 0.1, 1.25);
         var free = own.Where(u => !Fires(u) && u.Def.Category is "inf" or "tank" && u.State != US.Routed).ToList(); double fx = free.Count > 0 ? free.Average(u => u.X) : w.Hq(Side).X, fy = free.Count > 0 ? free.Average(u => u.Y) : w.Hq(Side).Y, ff = free.Sum(Kraft);
         foreach (var z in m.Zones)
         {
@@ -50,6 +50,7 @@ public partial class Ai
             bool frisch = z.Base.TakenAt is double ta && T - ta < 100; g.Score = 1.5 * Math.Min(1.6, ff / g.Need / 1.4) - near / 650 - 0.6 * Math.Min(1.5, quer / Math.Max(40, ff)) + (z.Id == schwer ? 0.35 : 0) + (own.Any(u => Stuermt(u, z.Id)) ? 0.5 : 0) + (frisch ? 0.5 : 0) + g.Laune - (T < g.Cool ? 1.1 : 0);
         }
         if (Spur != null) foreach (var g in ziele.Values) Spur($"{T / 60:0.0} {Side} {g.Z.Id} Need {g.Need:0} Arm {g.Arm:0} Score {g.Score:0.0} mut {mut:0.00} mine {mine:0} foe {foe:0} Angriff {own.Where(u => Stuermt(u, g.Z.Id)).Sum(Kraft):0} stage {own.Where(u => u.Ai.Task == "stage:" + g.Z.Id).Sum(Kraft):0} Lage {Lage(g, own.Where(u => Auf(u, g.Z.Id)), own):0.00}");
+        if (own.Any(u => u.Ai.Task.StartsWith("attack:") || u.Ai.Task.StartsWith("escort:"))) zuletzt = T; // wer lange nur wartet, wird ungeduldig
         schwer = ziele.Count == 0 ? "" : ziele.Values.OrderByDescending(g => g.Score).First().Z.Id; foreach (var g in ziele.Values) Pruefen(g, own);
         foreach (var (id, t) in salve.ToList()) if (T > t) { salve.Remove(id); if (w.Get(id) is { Order: OT.Fire } u) w.OrderStop(new[] { u }); }
     }
@@ -69,7 +70,7 @@ public partial class Ai
     /// <summary>Reicht es? Verlangt wird umso weniger, je mehr die Lage drängt und je länger die Truppe schon wartet</summary>
     bool Bereit(string zid, List<Unit> own, List<Unit> there, List<Unit> group, double waited)
     {
-        if (there.Count == 0 || !ziele.TryGetValue(zid, out var g)) return false; var vorn = own.Where(u => Stuermt(u, zid)).ToList(); double soll = Math.Max(0.60, 1.40 - 0.75 * mut - waited / 110 * 0.45), da = Lage(g, there.Concat(vorn), own); if (there.Count < 2 && vorn.Count == 0 && da < 1.8) return waited > 90 && da > 1;
+        if (there.Count == 0 || !ziele.TryGetValue(zid, out var g)) return false; var vorn = own.Where(u => Stuermt(u, zid)).ToList(); double soll = Math.Max(0.52, 1.40 - 0.75 * mut - waited / 110 * 0.45), da = Lage(g, there.Concat(vorn), own); if (there.Count < 2 && vorn.Count == 0 && da < 1.8) return waited > 90 && da > 1;
         Spur?.Invoke($"{w.Time / 60:0.0} {Side} bereit {zid} da {there.Count}/{group.Count} Lage {da:0.00} soll {soll:0.00} wartet {waited:0}"); if (da >= soll && (waited > 6 || da > soll * 1.3)) return true; var nah = group.Where(u => Hyp(u.X - there[0].X, u.Y - there[0].Y) < 190).ToList(); return waited > 20 && nah.Count > there.Count && Lage(g, nah.Concat(vorn), own) >= soll * 1.1 || waited > 150 && da > 0.45 || waited > 210;
     }
     /// <summary>Bereitstellung: gedeckt vor den bekannten Feinden, nicht immer aus derselben Richtung</summary>

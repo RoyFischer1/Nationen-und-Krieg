@@ -18,13 +18,15 @@ public static class Things
         ["log"] = new(0.72, 0.62, 260, 0.34, 0.50, 2, 3.5, 24, true), ["stump"] = new(0.45, 0.55, 300, 0.62, 0.75, 2, 6, 55, true), ["mound"] = new(1.0, 1.05, 700, 0.26, 0.28, 2, 3, 40, true), ["boulder"] = new(1.15, 1.25, 1e9, 0.28, 0.38, 4, 90, 1e9, true, true), ["dung"] = new(1.7, 1.05, 500, 0.36, 0.34, 6, 3, 45, true),
         // Hof und Dorf: Leiterwagen, Kisten und Fässer, Ziehbrunnen, Steintrog, Bildstock
         ["cart"] = new(1.35, 1.7, 90, 0.62, 0.80, 4, 2, 14, true), ["crates"] = new(0.85, 1.15, 90, 0.58, 0.75, 4, 2, 11, true), ["well"] = new(0.95, 1.0, 600, 0.32, 0.42, 4, 12, 130, true, true), ["trough"] = new(0.85, 0.72, 500, 0.38, 0.50, 4, 6, 60, true, true), ["shrine"] = new(0.45, 2.4, 260, 0.60, 0.80, 2, 6, 55, true, true),
+        // Nordafrika: Sandhügel mit Dornbusch, Tonkrüge, Benzinfässer, Beduinenzelt, Steinmännchen
+        ["nebka"] = new(1.35, 0.95, 1200, 0.30, 0.30, 4, 3, 45, true), ["krug"] = new(0.55, 0.85, 25, 0.75, 0.9, 1, 0.8, 3, true), ["fass"] = new(0.75, 0.95, 120, 0.50, 0.7, 3, 2, 14, true), ["zelt"] = new(2.3, 1.7, 40, 0.92, 0.95, 4, 1, 6, true, Soft: true), ["stein"] = new(0.5, 0.95, 500, 0.45, 0.5, 2, 5, 40, true, true),
         // Stellungen: Sandsackwall und Panzersperren
         ["sack"] = new(0.72, 0.95, 340, 0.26, 0.32, 2, 4, 42, true), ["igel"] = new(0.72, 1.15, 800, 0.78, 0.90, 2, 45, 1e9, true, true),
     };
     static readonly Thing None = new(1, 1, 100, 0.8, 0.9, 2, 8, 150, true);
     public static Thing Of(string k) => all.TryGetValue(k, out var t) ? t : None;
     /// <summary>harte Deckung, hinter der man kniet statt liegt</summary>
-    public static bool Hard(string k) => k is "wood" or "stones" or "log" or "stump" or "mound" or "boulder" or "dung" or "well" or "trough" or "sack" or "crates";
+    public static bool Hard(string k) => k is "wood" or "stones" or "log" or "stump" or "mound" or "boulder" or "dung" or "well" or "trough" or "sack" or "crates" or "nebka" or "fass" or "stein";
 }
 
 public partial class GameMap

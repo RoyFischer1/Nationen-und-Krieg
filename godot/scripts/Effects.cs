@@ -35,7 +35,7 @@ public partial class Effects : Node3D
 
     public void Add(Vector3 p, Vector3 v, float life, float s0, float s1, Color c, float glow = 0, float drag = 1.2f, float up = 0, bool rag = false) { if (puffs.Count < 3800) puffs.Add(new Puff { P = p, V = v, Life = life, S0 = s0, S1 = s1, C = c, Glow = glow, Rot = R(0, 6.28f), Spin = R(-0.4f, 0.4f), Seed = R(0, 1) + (rag ? 1.01f : 0), Drag = drag, Up = up }); }
     void Light(Vector3 p, float e, float range) { var l = lights[li++ % lights.Length]; l.Position = p; l.LightEnergy = e; l.OmniRange = range; l.Visible = true; }
-    static readonly Color Dirt = new(0.17f, 0.125f, 0.08f, 0.8f), Dust = new(0.40f, 0.33f, 0.235f, 0.4f), SmokeC = new(0.36f, 0.35f, 0.335f, 0.42f), Black = new(0.035f, 0.033f, 0.032f, 0.7f);
+    static Color Dirt = new(0.17f, 0.125f, 0.08f, 0.8f), Dust = new(0.40f, 0.33f, 0.235f, 0.4f); static bool dry; /** Erde und Staub des Schauplatzes; in der Wüste zieht jedes Fahrzeug eine Fahne hinter sich her */ public static void Klima(bool d) { dry = d; Dirt = d ? new(0.40f, 0.30f, 0.185f, 0.8f) : new(0.17f, 0.125f, 0.08f, 0.8f); Dust = d ? new(0.66f, 0.54f, 0.375f, 0.4f) : new(0.40f, 0.33f, 0.235f, 0.4f); } static readonly Color SmokeC = new(0.36f, 0.35f, 0.335f, 0.42f), Black = new(0.035f, 0.033f, 0.032f, 0.7f);
 
     /// <summary>Kamera wackelt umso stärker, je näher es knallt</summary>
     void Shake(Vector3 p, float k) { if (Cam is not RtsCamera c) return; float d = Math.Min(p.DistanceTo(Cam.GlobalPosition), p.DistanceTo(c.Pivot) * 1.3f); k *= Mathf.Clamp(16 / Math.Max(12, d), 0, 1.2f); if (k > 0.02f) c.Shake(k); }
@@ -200,7 +200,7 @@ public partial class Effects : Node3D
         foreach (var u in w.Units) if (u.Burn > 0 && units.Visible_(u)) { var p = g.At(u.X - Math.Cos(u.Heading) * 1.6, u.Y - Math.Sin(u.Heading) * 1.6) + Vector3.Up * 1.4f; for (int i = 0; i < 2; i++) if (r.NextDouble() < 0.5) Flame(p + RV(0.35f), R(0.25f, 0.6f), R(0.7f, 1.9f), R(0.4f, 0.8f)); Add(p + Vector3.Up * 0.6f, Vector3.Up * 2 + RV(0.3f), R(3, 6), 0.5f, R(1.6f, 3), new Color(Black, 0.55f), 0, 0.6f, 0.9f); }
         units.Dust(this, cp);
     }
-    public void Trail(Vector3 p, float k, bool exhaust) { if (exhaust) Add(p, new Vector3(R(-0.2f, 0.2f), 0.7f, R(-0.2f, 0.2f)), R(0.8f, 1.6f), 0.12f, 0.6f, new Color(0.12f, 0.12f, 0.125f, 0.22f + 0.2f * k), 0, 1.2f, 0.4f); else Add(p, new Vector3(R(-0.5f, 0.5f), R(0.3f, 0.8f), R(-0.5f, 0.5f)), R(1.2f, 2.8f), 0.35f, 0.9f + 1.1f * k, new Color(Dust, 0.12f + 0.22f * k), 0, 1.3f, 0.12f); }
+    public void Trail(Vector3 p, float k, bool exhaust) { if (exhaust) Add(p, new Vector3(R(-0.2f, 0.2f), 0.7f, R(-0.2f, 0.2f)), R(0.8f, 1.6f), 0.12f, 0.6f, new Color(0.12f, 0.12f, 0.125f, 0.22f + 0.2f * k), 0, 1.2f, 0.4f); else Add(p, new Vector3(R(-0.5f, 0.5f), R(0.3f, 0.8f), R(-0.5f, 0.5f)), R(1.2f, 2.8f), 0.35f, 0.9f + 1.1f * k, new Color(Dust, 0.12f + 0.22f * k), 0, 1.3f, 0.12f); if (dry && !exhaust && r.NextDouble() < 0.35 + 0.5 * k) Add(p + Vector3.Up * 0.2f, new Vector3(R(-0.5f, 0.5f), R(0.4f, 1.0f), R(-0.5f, 0.5f)), R(3, 6.5f), 0.7f, 2.2f + 2.6f * k, new Color(Dust, 0.10f + 0.15f * k), 0, 1.0f, 0.10f); }
 
     /// <summary>Wolken der Simulation (Nebel, Einschlagstaub, Brandrauch): stehen genau dort, wo sie die Sicht nehmen</summary>
     readonly List<(Vector3 p, float s, Color c, float seed, float rot)> clouds = new();

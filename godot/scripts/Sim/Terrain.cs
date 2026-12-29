@@ -71,6 +71,7 @@ public partial class GameMap
     /// <summary>Streifenfluren: schmale Äcker quer zur Furche; edge = Abstand zum Feldrain in m. Nur im offenen Land gültig</summary>
     public Field FieldAt(double x, double y, out double edge)
     {
+        if (Dry) { edge = 9; return Halfa(x, y) > 0.4 ? Field.Tall : Field.Meadow; }
         double u = x * 0.94 - y * 0.35, v = x * 0.35 + y * 0.94; int bu = (int)Math.Floor(u / 150 + 0.25 * Math.Sin(v * 0.01)); double vv = v / 21 + FHash(bu, 7) * 5; int bv = (int)Math.Floor(vv); edge = Math.Min(vv - bv, bv + 1 - vv) * 21; if (FHash(bu / 3 + 40, bv / 6) < 0.22) return Field.Meadow; double h = FHash(bu, bv); return h < 0.22 ? Field.Plough : h < 0.46 ? Field.Stubble : h < 0.60 ? Field.Potato : h < 0.76 ? Field.Tall : Field.Meadow;
     }
     /// <summary>offene Feldflur: nicht am Waldrand, im Ort oder in der Flussaue (dort zeichnet die Ansicht Wiese)</summary>
@@ -90,6 +91,7 @@ public partial class GameMap
     /// <summary>Strohschober, Garben, Büsche, Holzstösse, Lesesteinhaufen, Schilf und Strassengräben; eigener Zufall, damit die Grundkarte gleich bleibt</summary>
     public void Furnish(long seed)
     {
+        if (Dry) { FurnishDry(seed); DentNew.Clear(); return; }
         var r = new Rng(seed * 31 + 77); vw = (int)Math.Ceiling(Width / VC); vh = (int)Math.Ceiling(Height / VC); veg = new byte[vw * vh];
         for (int j = 0; j < vh; j++) for (int i = 0; i < vw; i++)
         {

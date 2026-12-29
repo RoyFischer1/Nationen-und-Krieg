@@ -81,6 +81,18 @@ public static class Baum
         var b = new Bau(seed, low); Color c = new(0.165f, 0.135f, 0.105f), g0 = new(0.125f, 0.195f, 0.055f), g1 = new(0.30f, 0.345f, 0.105f); var gp = new Vector3(b.F(-0.15f, 0.15f), 1.15f, b.F(-0.15f, 0.15f)); var st = b.Bogen(Vector3.Down * 0.4f, gp, 0, 5, 0.03f); st.Insert(1, new Vector3(0, -0.02f, 0)); st.RemoveAt(2); st.Insert(2, new Vector3(0, 0.14f, 0)); b.Holz(st, 0.115f, 0.085f, 10, c, Eiche, true); var kr = new Vector3(0, 2.6f, 0); var kR = new Vector3(1.9f, 1.4f, 1.9f);
         for (int i = 0; i < 7; i++) { float w = Mathf.Tau * i / 6 + b.F(-0.2f, 0.2f), rw = i == 6 ? 0.2f : b.F(0.9f, 1.35f); var e = new Vector3(MathF.Cos(w) * rw, i == 6 ? 3.3f : b.F(2.2f, 3.0f), MathF.Sin(w) * rw); b.Holz(b.Bogen(gp, e, -0.08f, 4, 0.05f), 0.055f, 0.016f, 6, c, Eiche); b.Ballen(e, new Vector3(0.62f, 0.50f, 0.62f), 17, 4, 0.72f, g0, g1, kr, kR); if (!low) b.Ballen(gp.Lerp(e, 0.62f), new Vector3(0.50f, 0.38f, 0.50f), 8, 4, 0.62f, g0, g1, kr, kR); if (!low) for (int j = 0; j < 4; j++) { var o = b.D(); o.Y = -Math.Abs(o.Y) * 0.5f; b.K.Tag = new Vector2(0.3f, 0.3f); b.K.Ball(e + o * 0.68f, Vector3.One * 0.042f, 6, b.F(0, 1) < 0.6f ? new Color(0.42f, 0.055f, 0.03f, Glatt) : new Color(0.44f, 0.34f, 0.06f, Glatt)); } } return b.K.Build(Mat(0.12f));
     }
+    /// <summary>Olivenbaum: kurzer, verdrehter Stamm, silbriggraue Krone</summary>
+    public static Mesh Olive(int seed, bool low)
+    {
+        var b = new Bau(seed, low); Color c = new(0.185f, 0.158f, 0.125f), g0 = new(0.215f, 0.250f, 0.150f), g1 = new(0.455f, 0.480f, 0.330f); var gp = new Vector3(b.F(-0.25f, 0.25f), 1.0f, b.F(-0.25f, 0.25f)); var st = b.Bogen(Vector3.Down * 0.4f, gp, 0, 5, 0.09f); st.Insert(1, new Vector3(0, -0.02f, 0)); st.RemoveAt(2); st.Insert(2, new Vector3(0.03f, 0.14f, 0)); b.Holz(st, 0.21f, 0.15f, 11, c, Eiche, true); var kr = new Vector3(0, 2.4f, 0); var kR = new Vector3(2.1f, 1.35f, 2.1f);
+        for (int i = 0; i < 8; i++) { float w = Mathf.Tau * i / 7 + b.F(-0.25f, 0.25f), rw = i == 7 ? 0.2f : b.F(0.95f, 1.55f); var e = new Vector3(MathF.Cos(w) * rw, i == 7 ? 3.0f : b.F(2.0f, 2.8f), MathF.Sin(w) * rw); b.Holz(b.Bogen(gp, e, -0.08f, 4, 0.10f), 0.075f, 0.018f, 6, c, Eiche); b.Ballen(e, new Vector3(0.66f, 0.46f, 0.66f), 22, 5, 0.46f, g0, g1, kr, kR, 0.15f); if (!low) b.Ballen(gp.Lerp(e, 0.62f), new Vector3(0.50f, 0.36f, 0.50f), 10, 5, 0.42f, g0, g1, kr, kR); } return b.K.Build(Mat(0.10f));
+    }
+    /// <summary>Schirmakazie: schräge Äste, flache Krone</summary>
+    public static Mesh Akazie(int seed, bool low)
+    {
+        var b = new Bau(seed, low); Color c = new(0.175f, 0.135f, 0.098f), g0 = new(0.205f, 0.215f, 0.085f), g1 = new(0.420f, 0.410f, 0.185f); var gp = new Vector3(b.F(-0.3f, 0.3f), 1.3f, b.F(-0.3f, 0.3f)); var st = b.Bogen(Vector3.Down * 0.4f, gp, 0, 5, 0.06f); st.Insert(1, new Vector3(0, -0.02f, 0)); st.RemoveAt(2); st.Insert(2, new Vector3(0, 0.14f, 0)); b.Holz(st, 0.16f, 0.12f, 10, c, Eiche, true); var kr = new Vector3(0, 3.5f, 0); var kR = new Vector3(2.7f, 0.9f, 2.7f);
+        for (int i = 0; i < 10; i++) { float w = Mathf.Tau * i / 7 + b.F(-0.25f, 0.25f), rw = i > 6 ? b.F(0.3f, 0.9f) : b.F(1.4f, 2.2f); var e = new Vector3(MathF.Cos(w) * rw, b.F(3.3f, 3.65f), MathF.Sin(w) * rw); b.Holz(b.Bogen(gp, e, 0.05f, 4, 0.05f), 0.060f, 0.015f, 6, c, Eiche); b.Ballen(e, new Vector3(0.85f, 0.24f, 0.85f), 22, 5, 0.46f, g0, g1, kr, kR); } return b.K.Build(Mat(0.12f));
+    }
     /// <summary>Busch oder Heckenstück: dicht, unten dunkel, einzelne Triebe stehen heraus</summary>
     public static Mesh Busch(int seed, Vector3 r, int n, bool low, Color c0, Color c1, int feld = 5, float gr = 0.62f, float wind = 0.08f, float f0 = 1e5f, float f1 = 1.1e5f)
     {

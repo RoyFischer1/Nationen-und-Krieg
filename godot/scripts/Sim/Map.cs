@@ -17,7 +17,7 @@ public class Barrier
     public Barrier Piece(double a, double b) { double L = Math.Max(1e-6, Math.Sqrt((X1 - X0) * (X1 - X0) + (Y1 - Y0) * (Y1 - Y0))), ux = (X1 - X0) / L, uy = (Y1 - Y0) / L; return new Barrier { X0 = X0 + ux * a, Y0 = Y0 + uy * a, X1 = X0 + ux * b, Y1 = Y0 + uy * b, Kind = Kind, OX = OL < 0 ? X0 : OX, OY = OL < 0 ? Y0 : OY, OL = OL < 0 ? L : OL, House = House, Seg = Seg, Top = Top, Need = Need }; }
     /** nur Mauerreste ("ruin"): Haus, Wandstück, Höhe in m und Gewicht, das sie umwirft */ public int House = -1, Seg; public double Top = 1.2, Need = 8; }
 public struct Flat { public double X0, Y0, X1, Y1, A; public bool Hedge; /** Trümmer: Art und zugehörige Linie, damit genau die herausgebrochenen Steine und Latten daliegen */ public string? Kind; public double OX, OY, OL, V; }
-public class MapOptions { public Country Left = Country.DE, Right = Country.PL; public Country Army(Nation n) => n == Nation.DE ? Left : Right; public MapOptions Copy() => (MapOptions)MemberwiseClone(); public int Size = 1200; public bool River = true; public int Towns = 3; /** Zeitraum 1939, 1940 oder 1941; ändert die Karte nicht */ public int Year = 1939; }
+public class MapOptions { public Country Left = Country.DE, Right = Country.PL; public Country Army(Nation n) => n == Nation.DE ? Left : Right; public MapOptions Copy() => (MapOptions)MemberwiseClone(); public Schauplatz Ort = Schauplatz.Polen; public int Size = 1200; public bool River = true; public int Towns = 3; /** Zeitraum 1939, 1940 oder 1941; ändert die Karte nicht */ public int Year = 1939; }
 
 public partial class GameMap
 {
@@ -118,12 +118,12 @@ public partial class GameMap
         return a;
     }
 
-    public static string MapCode(long seed, MapOptions o) => $"{seed}-{Round(o.Size / 100.0)}-{(o.River ? "F" : "O")}-{o.Towns}";
+    public static string MapCode(long seed, MapOptions o) => $"{seed}-{Round(o.Size / 100.0)}-{(o.River ? "F" : "O")}-{o.Towns}{(o.Ort == Schauplatz.Nordafrika ? "-N" : "")}";
     public static (long seed, MapOptions o)? ParseCode(string c)
     {
-        var m = System.Text.RegularExpressions.Regex.Match(c.Trim(), @"^(\d{1,9})-(\d+)-([FO])-(\d)$"); if (!m.Success) return null; int size = int.Parse(m.Groups[2].Value) * 100;
+        var m = System.Text.RegularExpressions.Regex.Match(c.Trim(), @"^(\d{1,9})-(\d+)-([FO])-(\d)(-N)?$"); if (!m.Success) return null; int size = int.Parse(m.Groups[2].Value) * 100;
         if (!new[] { 900, 1100, 1200, 1500, 2200 }.Contains(size)) return null;
-        return (long.Parse(m.Groups[1].Value), new MapOptions { Size = size, River = m.Groups[3].Value == "F", Towns = m.Groups[4].Value == "5" ? 5 : 3 });
+        return (long.Parse(m.Groups[1].Value), new MapOptions { Size = size, River = m.Groups[3].Value == "F", Towns = m.Groups[4].Value == "5" ? 5 : 3, Ort = m.Groups[5].Success ? Schauplatz.Nordafrika : Schauplatz.Polen });
     }
 
     public static GameMap Generate(long seed, MapOptions opts)
@@ -269,7 +269,7 @@ public class CoverGrid
         {
             var h = m.Houses[hi]; double ca = Math.Cos(h.A), sa = Math.Sin(h.A); Pt W(double lx, double ly) => new(h.X + lx * ca - ly * sa, h.Y + lx * sa + ly * ca); double hw = h.W / 2, hh = h.H / 2;
             foreach (var (sx, sy) in new[] { (-1, -1), (1, -1), (1, 1), (-1, 1) }) { var p = W(sx * (hw + 1.5), sy * (hh + 1.5)); double ax = h.X - p.X, ay = h.Y - p.Y, l = Hyp(ax, ay); Add(p.X, p.Y, 0.4, 0.6, ax / l, ay / l, "corner"); }
-            bool solid = h.Kind == "church" || h.Style is "brick" or "beton"; double q = h.Kind == "barn" ? 0.45 : solid ? 0.25 : 0.32, qHe = h.Kind == "barn" ? 0.7 : solid ? 0.45 : 0.55; int n = Math.Max(1, (int)Math.Floor((h.W - 1.5) / 3.2)); double step = h.W / (n + 1);
+            bool solid = h.Kind == "church" || h.Style is "brick" or "beton" or "lehm" or "weiss"; double q = h.Kind == "barn" ? 0.45 : solid ? 0.25 : 0.32, qHe = h.Kind == "barn" ? 0.7 : solid ? 0.45 : 0.55; int n = Math.Max(1, (int)Math.Floor((h.W - 1.5) / 3.2)); double step = h.W / (n + 1);
             void At(double lx, double ly) { var p = W(lx, ly); Add(p.X, p.Y, q, qHe, 0, 0, "house", hi); }
             for (int k = 1; k <= n; k++) { if (h.Kind == "barn" && k % 2 == 0) continue; foreach (int sy in new[] { -1, 1 }) foreach (double d in new[] { -0.55, 0.55 }) At(-hw + k * step + d, sy * (hh - 1)); }
             if (h.Kind != "barn") foreach (int sx in new[] { -1, 1 }) foreach (double d in new[] { -0.55, 0.55 }) At(sx * (hw - 1), d);

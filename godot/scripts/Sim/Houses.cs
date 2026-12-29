@@ -19,9 +19,9 @@ public partial class House
     public (double x, double y) Local(double x, double y) { double c = Math.Cos(A), s = Math.Sin(A); return ((x - X) * c + (y - Y) * s, -(x - X) * s + (y - Y) * c); }
     public WallSeg? SegAt(double lx, double ly) { double gy = H / 2 - Math.Abs(ly), gx = W / 2 - Math.Abs(lx); int side = gy <= gx ? (ly < 0 ? 0 : 1) : lx < 0 ? 2 : 3; double u = side < 2 ? lx : ly; foreach (var w in Walls) if (w.Side == side && u >= w.A - 0.01 && u <= w.B + 0.01) return w; return null; }
     public double Broken => Walls.Length == 0 ? 0 : Walls.Count(w => w.Open) / (double)Walls.Length;
-    double Tough => Kind == "church" ? 2.2 : Kind == "barn" ? 0.6 : Style == "beton" ? 2.1 : Style == "brick" ? 1.35 : 1;
+    double Tough => Kind == "church" ? 2.2 : Kind == "barn" ? 0.6 : Style == "beton" ? 2.1 : Style is "brick" or "weiss" ? 1.35 : Style == "lehm" ? 1.15 : 1;
     /// <summary>gemauert oder betoniert: Wände bleiben als Reste stehen</summary>
-    public bool Hard => Kind == "church" || Kind == "house" && Style is "brick" or "beton"; public double EaveH => Kind == "church" ? 6.2 : Kind == "barn" ? 3.3 : Style == "beton" ? 3.2 : 2.75;
+    public bool Hard => Kind == "church" || Kind == "house" && Style is "brick" or "beton" or "lehm" or "weiss"; public double EaveH => Kind == "church" ? 6.2 : Kind == "barn" ? 3.3 : Style == "beton" ? 3.2 : Style is "lehm" or "weiss" ? 2.95 : 2.75;
     /** wie oft die Ruine weiter zerschossen wurde */ public double Pound; /** ein Ende des Hauses ist eingestürzt: 0 nein, -1/1 Seite */ public int Fallen;
     public double Breakdown => Style == "beton" ? 0.8 : Hard ? 0.7 : 0.62;
 
