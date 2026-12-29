@@ -35,7 +35,7 @@ void fragment() {
 	vec3 stub = mix(vec3(0.30, 0.235, 0.11), vec3(0.20, 0.155, 0.08), 0.5 + 0.5 * sin(row * 21.0 + m) * near) * (0.5 + 0.3 * m + 0.45 * f) * (0.65 + 0.7 * g1);
 	vec3 road = vec3(0.30, 0.235, 0.155) * (0.45 + 0.28 * m + 0.42 * f) * (0.72 + 0.56 * g1);
 	road = mix(road, vec3(0.36, 0.33, 0.28) * (0.5 + 0.5 * g1), smoothstep(0.80, 0.88, vn(p * 9.0)) * near * 0.7);
-	if (steppe > 0.5) { road *= vec3(0.80, 0.80, 0.74); stub *= vec3(1.02, 1.02, 0.86); }
+	if (steppe > 0.5) { road *= vec3(0.84, 0.80, 0.60); stub *= vec3(1.02, 1.02, 0.86); }
 	vec3 litter = mix(vec3(0.115, 0.080, 0.045), vec3(0.075, 0.085, 0.030), smoothstep(0.4, 0.6, m)) * (0.55 + 0.45 * f) * (0.6 + 0.8 * g1);
 	vec3 c = mix(grass, soil, smoothstep(0.35, 0.65, a.g + (m - 0.5) * 0.25));
 	c = mix(c, stub, smoothstep(0.35, 0.65, a.b + (m - 0.5) * 0.2));

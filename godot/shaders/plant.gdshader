@@ -5,6 +5,7 @@ uniform float wind = 0.12;
 uniform float bunt = 1.0; // Helligkeitsunterschied zwischen den Exemplaren
 uniform float fade_from = 60.0;
 uniform float fade_to = 110.0;
+uniform bool nur_hoehe = false; // Kulturen: Halme sinken in den Boden, die Kachel bleibt geschlossen
 varying float tn;
 varying vec3 nv;
 void vertex() {
@@ -14,7 +15,8 @@ void vertex() {
 	VERTEX.x += w * wind * UV.y;
 	nv = normalize((VIEW_MATRIX * MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	float d = distance(CAMERA_POSITION_WORLD, o);
-	VERTEX *= 1.0 - smoothstep(fade_from, fade_to, d);
+	float f = 1.0 - smoothstep(fade_from, fade_to, d);
+	if (nur_hoehe) VERTEX.y = VERTEX.y * f - (1.0 - f) * 0.35; else VERTEX *= f;
 }
 void fragment() {
 	ALBEDO = COLOR.rgb * (1.0 + 0.5 * (tn - 0.5) * bunt);

@@ -15,11 +15,11 @@ public static class Flaechen
         var g = new Dictionary<(int, int, int, int), List<Dr>>();
         for (int s = 0; s < mesh.GetSurfaceCount(); s++)
         {
-            var a = mesh.SurfaceGetArrays(s); var v = a[(int)Mesh.ArrayType.Vertex].AsVector3Array(); var cs = a[(int)Mesh.ArrayType.Color].AsColorArray(); var ix = a[(int)Mesh.ArrayType.Index].AsInt32Array(); int n = ix.Length > 0 ? ix.Length : v.Length;
+            var a = mesh.SurfaceGetArrays(s); var v = a[(int)Mesh.ArrayType.Vertex].AsVector3Array(); var cs = a[(int)Mesh.ArrayType.Color].AsColorArray(); var nn = a[(int)Mesh.ArrayType.Normal].AsVector3Array(); var ix = a[(int)Mesh.ArrayType.Index].AsInt32Array(); int n = ix.Length > 0 ? ix.Length : v.Length;
             for (int i = 0; i + 2 < n; i += 3)
             {
-                int I(int k) => ix.Length > 0 ? ix[i + k] : i + k; Vector3 p = v[I(0)], q = v[I(1)], r = v[I(2)], x = (q - p).Cross(r - p); float l = x.Length(); if (l < 0.0004f) continue; x /= l; if (x.Y < -0.7f) continue; float d = x.Dot(p); var u = Math.Abs(x.Y) < 0.9f ? x.Cross(Vector3.Up).Normalized() : x.Cross(Vector3.Right).Normalized(); var w = x.Cross(u);
-                var t = new Dr(new(u.Dot(p), w.Dot(p)), new(u.Dot(q), w.Dot(q)), new(u.Dot(r), w.Dot(r)), cs.Length > 0 ? cs[I(0)] : Colors.White, (p + q + r) / 3, d); var key = ((int)MathF.Round(x.X * 60), (int)MathF.Round(x.Y * 60), (int)MathF.Round(x.Z * 60), (int)MathF.Floor(d / 0.02f)); if (!g.TryGetValue(key, out var li)) g[key] = li = new(); li.Add(t);
+                int I(int k) => ix.Length > 0 ? ix[i + k] : i + k; Vector3 p = v[I(0)], q = v[I(1)], r = v[I(2)], x = (q - p).Cross(r - p); float l = x.Length(); if (l < 0.0004f) continue; x /= l; if (nn.Length > 0 && x.Dot(nn[I(0)] + nn[I(1)] + nn[I(2)]) < 0) x = -x; if (x.Y < -0.7f) continue; float d = x.Dot(p); var u = Math.Abs(x.Y) < 0.9f ? x.Cross(Vector3.Up).Normalized() : x.Cross(Vector3.Right).Normalized(); var w = x.Cross(u);
+                var t = new Dr(new(u.Dot(p), w.Dot(p)), new(u.Dot(q), w.Dot(q)), new(u.Dot(r), w.Dot(r)), cs.Length > 0 ? (cs[I(0)] + cs[I(1)] + cs[I(2)]) / 3 : Colors.White, (p + q + r) / 3, d); var key = ((int)MathF.Round(x.X * 60), (int)MathF.Round(x.Y * 60), (int)MathF.Round(x.Z * 60), (int)MathF.Floor(d / 0.02f)); if (!g.TryGetValue(key, out var li)) g[key] = li = new(); li.Add(t);
             }
         }
         float sum = 0; var wo = new List<(float f, string s)>();

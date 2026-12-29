@@ -307,7 +307,7 @@ public partial class World
         double accel = dr.Acc * (0.45 + 0.55 * tf), v0 = u.V; if (Realistic && u.Def.Speed > 3) { if (u.GearT > 0) { u.GearT -= dt; if (vt > u.V) vt = Math.Max(0, u.V - 0.25 * dt); } else { while (u.Gear > 0 && u.V < Gears[u.Gear - 1] - 0.7) u.Gear--; if (u.Gear < Gears.Length && u.V >= Gears[u.Gear] && vt > Gears[u.Gear] + 0.6) { u.Gear++; u.GearT = 0.45; } } } if (vt > u.V) u.V = Math.Min(vt, u.V + accel * dt); else u.V = Math.Max(vt, u.V - dr.Brake * dt); double a = (u.V - v0) / Math.Max(dt, 1e-3), rate = 0;
         if (turnWant is double tw)
         {
-            double diff = AngleDiff(tw, u.Heading); rate = tracked ? dr.Pivot * (u.V < 1 ? 1 : 0.7) * (u.Def.Speed > 0 ? Math.Max(0.5, 1 - u.V / (u.Def.Speed * 2.5)) : 1) : u.V / Math.Max(2, dr.Radius); if (tracked && u.Path.Count == 0 && u.V >= 0.3) rate = 0; if (immob) rate = 0; double turn = Math.Max(-rate * dt, Math.Min(rate * dt, diff)); u.Heading += turn; rate = turn / Math.Max(dt, 1e-3);
+            double diff = AngleDiff(tw, u.Heading); rate = tracked ? dr.Pivot * (u.V < 1 ? 1 : 0.7) * (u.Def.Speed > 0 ? Math.Max(0.5, 1 - u.V / (u.Def.Speed * 2.5)) : 1) : u.Def.Werfer && u.Path.Count == 0 && u.V < 0.1 ? dr.Pivot : u.V / Math.Max(2, dr.Radius); if (tracked && u.Path.Count == 0 && u.V >= 0.3) rate = 0; if (immob) rate = 0; double turn = Math.Max(-rate * dt, Math.Min(rate * dt, diff)); u.Heading += turn; rate = turn / Math.Max(dt, 1e-3);
         }
         double step = u.V * dt; int sgn = u.Reversing ? -1 : 1; if (u.Path.Count == 0 && u.V < 0.05) { u.Reversing = false; if (Realistic && u.Side == Player && !S(u.Side).Ai) u.Reverse = false; }
         if (step > 0)

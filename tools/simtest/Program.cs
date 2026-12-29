@@ -13,6 +13,13 @@ if (Environment.GetEnvironmentVariable("DECKUNG") is { } dk) { Treffer.Deckung(d
 double H(double v) => System.Math.Round(v, 4);
 if (mode == "trace") { var m = w.Map; Console.WriteLine($"map {m.Terrain.Sum(t => (int)t)} {H(m.Elev.Sum(e => (double)e)):0.####} h{m.Houses.Count} b{m.Barriers.Count} t{m.Trees.Count} y{m.Yards.Count} c{w.Cover.Points.Count} {string.Join(",", m.Zones.Select(z => z.Name))}"); }
 var gunAt = new System.Collections.Generic.Dictionary<int, Pt>(); var old = new System.Collections.Generic.Dictionary<int, Pt>(); var st = new System.Collections.Generic.Dictionary<string, int>(); int raketen = 0; void Add(string q, int n = 1) { st.TryGetValue(q, out int v); st[q] = v + n; } if (real) w.Events = new();
+if (mode == "play" && Environment.GetEnvironmentVariable("WERFER") is { } wf)
+{
+    // WERFER=Einheit,Abstand(negativ = Ziel im Rücken): Ausrichten, Salve, Einschläge
+    var q = wf.Split(','); double dist = double.Parse(q[1]); w.StartBattle(); w.Sides[0].Ai = w.Sides[1].Ai = false; double bx = dist > 0 ? 120 : w.Map.Width - 120, by = w.Map.Height / 2; var u = w.Spawn(Data.ById(q[0]), Nation.PL, bx, by); u.Heading = u.Aim = u.Threat = 0; if (u.Men.Count > 0) Men.Place(w, u); var f = w.Spawn(Data.ById("de_schuetzen"), Nation.DE, bx + dist, by); Men.Place(w, f); f.HoldFire = true; w.OrderFire(new[] { u }, f.X, f.Y); var weg = new System.Collections.Generic.Dictionary<Shot, (double x, double y)>(); double sx = 0, sy = 0; int tr = 0; double alt = 48;
+    for (int i = 0; i < 1600; i++) { f.Visible[0] = f.Visible[1] = u.Visible[0] = u.Visible[1] = true; w.Step(0.05); foreach (var s in w.Shots) if (s.Kind == WK.Howitzer) weg[s] = (s.X, s.Y); foreach (var (s, p) in weg.ToList()) if (!w.Shots.Contains(s)) { weg.Remove(s); tr++; sx += System.Math.Abs(p.x - f.X); sy += System.Math.Abs(p.y - f.Y); } if (i % 100 == 0 || u.Weapons[0].Ammo != alt && alt == 48) Console.WriteLine($"{w.Time:0.0} s: Wanne {u.Heading:0.00} Rohr {u.Aim:0.00}/{u.AimEl:0.00} V {u.V:0.0} Weg {u.Path.Count} Befehl {u.Order} indirekt {u.Indirect} Munition {u.Weapons[0].Ammo} Aufbau {u.SetupLeft:0.0} Ziel {w.IndirectTarget(u, u.Weapons[0].W)?.X - u.X:0}"); alt = (double)u.Weapons[0].Ammo; }
+    Console.WriteLine($"{tr} Einschläge, im Mittel {sx / System.Math.Max(1, tr):0} m in der Länge, {sy / System.Math.Max(1, tr):0} m quer daneben; Gegner {f.Men.Count(Men.Able)} von {f.Men.Count}"); return;
+}
 if (mode == "play" && Environment.GetEnvironmentVariable("DUELL") is { } duell)
 {
     // DUELL=Angreifer,Verteidiger,Abstand,Lage(offen|loch|marsch)

@@ -64,7 +64,7 @@ public partial class Ground
             platt.Add((i, j)); var t = weg ? new Transform3D(Basis.FromScale(Vector3.One * 0.0001f), Vector3.Down * 60) : k.t with { Basis = k.t.Basis * new Basis(new Vector3(1.05f, 0, 0), new Vector3(0.55f, 0.13f, 0), new Vector3(0, 0, 1.05f)) }; k.hi.SetInstanceTransform(k.i, t); k.lo.SetInstanceTransform(k.i, t);
         }
     }
-    static ShaderMaterial Saat() { var m = Plant(0.05f); m.SetShaderParameter("bunt", 0.22f); return m; }
+    /** wächst am Rand der Sichtweite sanft aus dem Boden, statt kachelweise aufzutauchen */ static ShaderMaterial Saat(float von, float bis) { var m = Plant(0.05f); m.SetShaderParameter("bunt", 0.22f); m.SetShaderParameter("fade_from", von); m.SetShaderParameter("fade_to", bis); m.SetShaderParameter("nur_hoehe", true); return m; }
     static readonly Color Blatt = new(0.072f, 0.118f, 0.030f), BlattH = new(0.150f, 0.195f, 0.052f), Gelb = new(0.62f, 0.385f, 0.020f), Korb = new(0.090f, 0.052f, 0.020f), Halmf = new(0.40f, 0.290f, 0.115f), Aehre = new(0.47f, 0.335f, 0.130f);
     /// <summary>drei Reihen Sonnenblumen, Köpfe nach Südosten und leicht geneigt</summary>
     static Mesh Sonnenblumen(int seed, bool lo)
@@ -81,17 +81,20 @@ public partial class Ground
             Tag(H); var ux = blick.Cross(Vector3.Up).Normalized(); var uy = ux.Cross(blick); float R0 = 0.062f + 0.022f * N(), R1 = R0 + 0.075f; int nk = lo ? 0 : 9; k.N0 = blick; var mi = kopf + blick * 0.035f; Vector3 Rd(float w0, float rr) => kopf + (ux * MathF.Cos(w0) + uy * MathF.Sin(w0)) * rr; for (int b = 0; b < nk; b++) { float a0 = Mathf.Tau * b / nk, a1 = Mathf.Tau * (b + 1) / nk; k.Tri(mi, Rd(a0, R0) + blick * 0.02f, Rd(a1, R0) + blick * 0.02f, blick, Korb); }
             if (lo) { k.Quad(Rd(0.6f, R1 * 1.05f), Rd(2.17f, R1 * 1.05f), Rd(3.74f, R1 * 1.05f), Rd(5.31f, R1 * 1.05f), blick, Gelb.Darkened(0.12f)); k.Tri(Rd(0.2f, R0) + blick * 0.012f, Rd(2.29f, R0) + blick * 0.012f, Rd(4.39f, R0) + blick * 0.012f, blick, Korb); } int nz = lo ? 0 : 14; for (int b = 0; b < nz; b++) { float a0 = Mathf.Tau * b / nz + 0.1f, br = lo ? 0.52f : 0.20f; var c = Gelb.Darkened(0.18f * N()); k.N0 = (blick + Vector3.Up * 0.3f).Normalized(); k.Tri(Rd(a0 - br, R0 * 0.95f), Rd(a0 + br, R0 * 0.95f), Rd(a0, R1) - blick * 0.012f, blick, c); } if (!lo) { k.N0 = -blick; for (int b = 0; b < 6; b++) k.Tri(kopf - blick * 0.03f, Rd(Mathf.Tau * (b + 1) / 6, R0 * 1.15f), Rd(Mathf.Tau * b / 6, R0 * 1.15f), -blick, ge); }
         }
-        k.N0 = null; return k.Build(Saat());
+        k.N0 = null; return k.Build(Saat(140, 186));
     }
     /// <summary>Weizen in Saatreihen: Halme mit geneigten Ähren</summary>
     static Mesh Weizen(int seed, bool lo)
     {
         var k = new MeshKit(); var r = new Random(seed); float N() => (float)r.NextDouble(); int reihen = lo ? 5 : 9, je = lo ? 12 : 19; for (int a = 0; a < reihen; a++) for (int i = 0; i < je; i++)
         {
-            float x = -KG / 2 + (i + N()) * KG / je, z = -KG / 2 + (a + 0.5f + (N() - 0.5f) * (lo ? 0.9f : 0.5f)) * KG / reihen, H = 0.78f + 0.20f * N(), w = lo ? 0.034f : 0.0105f, an = N() * 3.14f; var s = new Vector3(MathF.Cos(an), 0, MathF.Sin(an)) * w; var p = new Vector3(x, -0.06f, z); var nei = new Vector3(0.10f + 0.10f * N(), 0, 0.05f * (N() - 0.5f)); var o = p + Vector3.Up * H + nei; var c = Halmf.Darkened(0.30f * N()); k.N0 = (Vector3.Up * 1.6f + s / w * 0.4f).Normalized(); k.Tag = new Vector2(0, 0.05f); k.Quad(p - s, p + s, o + s * 0.7f, o - s * 0.7f, Vector3.Up, c); k.Tag = new Vector2(0, 0.75f);
-            var e = o + new Vector3(0.05f + 0.05f * N(), 0.075f - 0.05f * N(), 0.02f * (N() - 0.5f)); var ce = Aehre.Darkened(0.22f * N()); var sw = s * (lo ? 1.0f : 1.5f); k.Tri(o - sw, o + sw, e, Vector3.Up, ce); if (!lo) k.Tri(o - sw - Vector3.Up * 0.03f, o + sw, e + Vector3.Up * 0.012f, Vector3.Up, ce.Lightened(0.05f)); if (!lo && i % 4 == 0) { var bl = p.Lerp(o, 0.45f); k.Tag = new Vector2(0, 0.35f); k.Tri(bl - s * 0.8f, bl + s * 0.8f, bl + new Vector3(MathF.Sin(an) * 0.16f, -0.04f, MathF.Cos(an) * 0.16f), Vector3.Up, c.Darkened(0.15f)); }
+            float x = -KG / 2 + (i + N()) * KG / je, z = -KG / 2 + (a + 0.5f + (N() - 0.5f) * (lo ? 0.9f : 0.5f)) * KG / reihen, H = 0.78f + 0.20f * N(), w = lo ? 0.034f : 0.0085f, an = N() * 3.14f; var s = new Vector3(MathF.Cos(an), 0, MathF.Sin(an)) * w; var p = new Vector3(x, -0.06f, z); var nei = new Vector3(0.10f + 0.10f * N(), 0, 0.05f * (N() - 0.5f)); var o = p + Vector3.Up * H + nei; var c = Halmf.Darkened(0.30f * N()); k.N0 = (Vector3.Up * 1.6f + s / w * 0.4f).Normalized(); k.Tag = new Vector2(0, 0.05f); k.Quad(p - s, p + s, o + s * 0.7f, o - s * 0.7f, Vector3.Up, c); k.Tag = new Vector2(0, 0.75f);
+            var e = o + new Vector3(0.05f + 0.05f * N(), 0.075f - 0.05f * N(), 0.02f * (N() - 0.5f)); var ce = Aehre.Darkened(0.22f * N()); if (lo) k.Tri(o - s, o + s, e, Vector3.Up, ce);
+            // Ähre als schmale Spindel mit Grannen
+            else { var ar = (e - o).Normalized(); var qu = ar.Cross(new Vector3(MathF.Sin(an), 0.3f, MathF.Cos(an))).Normalized() * 0.0095f; var m = o + ar * 0.040f; var sp = o + ar * 0.115f; k.Quad(o, m + qu, sp, m - qu, Vector3.Up, ce); var gr = ar.Cross(qu).Normalized() * 0.008f; k.Tri(m - gr, m + gr, sp + ar * 0.05f, Vector3.Up, ce.Lightened(0.06f)); }
+            if (!lo && i % 4 == 0) { var bl = p.Lerp(o, 0.45f); k.Tag = new Vector2(0, 0.35f); k.Tri(bl - s * 0.8f, bl + s * 0.8f, bl + new Vector3(MathF.Sin(an) * 0.16f, -0.04f, MathF.Cos(an) * 0.16f), Vector3.Up, c.Darkened(0.15f)); }
         }
-        k.N0 = null; return k.Build(Saat());
+        k.N0 = null; return k.Build(Saat(66, 106));
     }
 
     /// <summary>Flechtzaun: Staken, um die Weidenruten laufen, oben ausgefranst; hie und da ein Topf auf dem Pfahl</summary>

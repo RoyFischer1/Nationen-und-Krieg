@@ -6,10 +6,11 @@ varying vec4 cus; varying vec3 wp;
 float h21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
 float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1,0)), f.x), mix(h21(i + vec2(0,1)), h21(i + vec2(1,1)), f.x), f.y); }
 float fbm(vec2 p) { return vn(p) * 0.52 + vn(p * 2.1 + 7.3) * 0.28 + vn(p * 4.3 + 1.7) * 0.14 + vn(p * 8.9 + 3.1) * 0.06; }
+varying float tief; // Tiefe im Blickraum; VERTEX selbst würde nach vertex() noch einmal transformiert
 void vertex() {
 	cus = INSTANCE_CUSTOM; vec3 o = MODEL_MATRIX[3].xyz, up = MODEL_MATRIX[1].xyz; float w = length(MODEL_MATRIX[0].xyz);
 	vec3 look = CAMERA_POSITION_WORLD - o; vec3 side = normalize(cross(up, look)) * w; vec3 p = o + side * VERTEX.x + up * VERTEX.y;
-	wp = p; vec4 c = VIEW_MATRIX * vec4(p, 1.0); POSITION = PROJECTION_MATRIX * c; VERTEX = c.xyz;
+	wp = p; vec4 c = VIEW_MATRIX * vec4(p, 1.0); POSITION = PROJECTION_MATRIX * c; tief = c.z;
 }
 vec3 glut(float t) { return mix(mix(vec3(0.30, 0.018, 0.002), vec3(1.55, 0.24, 0.015), smoothstep(0.05, 0.40, t)), mix(vec3(2.6, 0.85, 0.07), vec3(3.4, 1.9, 0.42), smoothstep(0.72, 1.0, t)), smoothstep(0.40, 0.80, t)); }
 void fragment() {
@@ -26,7 +27,7 @@ void fragment() {
 		float ro = length(vec2(x * 1.05, (y - 0.5) * 2.0)); heat = (1.0 - ro) * 1.15 + (n - 0.5) * 1.5 + (m - 0.5) * 0.7;
 	}
 	heat *= cus.z; float a = smoothstep(0.10, 0.34, heat);
-	float d = texture(depth_tex, SCREEN_UV).r; vec4 w = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, d, 1.0); a *= clamp((VERTEX.z - w.z / w.w) / 0.25, 0.0, 1.0);
+	float d = texture(depth_tex, SCREEN_UV).r; vec4 w = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, d, 1.0); a *= clamp((tief - w.z / w.w) / 0.25, 0.0, 1.0);
 	a *= smoothstep(0.0, 0.10, cus.x) * smoothstep(1.0, 0.70, cus.x);
 	vec3 c = glut(clamp(heat * 0.95, 0.0, 1.0)); ALBEDO = c * a; ALPHA = a * mix(0.55, 0.90, smoothstep(0.2, 0.7, heat));
 }

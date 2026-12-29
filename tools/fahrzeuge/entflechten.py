@@ -45,20 +45,25 @@ def netz(P, N, C, T):
                 k = (*np.round(P[v] * 2000).astype(int), *(np.round(F[i][:3] / 24).astype(int)), int(round(F[i][3] / 12)))
                 if k in ecke: par[wurzel(a)] = wurzel(ecke[k])
                 else: ecke[k] = a
-        W = np.array([wurzel(a) for a in range(len(ii))]); gross = {r: l[ii[W == r]].sum() for r in set(W)}; ueber = set(); st = 0
+        W = np.array([wurzel(a) for a in range(len(ii))]); gross = {r: l[ii[W == r]].sum() for r in set(W)}; ueber = set(); einzel = set(); st = 0
         for pa in range(len(order)):
             a = order[pa]
             while dd[a] - dd[order[st]] > TOL: st += 1
             for b in order[st:pa]:
-                if W[a] == W[b] or (lo[a] > hi[b] - 1e-4).any() or (lo[b] > hi[a] - 1e-4).any() or (W[a], W[b]) in ueber or X[ii[a]] @ X[ii[b]] < .9995: continue
+                if (lo[a] > hi[b] - 1e-4).any() or (lo[b] > hi[a] - 1e-4).any() or (W[a], W[b]) in ueber or X[ii[a]] @ X[ii[b]] < .9995: continue
                 if np.abs(F[ii[a]][:3] - F[ii[b]][:3]).sum() < 14 and abs(F[ii[a]][3] - F[ii[b]][3]) < 12: continue
                 f = flaeche(Q[a], Q[b])
+                # innerhalb derselben Fläche: das hellere Dreieck ist das äussere
+                if W[a] == W[b]:
+                    if f > 3e-4: einzel.add(a if F[ii[a]][:3].sum() > F[ii[b]][:3].sum() else b); summe += f
+                    continue
                 if f > 3e-5: ueber |= {(W[a], W[b]), (W[b], W[a])}; summe += f
-        if not ueber: continue
+        if not ueber and not einzel: continue
         stufe = {}
         for r in sorted({x for p in ueber for x in p}, key=lambda r: -gross[r]): stufe[r] = max([stufe[q] + 1 for q in stufe if (r, q) in ueber], default=0)
         for a, i in enumerate(ii):
             if stufe.get(W[a], 0): hub[i] = min(4, stufe[W[a]]) * HUB
+            if a in einzel: hub[i] += HUB
     if not (hub > 0).any(): return P, N, C, T, summe
     P2, N2, C2, T2 = [P], [N], [C], T.copy(); base = len(P)
     for h in np.nonzero(hub)[0]:

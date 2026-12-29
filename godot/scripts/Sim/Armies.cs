@@ -7,7 +7,7 @@ public static class Armies
 {
     public static readonly Country[] Left = { Country.DE, Country.IT, Country.SU }, Right = { Country.PL, Country.FR, Country.UK, Country.SU, Country.US };
     public static string Title(this Country a) => a switch { Country.DE => "Deutschland", Country.IT => "Italien", Country.FR => "Frankreich", Country.UK => "Grossbritannien", Country.SU => "Sowjetunion", Country.US => "USA", _ => "Polen" };
-    public static string Trait(this Country a) => a switch { Country.DE => "Starke Panzer und Artillerie, weniger Männer", Country.IT => "Viele leichte Geschütze und Handgranaten, schwache Panzer", Country.FR => "Dick gepanzerte Panzer, beste Panzerabwehr, langsam", Country.UK => "Standfeste Infanterie, schnelle und schwere Panzer", Country.SU => "Viele Männer, viele leichte Panzer, ab 1940 T-34 und KV, starke Artillerie", Country.US => "Selbstladegewehre und Halbkettenwagen, viele Fahrzeuge, 1941 noch wenig schwere Panzer", _ => "Viele Männer, starke Panzerabwehr" };
+    public static string Trait(this Country a) => a switch { Country.DE => "Starke Panzer und Artillerie, weniger Männer", Country.IT => "Viele leichte Geschütze und Handgranaten, schwache Panzer", Country.FR => "Dick gepanzerte Panzer, beste Panzerabwehr, langsam", Country.UK => "Standfeste Infanterie, schnelle und schwere Panzer", Country.SU => "Viele Männer, viele leichte Panzer, ab 1940 T-34 und KW, starke Artillerie", Country.US => "Selbstladegewehre und Halbkettenwagen, viele Fahrzeuge, 1941 noch wenig schwere Panzer", _ => "Viele Männer, starke Panzerabwehr" };
     public static string Code(this Country a) => a == Country.UK ? "GB" : a.ToString();
     /// <summary>Männer zu Beginn und Obergrenze der Verstärkung</summary>
     public static double Men(this Country a) => a switch { Country.DE => 255, Country.UK => 265, Country.IT => 285, Country.SU => 320, Country.US => 255, _ => 290 };
@@ -16,7 +16,7 @@ public static class Armies
     {
         (Country.DE, Country.PL, 1940) => 1.35, (Country.DE, Country.PL, 1941) => 1.45, (Country.DE, Country.PL, _) => 1.28,
         (Country.DE, Country.FR, 1941) => 1.4, (Country.DE, Country.FR, _) => 1.46, (Country.DE, Country.UK, _) => 1.24, (Country.IT, Country.FR, _) => 1.55, (Country.IT, Country.UK, 1941) => 1.52,
-        (Country.DE, Country.SU, 1941) => 1.70, (Country.DE, Country.SU, _) => 1.76, (Country.DE, Country.US, _) => 1.74, (Country.IT, Country.US, _) => 1.45, (Country.SU, Country.PL, _) => 1.28, _ => 1.6
+        (Country.DE, Country.SU, 1941) => 1.70, (Country.DE, Country.SU, _) => 1.76, (Country.DE, Country.US, _) => 1.74, (Country.IT, Country.US, _) => 1.45, (Country.SU, Country.PL, _) => 1.18, _ => 1.6
     };
     /// <summary>ohne Fluss fehlt der rechten Seite das Hindernis vor der Front; dann bekommt die linke entsprechend weniger</summary>
     public static double Dry(Country l, Country r) => (l, r) switch { (Country.DE, Country.PL) => 0.88, (Country.DE, Country.FR) => 0.88, (Country.DE, Country.UK) => 0.87, (Country.IT, Country.FR) => 0.74, (Country.IT, Country.UK) => 0.70, _ => 0.8 };
