@@ -13,7 +13,7 @@ public static class Rules
 public enum US { Ok, Pinned, Routed }
 public enum OT { None, Move, Attack, Fire }
 
-public class WeaponState { public Weapon W = null!; public double Cooldown, Ammo; public int Target = -1, LastT = -1, Streak, Burst, BurstT; public double BurstAt, BurstM; /** Richtung des Laufs bei eigenem Schwenkbereich; abgegebene Schüsse */ public double Aim; public int Fired; }
+public class WeaponState { /** Raketen, die von der laufenden Salve noch fehlen */ public int Salve; public Weapon W = null!; public double Cooldown, Ammo; public int Target = -1, LastT = -1, Streak, Burst, BurstT; public double BurstAt, BurstM; /** Richtung des Laufs bei eigenem Schwenkbereich; abgegebene Schüsse */ public double Aim; public int Fired; }
 public class AiState { public string Task = ""; public double Until; public Pt? Dest; public bool Dug; }
 /// <summary>Eingereihter Marschbefehl (Umschalt + Rechtsklick)</summary>
 public struct Waypoint { public double X, Y; public double PX, PY, PH, PAim; public double? Face; public int Files; }

@@ -376,7 +376,7 @@ public partial class World
     /// <summary>Bug-, Heck- und Zweitturmwaffen richten unabhängig vom Hauptturm</summary>
     void AimMounts(Unit u, double dt)
     {
-        foreach (var ws in u.Weapons) { if (!ws.W.Own) continue; double mid = MountDir(u, ws.W), want = mid; if (ws.Target >= 0 && Get(ws.Target) is { } t) want = Math.Atan2(t.Y - u.Y, t.X - u.X); double lo = ws.W.Sitz == "turm2" ? -1.2 : -ws.W.Arc, hi = ws.W.Sitz == "turm2" ? 2.3 : ws.W.Arc, off = AngleDiff(ws.Aim, mid), r = (ws.W.Sitz == "turm2" ? 0.5 : 1.3) * dt; off += Clamp(Clamp(AngleDiff(want, mid), lo, hi) - off, -r, r); ws.Aim = mid + Clamp(off, lo, hi); }
+        foreach (var ws in u.Weapons) { if (!ws.W.Own) continue; double mid = MountDir(u, ws.W), want = mid; if (ws.Target >= 0 && Get(ws.Target) is { } t) want = Math.Atan2(t.Y - u.Y, t.X - u.X); double lo = ws.W.Sitz == "turm2" ? -1.2 : -ws.W.Arc, hi = ws.W.Sitz == "turm2" ? 2.3 : ws.W.Arc, off = AngleDiff(ws.Aim, mid), r = (ws.W.Sitz == "turm2" ? 0.5 : ws.W.Sitz == "erker" ? 0.25 : 1.3) * dt; off += Clamp(Clamp(AngleDiff(want, mid), lo, hi) - off, -r, r); ws.Aim = mid + Clamp(off, lo, hi); }
     }
     void UpdateAim(Unit u, double dt)
     {
@@ -385,6 +385,7 @@ public partial class World
         if (GunLaid(u) && u.Def.Look.Kind == "mg") { double w0 = u.Threat; if (!u.Moving && AimWant(u) is { } mp) w0 = Math.Atan2(mp.Y - u.Y, mp.X - u.X); double r0 = (u.Moving ? 3 : 0.8) * dt; u.Aim += Clamp(AngleDiff(w0, u.Aim), -r0, r0); return; }
         var dr = u.Def.Drive; bool gun = Men.IsCrew(u) && dr.Arc != null; if (!u.Armored && !gun) return; var p = AimWant(u); void TurnTo(double want, double rate) { u.Aim += Math.Max(-rate * dt, Math.Min(rate * dt, AngleDiff(want, u.Aim))); } double elWant = 0;
         if (p != null && u.Indirect) { double d = Hyp(p.X - u.X, p.Y - u.Y), v0 = dr.V0 ?? 450; elWant = u.Def.Look.Kind == "mortar" ? Math.PI / 2 - 0.5 * Math.Asin(Math.Min(1, 9.81 * d / (211 * 211))) : 0.5 * Math.Asin(Math.Min(1, 9.81 * d * 1.6 / (v0 * v0))); }
+        if (u.Def.Werfer) u.AimEl += Clamp((u.Moving ? 0 : Math.Max(0.26, elWant)) - u.AimEl, -0.12 * dt, 0.12 * dt);
         // Ziel kurz verdeckt: der Turm bleibt noch 9 s in dieser Richtung stehen, statt sofort zurückzuschwenken
         if (u.Def.Deck > 0 && (u.Moving || u.DeckOk <= 0)) { if (u.Moving) TurnTo(u.Heading, dr.Turret * 1.5); return; }
         if (Realistic && u.Armored && dr.Turret > 0) { if (p != null) u.AimSince = Time; else if (Time - u.AimSince < 9) return; }

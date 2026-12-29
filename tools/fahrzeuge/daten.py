@@ -84,9 +84,12 @@ def rohre(u):
         if sitz in ('bug', 'wheck'):
             q = [q for q in mg if q['p'] == 1 and (abs(q['y']) > 1) == (sitz == 'wheck')]; assert q, (u['id'], n); p = spitze(q[0]); c = q[0]['o'][:2]; p = [q[0]['L'], 0, q[0]['o'][2]]
         elif sitz == 'heck': q = [q for q in mg if q['p'] == 2 and abs(q['y']) > 1]; assert q, (u['id'], n); p = spitze(q[0]); p[2] += t[2]
-        elif sitz == 'turm2': t2, g2 = j['turret2'], j['gun2']; c = t2[:2]; p = [g2[0] + m[0], g2[1], t2[2] + g2[2] + m[2]]
+        elif sitz in ('turm2', 'erker'):
+            t2, g2 = j['turret2'], j['gun2']; c = t2[:2]; q6 = [q for q in mg if q['p'] == 6]; m2 = spitze(q6[0]) if ismg and q6 else j.get('muzzle2', m); p = [g2[0] + m2[0], g2[1] + m2[1], t2[2] + g2[2] + m2[2]]
         else:
-            q = [q for q in mg if q['p'] == 3] if ismg else []; r = spitze(q[0]) if q else m; p = [off[0] + r[0], off[1] + r[1], off[2] + r[2]]
+            q = [q for q in mg if q['p'] == 3] if ismg else []
+            if sitz == 'koax' and not q and (z := [q for q in mg if q['p'] == 2 and abs(q['y']) < 1]): r = spitze(z[0]); w.update(cx=c[0], cy=c[1], mx=round(r[0], 3), my=round(r[1], 3), mz=round(t[2] + r[2], 3)); continue
+            r = spitze(q[0]) if q else m; p = [off[0] + r[0], off[1] + r[1], off[2] + r[2]]
             if ismg and not q and sitz == 'koax': print('  kein eigenes Rohr:', u['id'], n)
         w.update(cx=round(c[0], 3), cy=round(c[1], 3), mx=round(p[0], 3), my=round(p[1], 3), mz=round(p[2], 3))
 def main():

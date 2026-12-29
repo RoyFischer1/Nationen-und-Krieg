@@ -40,6 +40,8 @@ vec3 anstrich(int t, vec3 c0, vec3 q, float px) {
 	if (t == 15) return vec3(0.440, 0.350, 0.200);
 	if (t == 16) return vec3(0.290, 0.190, 0.086);
 	if (t == 17) return vec3(0.122, 0.112, 0.054);
+	if (t == 21) { if (nur) return c0; float a = fleck(q * vec3(0.55, 0.95, 0.65) + 13.0), b = fleck(q * vec3(0.55, 0.95, 0.65) + 41.0); return mix(mix(c0, vec3(0.250, 0.190, 0.090), kante(a - 0.080, 0.030)), vec3(0.055, 0.040, 0.026), kante(b - 0.140, 0.030)); }
+	if (t == 23) return mix(c0, vec3(0.300, 0.225, 0.120), nur ? 0.0 : kante(fleck(q * vec3(0.70, 1.00, 0.80) + 19.0) - 0.020, 0.060));
 	if (t == 18) return vec3(0.085, 0.100, 0.046);
 	return c0;
 }

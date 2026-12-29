@@ -1,16 +1,16 @@
 namespace NationenUndKrieg.Sim;
 
 /// <summary>Land einer Armee. Nation bleibt die Kartenseite (DE links, PL rechts), Country bestimmt, welche Truppen dort kämpfen</summary>
-public enum Country { DE, PL, FR, UK, IT }
+public enum Country { DE, PL, FR, UK, IT, SU, US }
 
 public static class Armies
 {
-    public static readonly Country[] Left = { Country.DE, Country.IT }, Right = { Country.PL, Country.FR, Country.UK };
-    public static string Title(this Country a) => a switch { Country.DE => "Deutschland", Country.IT => "Italien", Country.FR => "Frankreich", Country.UK => "Grossbritannien", _ => "Polen" };
-    public static string Trait(this Country a) => a switch { Country.DE => "Starke Panzer und Artillerie, weniger Männer", Country.IT => "Viele leichte Geschütze und Handgranaten, schwache Panzer", Country.FR => "Dick gepanzerte Panzer, beste Panzerabwehr, langsam", Country.UK => "Standfeste Infanterie, schnelle und schwere Panzer", _ => "Viele Männer, starke Panzerabwehr" };
+    public static readonly Country[] Left = { Country.DE, Country.IT, Country.SU }, Right = { Country.PL, Country.FR, Country.UK, Country.SU, Country.US };
+    public static string Title(this Country a) => a switch { Country.DE => "Deutschland", Country.IT => "Italien", Country.FR => "Frankreich", Country.UK => "Grossbritannien", Country.SU => "Sowjetunion", Country.US => "USA", _ => "Polen" };
+    public static string Trait(this Country a) => a switch { Country.DE => "Starke Panzer und Artillerie, weniger Männer", Country.IT => "Viele leichte Geschütze und Handgranaten, schwache Panzer", Country.FR => "Dick gepanzerte Panzer, beste Panzerabwehr, langsam", Country.UK => "Standfeste Infanterie, schnelle und schwere Panzer", Country.SU => "Viele Männer, viele leichte Panzer, ab 1940 T-34 und KV, starke Artillerie", Country.US => "Selbstladegewehre und Halbkettenwagen, viele Fahrzeuge, 1941 noch wenig schwere Panzer", _ => "Viele Männer, starke Panzerabwehr" };
     public static string Code(this Country a) => a == Country.UK ? "GB" : a.ToString();
     /// <summary>Männer zu Beginn und Obergrenze der Verstärkung</summary>
-    public static double Men(this Country a) => a switch { Country.DE => 255, Country.UK => 265, Country.IT => 285, _ => 290 };
+    public static double Men(this Country a) => a switch { Country.DE => 255, Country.UK => 265, Country.IT => 285, Country.SU => 320, Country.US => 255, _ => 290 };
     /// <summary>Nachschub der linken Seite, damit die Paarung ungefähr ausgeglichen ist (aus Testgefechten der KI)</summary>
     public static double Supply(Country l, Country r, int year) => (l, r, year) switch
     {
@@ -35,5 +35,5 @@ public static class Armies
         return !afrika ? s : o.Left == Country.DE ? "Griechenland, Frühjahr 1941" : $"Übungsgefecht {o.Year} auf der Polenkarte, erfunden";
     }
     /// <summary>Anstrich von Geschützen und Lastwagen nach dem Kürzel der Einheit</summary>
-    public static (float r, float g, float b) Paint(string id) => id[..2] switch { "de" => (0.070f, 0.077f, 0.083f), "fr" => (0.088f, 0.098f, 0.052f), "uk" => (0.105f, 0.100f, 0.055f), "it" => (0.120f, 0.118f, 0.078f), _ => (0.125f, 0.120f, 0.062f) };
+    public static (float r, float g, float b) Paint(string id) => id[..2] switch { "de" => (0.070f, 0.077f, 0.083f), "fr" => (0.088f, 0.098f, 0.052f), "uk" => (0.105f, 0.100f, 0.055f), "su" => (0.064f, 0.080f, 0.036f), "us" => (0.068f, 0.064f, 0.030f), "it" => (0.120f, 0.118f, 0.078f), _ => (0.125f, 0.120f, 0.062f) };
 }

@@ -37,7 +37,7 @@ public static class Men
         if (Regex.IsMatch(w.Name, @"MG ?34|ckm|rkm|wz\. ?28|wz\. ?30", RegexOptions.IgnoreCase)) return (50, 6);
         if (Regex.IsMatch(w.Name, "MP|Pistole|Thompson|PM", RegexOptions.IgnoreCase)) return (32, 3);
         if (Regex.IsMatch(w.Name, @"wz\. ?35|PzB|Ur", RegexOptions.IgnoreCase)) return (4, 5);
-        return w.Squad ? (5, 3.5) : (1000, 0);
+        return w.Squad ? (w.Mag > 0 ? w.Mag : 5, w.Self ? 2.4 : 3.5) : (1000, 0);
     }
 
     static void Fly(Soldier s, double t, double dur) { s.HasFly = true; s.FlyX = s.X; s.FlyY = s.Y; s.FlyT = t; s.FlyDur = dur; }
