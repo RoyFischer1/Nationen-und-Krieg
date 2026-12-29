@@ -23,6 +23,24 @@ public partial class SelfTest : Node
     async System.Threading.Tasks.Task Play()
     {
         string part = Main.Arg("teil") ?? "alles"; while (Portraits.Tex.Count < Sim.Data.All.Count || Sim.Data.All.Count == 0) await Frames(1);
+        if (part == "feuer")
+        {
+            // Filmstreifen der Waffeneffekte auf freiem Feld; ORT=N für die Wüste
+            string nurf = System.Environment.GetEnvironmentVariable("NUR") ?? "gren,ladung,moerser,haubitze,schwer,granate,klein,kanone,gewehr,mg,einschlag,abschuss"; bool af = System.Environment.GetEnvironmentVariable("ORT") == "N"; g = Host.Start(new GameConfig { Player = Nation.DE, Seed = 54, Map = new MapOptions { River = false, Ort = af ? Schauplatz.Nordafrika : Schauplatz.Polen, Year = 1941, Left = Country.IT, Right = Country.UK } }); g.Manual = true; await Frames(2); g.Ui.Visible = false; var W = g.W; var mp = W.Map; W.StartBattle(); W.S(Nation.PL).Ai = W.S(Nation.DE).Ai = false; g.SetAuto(Nation.DE, false); g.SetAuto(Nation.PL, false); foreach (var u in W.Units) u.X = u.Side == Nation.DE ? 50 : mp.Width - 50;
+            var fl = Enumerable.Range(0, 1600).Select(i => (x: 200 + i % 40 * (mp.Width - 400) / 40, y: 200 + i / 40 * (mp.Height - 400) / 40)).Where(q => mp.TerrainAt(q.x, q.y) != GameMap.FOREST).OrderBy(q => mp.Props.Count(o => M.Hyp(o.X - q.x, o.Y - q.y) < 45) + mp.Trees.Count(o => M.Hyp(o.X - q.x, o.Y - q.y) < 45) + 40 * mp.Houses.Count(o => M.Hyp(o.X - q.x, o.Y - q.y) < 60) + 3 * Math.Abs(mp.ElevAt(q.x, q.y) - mp.ElevAt(q.x + 20, q.y + 20))).First(); int nr = 0;
+            foreach (var art in nurf.Split(','))
+            {
+                double x = fl.x + nr % 3 * 26, y = fl.y + nr / 3 * 26; nr++; float weit = art switch { "gren" => 9, "klein" => 6, "ladung" => 17, "moerser" => 17, "haubitze" => 34, "schwer" => 48, "granate" => 24, "kanone" => 14, "abschuss" => 9, "einschlag" => 5, _ => 7 }; double[] zeit = art is "kanone" or "abschuss" ? new[] { 0.02, 0.08, 0.3, 1.0, 2.5 } : art is "gewehr" or "mg" ? new[] { 0.02, 0.06, 0.12, 0.3, 0.8 } : new[] { 0.03, 0.15, 0.5, 1.2, 3.0 }; Unit? pz = null;
+                if (art == "kanone") { pz = W.Spawn(Sim.Data.ById("it_m13"), Nation.DE, x, y); pz.Heading = pz.PH = pz.Aim = pz.PAim = pz.Threat = 0; } if (art is "gewehr" or "mg") { pz = W.Spawn(Sim.Data.ById(art == "mg" ? Sim.Data.All.First(q => q.Id.StartsWith("it_") && q.Look.Kind == "mg").Id : "it_inf"), Nation.DE, x, y); if (pz != null) { pz.Threat = pz.Aim = 0; Men.Place(W, pz); } } View(x + (art is "kanone" ? 4 : 0), y, art is "kanone" or "mg" or "gewehr" ? 1.1f : 0.5f, weit, 0.06f); for (int i = 0; i < 4; i++) g.Frame(0.05);
+                double z = g.G.H((float)x, (float)y); if (art is "kanone") W.AddFx(new Fx { Kind = "round", X0 = x + 2, Y0 = y, Z0 = z + 1.9, X1 = x + 30, Y1 = y, T0 = W.Time, Dur = 0.1, R = (double)(int)WK.Gun, UnitId = pz!.Id, Hit = true, Side = Nation.DE });
+                else if (art == "abschuss") W.AddFx(new Fx { Kind = "round", X0 = x, Y0 = y, Z0 = z + 1.1, X1 = x + 9, Y1 = y, T0 = W.Time, Dur = 0.1, R = (double)(int)WK.Mortar, Side = Nation.DE });
+                else if (art is "gewehr" or "mg") { for (int j = 0; j < 4; j++) W.AddFx(new Fx { Kind = "round", X0 = x + 0.8, Y0 = y + j - 1.5, Z0 = z + 1.35, X1 = x + 30, Y1 = y, T0 = W.Time, Dur = 0.1, R = (double)(int)(art == "mg" ? WK.Mg : WK.Rifle), Side = Nation.DE }); for (int j = 0; j < 3; j++) W.AddFx(new Fx { Kind = "seg", X0 = x + 1, Y0 = y + j - 1, Z0 = z + 1.35, X1 = x + 9, Y1 = y + j - 1, Z1 = z + 1.3, T0 = W.Time, Dur = 0.1, R = (double)(int)WK.Mg, Hit = true, Nr = j * 5, Side = Nation.DE }); }
+                else if (art == "einschlag") for (int j = 0; j < 7; j++) W.AddFx(new Fx { Kind = "hit", Mat = "dirt", X0 = x - 1.5 + j * 0.5, Y0 = y + (j % 3 - 1) * 0.3, Z0 = z, X1 = -0.3, Z1 = 0.9, T0 = W.Time + j * 0.07, Dur = 0.1, R = (double)(int)WK.Mg });
+                else { double rad = art switch { "gren" => 5, "ladung" => 9, "moerser" => 10, "haubitze" => 14, "schwer" => 18, "klein" => 5, _ => 11 }; W.AddFx(new Fx { Kind = "boom", Art = art, X0 = x, Y0 = y, X1 = x, Y1 = y, T0 = W.Time, Dur = 0.5, R = rad, Hit = true }); if (rad > 8) W.AddCrater(x, y, 0.6 + rad * 0.05, W.Time); }
+                double t = 0; for (int b = 0; b < zeit.Length; b++) { while (t < zeit[b] - 1e-6) { double dt = Math.Min(0.02, zeit[b] - t); g.Frame(dt); t += dt; } await Snap($"f_{art}_{b}"); } if (pz != null) pz.Dead = true; for (int i = 0; i < 10; i++) g.Frame(0.05);
+            }
+            GetTree().Quit(); return;
+        }
         if (part == "wueste")
         {
             // Karte Nordafrika: Übersichten, Dorf, Hain, Wadi, Dünen, Gegenstände, Häuser heil und zerschossen

@@ -11,7 +11,7 @@ public partial class World
 
     // ------------------------------------------------------------ Schäden, Brände, Rauch
 
-    void AddCrater(double x, double y, double r, double t0)
+    public void AddCrater(double x, double y, double r, double t0)
     {
         if (Realistic)
         {
@@ -89,7 +89,7 @@ public partial class World
                 g.Warned = true; foreach (var u in Units) { if (u.Side == g.Side || u.Armored || u.Dead) continue; bool near = false; foreach (var s in u.Men) { if (s.State != SS.Ok || Hyp(s.X - g.X1, s.Y - g.Y1) > 7) continue; near = true; if (Rng.Next() > 0.7 || s.Daze > Time) continue; Men.DiveAway(this, s, g.X1, g.Y1, g.T0 + g.Dur + 0.6); } if (near) { u.ShoutAt = Math.Min(u.ShoutAt, Time - 4); Shout(u, "grenade"); } }
             }
             By = g.By; if (k >= 1 && g.Big) { BigBlast(g); By = null; continue; }
-            if (k >= 1) { AddFx(new Fx { Kind = "boom", X0 = g.X1, Y0 = g.Y1, X1 = g.X1, Y1 = g.Y1, T0 = Time, Dur = 0.4, R = 5, Hit = true, Side = g.Side }); Men.Blast(this, g.X1, g.Y1, GrenadeW, g.Side); DamageHouses(g.X1, g.Y1, 4); } else left.Add(g); By = null;
+            if (k >= 1) { AddFx(new Fx { Kind = "boom", Art = "gren", X0 = g.X1, Y0 = g.Y1, X1 = g.X1, Y1 = g.Y1, T0 = Time, Dur = 0.4, R = 5, Hit = true, Side = g.Side }); Men.Blast(this, g.X1, g.Y1, GrenadeW, g.Side); DamageHouses(g.X1, g.Y1, 4); } else left.Add(g); By = null;
         }
         Grenades = left;
     }

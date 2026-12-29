@@ -43,7 +43,7 @@ public partial class World
     /// <summary>Wirkung der geballten Ladung: auf dem Panzer schlägt sie durch dünne Decken, daneben zerreisst sie die Kette</summary>
     void BigBlast(Grenade g)
     {
-        AddFx(new Fx { Kind = "boom", X0 = g.X1, Y0 = g.Y1, X1 = g.X1, Y1 = g.Y1, T0 = Time, Dur = 0.5, R = 9, Hit = true, Side = g.Side }); AddSmoke(g.X1, g.Y1, "dust", 3); AddCrater(g.X1, g.Y1, 0.9, Time);
+        AddFx(new Fx { Kind = "boom", Art = "ladung", X0 = g.X1, Y0 = g.Y1, X1 = g.X1, Y1 = g.Y1, T0 = Time, Dur = 0.5, R = 9, Hit = true, Side = g.Side }); AddSmoke(g.X1, g.Y1, "dust", 3); AddCrater(g.X1, g.Y1, 0.9, Time);
         foreach (var t in Units)
         {
             if (t.Side == g.Side || !t.Armored || t.Dead) continue; var h = HullOf(t.Def); double c = Math.Cos(t.Heading), s = Math.Sin(t.Heading), dx = g.X1 - t.X, dy = g.Y1 - t.Y, u = dx * c + dy * s, v = -dx * s + dy * c, gap = Hyp(Math.Max(0, Math.Abs(u) - h.Len / 2), Math.Max(0, Math.Abs(v) - h.Wid / 2)); if (gap > 3.5) continue; t.HitBy = g.By; t.LastShotAt = Time; t.Supp += 16; bool on = gap < 0.05; double arm = on ? t.Def.ArmorTop : t.Def.ArmorSide * 0.9, pen = (on ? 27 : gap < 0.7 ? 16 : 7) * Rng.Range(0.8, 1.2); t.PitchV += 0.5 * (u > 0 ? 1 : -1); t.RollV += 0.5 * (v > 0 ? -1 : 1);

@@ -271,6 +271,7 @@ public partial class UnitsView : Node3D
     T Attach<T>(T n) where T : Node { AddChild(n); return n; }
 
     /// <summary>Staub und Auspuff, vom Teilchensystem 20-mal je Sekunde abgefragt</summary>
+    public void Motoren(Sound s) { foreach (var (id, v) in vehs) { var u = w.Get(id); if (u == null || u.Dead || !v.M.Visible || u.Def.Speed <= 0) continue; s.Wagen(id, v.M.Position + Vector3.Up, (float)Math.Abs(u.V), u.Def.Mobility == "track", Mathf.Clamp(((float)u.Def.Look.Len - 3.2f) / 4, 0, 1)); } }
     public void Dust(Effects e, Vector3 cp)
     {
         foreach (var (id, v) in vehs) { var u = w.Get(id); if (u == null || !v.M.Visible || v.M.Position.DistanceSquaredTo(cp) > 220 * 220) continue; var pl = v.M.Plan; float k = Mathf.Clamp((float)u.V / 5, 0, 1); if (u.V > 0.5 && rnd.NextDouble() < 0.25 + k * 0.6) e.Trail(v.M.Transform * new Vector3(-pl.Half * 0.85f, 0.25f, (rnd.Next(2) * 2 - 1) * pl.HalfTrack), k, false); if (u.Def.Speed > 0 && rnd.NextDouble() < 0.10 + Math.Max(0, u.Acc) * 0.9) e.Trail(v.M.Transform * new Vector3(pl.Rear - 0.15f, 0.7f, 0), (float)Math.Max(0, u.Acc), true); }

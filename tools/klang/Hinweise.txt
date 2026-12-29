@@ -1,0 +1,31 @@
+Nationen und Krieg | Geräusche für Godot | Auswahl für Claude
+Bitte integriere die sieben beiliegenden HQ-MP3s in den aktuellen Godot-Stand. Die Nummern im Ordner audio entsprechen der Liste unten. Freesound stellt diese MP3-Fassungen zum Anhören bereit. Die Originalformate sind auf den jeweiligen Quellseiten nach Anmeldung erhältlich. Quellen.csv enthält Prüfsummen und Bezugsadressen.
+Es sind ungeschnittene Aufnahmen. Vor dem Einbau geeignete Einzelgeräusche und Schleifen auswählen. Lange Aufnahmen bitte nicht bei jedem Schuss vollständig abspielen. Vorhandene Änderungen am Spiel erhalten.
+Die sieben verlinkten Einzeldateien sind auf Freesound als Creative Commons 0 ausgewiesen. Lizenztext https://creativecommons.org/publicdomain/zero/1.0/deed.de
+Die Angaben beruhen auf den Beschreibungen und Lizenzfeldern der Anbieter. Vor Verwendung Herkunft, Nebengeräusche, Lautstärke und Eignung der Ausschnitte prüfen. Originalnamen und Lizenzbeleg mit dem Projekt archivieren.
+
+01 | Ketten, Motor, Beschleunigung | greatmganga | t26_moving_01.wav
+https://freesound.org/people/greatmganga/sounds/329800/
+Laut Anbieter im Panzermuseum Parola aufgenommener T-26. Als Klangreferenz für leichte Kettenfahrzeuge. Kein Originalton einer L3/35 oder eines Panzer IV.
+
+02 | Leerlauf und langsame Fahrt | craigsmith | G15-26-Tanks Close Up.wav
+https://freesound.org/people/craigsmith/sounds/438122/
+Historische Filmtonsammlung, Fahrzeugtyp unbestimmt. Auf Bandrauschen prüfen.
+
+03 | Allgemeines Motorgeräusch | qubodup | Driving Tank Engine.flac
+https://freesound.org/people/qubodup/sounds/187676/
+04 | Kanonenschuss | qubodup | Cannon Shot
+https://freesound.org/people/qubodup/sounds/187767/
+05 | Artillerie | qubodup | Artillery Gunfire
+https://freesound.org/people/qubodup/sounds/239137/
+06 | Schweres MG | qubodup | 50 Caliber MG.flac
+https://freesound.org/people/qubodup/sounds/183656/
+03 bis 06 stammen laut Anbieter aus US-Behördenvideos. Herkunft vor Veröffentlichung gesondert prüfen. Keine gesicherte historische Typzuordnung. Das schwere MG nicht als MG 34 ausgeben.
+
+07 | Repetiergeräusch | AugustSandberg | Bolt Action Rifle Reload
+https://freesound.org/people/AugustSandberg/sounds/508747/
+Mauser K98 laut Anbieter, Innenaufnahme. Für Infanterie in der Nähe, auf Raumhall achten.
+
+Vorschlag für den Einbau
+Im V6-Stand erzeugt godot/scripts/Sound.cs die Gefechtsgeräusche synthetisch. Zuerst 01 und 02 probehören. Ruhige Abschnitte für Leerlauf und Fahrt getrennt schneiden, als räumliche Schleifen am Fahrzeug wiedergeben und abhängig von der Geschwindigkeit überblenden. Bestehende Stummschaltung beachten. Die synthetischen Effekte als Rückfalloption erhalten. Keine anderen Clips aus denselben Sammlungen pauschal freigeben.
+

@@ -1,18 +1,27 @@
 shader_type spatial;
 render_mode unshaded, depth_draw_never, shadows_disabled, cull_disabled, blend_premul_alpha, fog_disabled;
-// Rauch, Staub, Feuer. COLOR = Farbe und Deckkraft, INSTANCE_CUSTOM: x Alter 0..1, y Zufall, z Glut, w Drehung
+// Rauch, Staub, Feuer aus gebackenen Ballen mit Licht aus sechs Richtungen. COLOR = Farbe und Deckkraft; INSTANCE_CUSTOM: x Alter 0..1, y Zufall (über 1: Erdbatzen, rasch zerfasernd), z Glut, w Drehung
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
-varying vec4 col; varying vec4 cus;
-float h21(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
-float vn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h21(i), h21(i + vec2(1,0)), f.x), mix(h21(i + vec2(0,1)), h21(i + vec2(1,1)), f.x), f.y); }
+uniform sampler2D ta : filter_linear_mipmap, repeat_disable; uniform sampler2D tb : filter_linear_mipmap, repeat_disable;
+uniform vec3 sonne = vec3(0.5, 0.6, 0.5); uniform vec3 licht = vec3(1.0, 0.94, 0.84); uniform vec3 himmel = vec3(0.88, 0.94, 1.0);
+varying vec4 col; varying vec4 cus; varying flat vec3 sl; varying flat vec2 kachel; varying flat float flip;
 void vertex() {
-	col = COLOR; cus = INSTANCE_CUSTOM; float s = length(MODEL_MATRIX[0].xyz), a = cus.w; vec2 q = VERTEX.xy; q = vec2(q.x * cos(a) - q.y * sin(a), q.x * sin(a) + q.y * cos(a));
+	col = COLOR; cus = INSTANCE_CUSTOM; float s = length(MODEL_MATRIX[0].xyz), a = cus.w, ca = cos(a), sa = sin(a); vec2 q = vec2(VERTEX.x * ca - VERTEX.y * sa, VERTEX.x * sa + VERTEX.y * ca);
 	vec4 c = VIEW_MATRIX * vec4(MODEL_MATRIX[3].xyz, 1.0); c.xy += q * s; POSITION = PROJECTION_MATRIX * c; VERTEX = c.xyz;
+	// Sonne in die gedrehte Kachel
+	vec3 v = normalize((VIEW_MATRIX * vec4(sonne, 0.0)).xyz); sl = vec3(v.x * ca + v.y * sa, -v.x * sa + v.y * ca, v.z);
+	float n = floor(fract(cus.y) * 32.0); flip = mod(n, 2.0) < 1.0 ? 1.0 : -1.0; n = floor(n * 0.5); kachel = vec2(mod(n, 4.0), floor(n / 4.0));
 }
 void fragment() {
-	vec2 p = UV * 2.0 - 1.0; float r = length(p); float n = vn(UV * 3.0 + cus.y * 37.0) * 0.55 + vn(UV * 7.0 + cus.y * 91.0) * 0.3 + vn(UV * 15.0 - cus.y * 13.0) * 0.15;
-	float body = smoothstep(1.0, 0.15, r + (n - 0.5) * 0.9) * smoothstep(1.0, 0.65, r); if (cus.z > 0.05) body *= mix(1.0, smoothstep(0.38, 0.62, n + 0.32 * (1.0 - r)), min(1.0, cus.z)); if (cus.y > 1.0) body = smoothstep(0.30, 0.62, n * 1.05 + 0.42 * (1.0 - r) - 0.12 - cus.x * 0.10) * smoothstep(1.0, 0.7, r); float d = texture(depth_tex, SCREEN_UV).r; vec4 w = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, d, 1.0); float soft = clamp((VERTEX.z - w.z / w.w) / 0.9, 0.0, 1.0);
-	float al = body * soft * col.a; float light = 0.50 + 0.5 * (n + p.x * 0.18 - p.y * 0.30 - 0.3);
-	vec3 smoke = col.rgb * light; vec3 fire = mix(vec3(1.5, 0.26, 0.03), vec3(3.4, 1.9, 0.55), smoothstep(0.45, 1.0, body * (0.55 + n) * (1.15 - cus.x))) * cus.z;
-	ALBEDO = smoke * al + fire * al; ALPHA = al * (1.0 - 0.75 * min(1.0, cus.z));
+	vec2 uv = UV; if (flip < 0.0) uv.x = 1.0 - uv.x; vec2 t = (kachel + clamp(uv, 0.004, 0.996)) * 0.25; vec4 A = texture(ta, t), B = texture(tb, t);
+	float alter = cus.x, rag = step(1.0, cus.y);
+	// mit dem Alter frisst sich der Ballen von den dünnen Stellen her auf
+	float e = mix(alter * 0.42, 0.16 + alter * 0.62, rag); float body = smoothstep(e, e + mix(0.95, 0.45, rag), A.a * mix(1.0, 0.62 + 0.45 * B.a + 0.25 * A.a, 0.7));
+	float d = texture(depth_tex, SCREEN_UV).r; vec4 w = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, d, 1.0); float soft = clamp((VERTEX.z - w.z / w.w) / 0.9, 0.0, 1.0); body *= soft;
+	float lx = sl.x * flip; vec3 p = max(vec3(lx, sl.y, sl.z), 0.0), m = max(-vec3(lx, sl.y, sl.z), 0.0); float L = dot(A.rgb, p * p) + dot(B.rgb, m * m);
+	float oben = mix(B.g, A.g, 0.5 + 0.5 * cos(cus.w)); vec3 li = licht * (0.08 + 1.05 * L) + himmel * (0.10 + 0.24 * oben);
+	float al = body * col.a; vec3 rauch = col.rgb * li;
+	// Glut sitzt im dichten Kern und kühlt aus: weissgelb, orange, dunkelrot, Russ
+	float h = B.a * (1.55 - 1.25 * alter) * min(cus.z, 1.6) + (A.a - 0.6) * 0.15; vec3 glut = mix(vec3(0.55, 0.035, 0.004), vec3(2.6, 0.62, 0.05), smoothstep(0.22, 0.55, h)); glut = mix(glut, vec3(5.0, 2.9, 0.95), smoothstep(0.55, 1.05, h)); float brennt = smoothstep(0.12, 0.42, h) * step(0.02, cus.z);
+	ALBEDO = mix(rauch * al * mix(1.0, 0.35, min(1.0, cus.z)), glut * body * max(col.a, 0.8), brennt); ALPHA = al * (1.0 - 0.25 * brennt);
 }
