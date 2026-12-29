@@ -22,7 +22,7 @@ public partial class World
         if (s.Prone && !s.Lay) { if (!near && t - s.LayT < 3 && !s.Moving) { s.Prone = false; s.Kneel = true; } else { s.Lay = true; s.LayT = t; s.HoldT = t + (near ? 3.6 : 2.8) + 2.6 * (1.2 - s.Nerve); s.BusyT = t + DownT; } }
         else if (!s.Prone && s.Lay)
         {
-            if (t < s.HoldT && !routed)
+            if (t < s.HoldT && (!routed || t - s.LayT < 1.3))
             {
                 // noch nicht hoch: kurze Wege kriechend, sonst liegen bleiben
                 s.Prone = true; s.Kneel = false; double st = Hyp(s.X - x0, s.Y - y0); if (s.Moving && st > 1e-4 && u.Alert) { double k = Math.Min(1, 0.55 * dt / st); s.X = x0 + (s.X - x0) * k; s.Y = y0 + (s.Y - y0) * k; s.Crawl = true; s.Sp = 0.5; } else stay = true;

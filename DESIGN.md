@@ -421,3 +421,14 @@ tests         automatische Tests inkl. KI-gegen-KI-Stichprobe
 - **Karten:** `Umgebung.cs` (Wahrzeichen, Vögel, Drähte, Sandschleier). Nordafrika: römische Ruine, Felsrippen, Markt, Kamele, Wracks, Telegrafenleitung, vielfältigerer Boden. Polen: Telegrafenleitung, Wracks, Vögel.
 - **Klänge:** `tools/klang` schneidet sieben CC0-Aufnahmen (Nachweis `Quellen.csv`) nach `godot/data/klang/*.klang`; Motoren und Ketten der sieben nächsten Fahrzeuge laufen als Schleifen. MG 34 und Gewehre bleiben berechnet. Vor einer Veröffentlichung Herkunft der US-Behördenaufnahmen (03 bis 06) prüfen.
 - **Prüfung:** `--teil=feuer`, `--teil=hausbild` (`NUR=`, `ORT=N`), `--teil=wueste` mit `NUR=neu`.
+
+## 0.42
+- **Körper der Infanterie** (`Sim/Fussvolk.cs`): Sandsackwall, Stamm und Rübenmiete sind geschlossene Riegel (`GameMap.Riegel`, `RiegelAcross`); wer nah am Ende ist, läuft herum, sonst steigt er darüber (`VaultRiegel`). Ziele in Hindernissen rücken an den Rand (`Zielfrei`), wer hängen bleibt, sucht einen Umweg (`Haengt`). Vor Fahrzeugen weicht man aus oder wirft sich weg (`Ausweichen`), Erfasste werden umgestossen (`Angefahren`, nur Feindfahrzeuge verletzen).
+- **Ruinen:** `World.Schutt` gibt die Oberfläche des Schutthaufens, Bild und Figurenhöhe benutzen dieselbe Funktion.
+- **Geschützmannschaft** (`Postenplatz`, `Umstellen`, `Postenhaltung`): nur Richt- und Ladeschützen folgen dem Rohr. Die übrigen haben eigene Orte, setzen einzeln und verzögert nach, tragen Munition, packen beim Schwenken der Lafette an den Holmen an. Beim Eingraben schaufeln alle sichtbar.
+- **Handgranatenwurf** (`RigWurf.cs`): 1,55 s, stehend, kniend, liegend; Loslassen nach 1,02 s, Aufprall mit Hüpfern. Fällt der Werfer vorher, bleibt die Granate bei ihm.
+- **Angriffsbefehl:** Hauptwaffen schiessen nur auf das befohlene Ziel, auch ohne Aussicht auf Durchschlag; gezogene Geschütze bleiben stehen und protzen nicht auf. «Feuer nach Ermessen» (Z, auf Schweizer Tastatur auch Y) hebt Angriffsbefehl und Feuerverbot auf (`OrderFree`).
+- **Werte:** 4,7-cm-Pak(t) und Panzerjäger I 48 statt 62 mm; L3 Lf 75 statt 42 m Reichweite; Flammenwerfer `he` um rund 35 % höher. Die Wirkung tritt erst ein, wenn der Strahl ankommt (`Spaeter`).
+- **Wüste:** Rauschen in `ding` und `haus.gdshader` blendet Einzelheiten unter Bildpunktgrösse aus, Schatten mit fester Weichheit und mehr Normalenversatz: kein Flimmern an Balkenköpfen und Mauern. `Erdwerk.cs`: Sandsäcke, Flugsandhügel, Felsbrocken. Zweigatlas 3×3 mit Olive, Akazie, Dornbusch. Brände sitzen auf Dach und Fenstern.
+- **Fahrzeuge:** Universal Carrier und StuG III Ausf. B aus `tools/fahrzeuge/vorlagen42.py`.
+- **Prüfung:** `--teil=fuss` (`NUR=wurf,crew,schaufel,sack,fahr,ruine,flamm,brand,liegen,natur,befehl,flimmer`, `ORT=P`).

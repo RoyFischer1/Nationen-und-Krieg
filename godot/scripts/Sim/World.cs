@@ -337,7 +337,7 @@ public partial class World
             if (Realistic && u.Def.Deck > 0) DeckRefill(u); if (u.Armored || u.Lorry != null || Time < u.RefillAt || Time - u.LastShotAt < 15 || (Realistic && Units.Any(e => e.Side != u.Side && e.Visible[(int)u.Side] && Hyp(e.X - u.X, e.Y - u.Y) < 220))) continue; var hq = Hq(u.Side); if (!(Hyp(u.X - hq.X, u.Y - hq.Y) < 150 || Map.Zones.Any(z => z.Owner == u.Side && Hyp(u.X - z.Site.X, u.Y - z.Site.Y) < 80))) continue;
             if (u.Men.Count > 0 && u.Def.Mobility == "foot" && u.Def.Category != "art") { foreach (var m in u.Men) if (m.State == SS.Ok && m.Gren == 0 && (u.Def.Category is "inf" or "recon") && m.Weapon >= 0 && u.Def.Weapons[m.Weapon].Squad) m.Gren = 1; if (Realistic) { int have = u.Men.Count(m => m.State == SS.Ok && m.Charge > 0); foreach (var m in u.Men) { if (m.State != SS.Ok) continue; if (u.Def.Category is "inf" or "recon" && m.Weapon >= 0) m.Gren = Math.Max(m.Gren, u.Def.Gren); if (have < u.Def.Charges && m.Charge == 0 && m.Weapon >= 0 && u.Def.Weapons[m.Weapon].Squad) { m.Charge = 1; have++; } } } u.Smoke = 2; }
             var slot = u.Men.Find(m => m.State == SS.Dead || m.State == SS.Gone); if (slot == null) continue; var st = S(u.Side); if (st.Men < 1 || st.Points < 2) continue;
-            slot.State = SS.Ok; slot.X = u.X; slot.Y = u.Y; slot.Cover = -1; slot.Dig = -1; slot.Rescue = 0; st.Men -= 1; st.Pay("ersatz", 2); u.Strength = u.Men.Count(Men.Able); u.RefillAt = Time + 6;
+            slot.State = SS.Ok; slot.X = u.X; slot.Y = u.Y; if (Realistic) slot.Prone = slot.Lay = slot.Crawl = false; slot.Cover = -1; slot.Dig = -1; slot.Rescue = 0; st.Men -= 1; st.Pay("ersatz", 2); u.Strength = u.Men.Count(Men.Able); u.RefillAt = Time + 6;
         }
     }
     void UpdateMoraleSides()
