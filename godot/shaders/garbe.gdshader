@@ -10,6 +10,6 @@ void vertex() {
 void fragment() {
 	float n = floor(fract(cus.y) * 8.0), f = clamp(pow(clamp(cus.x, 0.0, 1.0), 0.62) * 8.4 - 0.2, 0.0, 6.999), k = floor(f); vec2 uv = clamp(UV, 0.004, 0.996); if (mod(n, 2.0) > 0.5) uv.x = 1.0 - uv.x; float z = floor(n * 0.5);
 	vec4 a = texture(tg, (vec2(k, z) + uv) / vec2(8.0, 4.0)), b = texture(tg, (vec2(k + 1.0, z) + uv) / vec2(8.0, 4.0)); vec4 t = mix(a, b, f - k);
-	float d = texture(depth_tex, SCREEN_UV).r; vec4 w = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, d, 1.0); float al = smoothstep(0.0, 0.75, t.a) * clamp((VERTEX.z - w.z / w.w) / 0.5, 0.0, 1.0) * cus.z * (1.0 - smoothstep(0.50, 1.0, cus.x));
+	float d = texture(depth_tex, SCREEN_UV).r; vec4 w = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, d, 1.0); float al = smoothstep(0.0, 0.75, t.a) * clamp((VERTEX.z - w.z / w.w) / 0.5, 0.0, 1.0) * cus.z * (1.0 - smoothstep(0.93, 1.0, uv.y)) * (1.0 - smoothstep(0.50, 1.0, cus.x));
 	ALBEDO = col.rgb * licht * mix(0.16 + 1.25 * t.r * t.r, 0.12 + 0.75 * t.r, t.g) * al; ALPHA = al;
 }

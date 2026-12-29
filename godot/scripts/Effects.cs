@@ -255,8 +255,8 @@ public partial class Effects : Node3D
     {
         clouds.Clear(); int si = 0; foreach (var s in w.Smokes)
         {
-            si++; if (w.SmokeNow(s) is not { } n || n.d < 0.03 || s.Kind == "fire") continue; bool gr = s.Kind == "grenade"; int m = gr ? 22 : 7; float rad = (float)n.r; var gen = new Random((int)(s.T0 * 100) * 31 + (int)s.X); float G() => (float)gen.NextDouble(); var c = gr ? new Color(0.50f, 0.50f, 0.485f) : dry ? new Color(0.62f, 0.505f, 0.345f) : new Color(0.40f, 0.34f, 0.255f); float al = (float)Math.Min(1, n.d) * (gr ? 0.7f : 0.34f), t = (float)(w.Time - s.T0);
-            for (int i = 0; i < m; i++) { float a = G() * 6.28f, q = MathF.Sqrt(G()) * rad * 0.8f, y = (0.25f + G() * 0.9f) * Math.Min(rad * 0.45f, 4.2f), sd = G(); clouds.Add((g.At(n.x + MathF.Cos(a) * q, n.y + MathF.Sin(a) * q) + Vector3.Up * (y + MathF.Sin(t * 0.3f + i) * 0.2f), rad * (0.34f + 0.2f * G()), new Color(c.Lightened(sd * 0.1f), al), sd, a + t * (sd - 0.5f) * 0.15f)); }
+            si++; if (w.SmokeNow(s) is not { } n || n.d < 0.03 || s.Kind == "fire") continue; bool gr = s.Kind == "grenade"; int m = gr ? 34 : 10; float rad = (float)n.r; var gen = new Random((int)(s.T0 * 100) * 31 + (int)s.X); float G() => (float)gen.NextDouble(); var c = gr ? new Color(0.46f, 0.46f, 0.445f) : dry ? new Color(0.62f, 0.505f, 0.345f) : new Color(0.40f, 0.34f, 0.255f); float al = (float)Math.Min(1, n.d) * (gr ? 0.62f : 0.34f), t = (float)(w.Time - s.T0);
+            for (int i = 0; i < m; i++) { float a = G() * 6.28f, q = MathF.Sqrt(G()) * rad * 0.8f, y = (0.25f + G() * 0.9f) * Math.Min(rad * 0.45f, 4.2f), sd = G(); clouds.Add((g.At(n.x + MathF.Cos(a) * q, n.y + MathF.Sin(a) * q) + Vector3.Up * (y + MathF.Sin(t * 0.3f + i) * 0.2f), rad * (0.34f + 0.2f * G()), new Color(c.Darkened(sd * 0.28f), al), sd, a + t * (sd - 0.5f) * 0.15f)); }
         }
         return clouds;
     }

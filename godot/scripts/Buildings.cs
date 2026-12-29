@@ -38,8 +38,10 @@ public partial class Buildings : Node3D
 
     Mesh Make(House h, int i)
     {
-        var k = new MeshKit { Grain = true }; var r = new Random(i * 7 + 3); double L = h.W / 2, W = h.H / 2; if (h.Ruin) Ruin(k, h, r, L, W); else if (h.Kind == "church" && w.Map.Dry) Moschee(k, h, L, W, i * 7 + 3); else if (h.Kind == "church") Church(k, h, L, W, i * 7 + 3); else Wounded(k, h, r, L, W); return k.Build(mat);
+        var uhr = System.Diagnostics.Stopwatch.StartNew(); var k = new MeshKit { Grain = true }; var r = new Random(i * 7 + 3); double L = h.W / 2, W = h.H / 2; if (h.Ruin) Ruin(k, h, r, L, W); else if (h.Kind == "church" && w.Map.Dry) Moschee(k, h, L, W, i * 7 + 3); else if (h.Kind == "church") Church(k, h, L, W, i * 7 + 3); else Wounded(k, h, r, L, W); var fertig = k.Build(mat); MakeMs = Math.Max(MakeMs, uhr.Elapsed.TotalMilliseconds); return fertig;
     }
+    /// <summary>längste Bauzeit eines Hausnetzes, für die Prüfung</summary>
+    public double MakeMs;
 
     static readonly Color Conc = new(0.36f, 0.35f, 0.32f, 0.4f), Rust = new(0.13f, 0.065f, 0.035f); static double Eave(House h) => h.EaveH; static double Rise(House h) => h.Style is "lehm" or "weiss" && h.Kind == "house" ? 0.10 : h.Style == "beton" && h.Kind == "house" ? 0.42 : (h.H / 2 + 0.6) * (h.Kind == "church" ? 1.05 : h.Style == "thatch" || h.Kind == "barn" ? 1.0 : 0.82);
 
