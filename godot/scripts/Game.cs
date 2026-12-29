@@ -12,7 +12,7 @@ public enum Mode { None, Fire, Trench, Base, Build, System }
 /// <summary>Eine laufende Partie: Spielschleife, Auswahl, Befehle</summary>
 public partial class Game : Node3D
 {
-    public const double Tick = 0.05; public readonly GameConfig Cfg; public World W = null!; public Ground G = null!; public UnitsView View = null!; public Effects Fx = null!; public Buildings Houses = null!; public Sound Snd = null!; public RangeView Range = null!; public bool ShowRange = true; public RtsCamera Cam = new(); public Hud Ui = null!; readonly List<Ai> ais = new(); double acc; public double Speed = 1; public bool Paused; public Action OnMenu = () => { }; public Action<GameConfig> OnAgain = _ => { };
+    public const double Tick = 0.05; public readonly GameConfig Cfg; public World W = null!; public Ground G = null!; public UnitsView View = null!; public Effects Fx = null!; public Umgebung Umwelt = null!; public Buildings Houses = null!; public Sound Snd = null!; public RangeView Range = null!; public bool ShowRange = true; public RtsCamera Cam = new(); public Hud Ui = null!; readonly List<Ai> ais = new(); double acc; public double Speed = 1; public bool Paused; public Action OnMenu = () => { }; public Action<GameConfig> OnAgain = _ => { };
     public Mode Mode; public string BuildKind = ""; public readonly HashSet<int> Sel; Vector2? boxFrom, rFrom; Vector3? rWorld, lWorld; ulong lastClick, lastR; public Rect2? Box; public bool Follow; readonly HashSet<int>[] groups = Enumerable.Range(0, 10).Select(_ => new HashSet<int>()).ToArray(); int lastGroup = -1; ulong lastGroupT; public Vector3? Mouse3; public bool Direct; double directT; public bool Manual;
 
     public Game(GameConfig c) { Cfg = c; Sel = null!; Data_(); Collide.E = 1.1; W = new World(c.Seed, c.Player, c.Map); foreach (var n in World.Both) if (W.S(n).Ai) ais.Add(new Ai(W, n)); foreach (var a in ais) a.Deploy(); G = new Ground(W.Map); View = new UnitsView(W, G); Sel = View.Selected; Snd = new Sound(); Fx = new Effects(W, G, View, Snd) { Cam = Cam }; Houses = new Buildings(W, G); View.Spaten = Fx.Schaufel; if (c.Player == null) W.StartBattle(); }
@@ -20,7 +20,7 @@ public partial class Game : Node3D
 
     public override void _Ready()
     {
-        Range = new RangeView(W, G); foreach (var n in new Node[] { G, Range, View, Houses, Fx, Snd, Cam }) AddChild(n); Snd.Ear = () => Cam.Pivot.Lerp(Cam.GlobalPosition, 0.5f); Cam.G = G; Cam.Fov = 42; Cam.Far = 2600; Cam.Near = 0.3f; Cam.MakeCurrent(); Cam.Follow = () => (Follow || Direct) && FollowPoint is { } p ? p : null;
+        Range = new RangeView(W, G); foreach (var n in new Node[] { G, Range, View, Houses, Fx, Snd, Cam }) AddChild(n); AddChild(Umwelt = new Umgebung(W, G)); Snd.Ear = () => Cam.Pivot.Lerp(Cam.GlobalPosition, 0.5f); Cam.G = G; Cam.Fov = 42; Cam.Far = 2600; Cam.Near = 0.3f; Cam.MakeCurrent(); Cam.Follow = () => (Follow || Direct) && FollowPoint is { } p ? p : null;
         var h = W.Player is Nation me ? W.Hq(me) : new Pt(W.Map.Width / 2, W.Map.Height / 2); Cam.Yaw = W.Player == Nation.PL ? Mathf.Pi : 0; Cam.Pivot = new Vector3((float)h.X + (W.Player == Nation.PL ? -30 : W.Player == null ? 0 : 30), 0, (float)h.Y); Cam.Dist = Cam.WantDist = W.Player == null ? 260 : 85; Ui = new Hud(this); AddChild(Ui); Cam.Apply(0.001f); for (int i = 0; i < 60; i++) G.Update(Cam.Pivot, 0); View.Update(Cam.GlobalPosition, 1, 0.01f, 0); Houses.Update(); Fx.Update(0, 0);
     }
     Vector3? FollowPoint { get { if (Direct) return directP; var l = Selected(); if (l.Count == 0) return null; var c = Vector3.Zero; foreach (var u in l) c += new Vector3((float)u.X, 0, (float)u.Y); return c / l.Count; } } Vector3 directP;
@@ -37,7 +37,7 @@ public partial class Game : Node3D
     public void Frame(double dt)
     {
         bool run = !Paused && W.Phase == "battle"; float sim = 0; if (run) { acc += dt * Speed; sim = (float)(dt * Speed); int n = 0; while (acc >= Tick && n++ < 24) { acc -= Tick; Step(Tick); } if (acc > Tick) acc = 0; } Sel.RemoveWhere(id => W.Get(id) == null); if (Direct && run) Director(dt); Cam.Apply((float)dt); if (Cam.Moved) { Follow = false; Direct = false; }
-        Hover(); float a = W.Phase == "battle" ? (float)(acc / Tick) : 1; View.Update(Cam.GlobalPosition, a, (float)dt, sim); Marks(); Houses.Update(); Fx.Alpha = a; Fx.Update((float)dt, sim); G.Update(Cam.GlobalPosition.Lerp(Cam.Pivot, 0.6f), sim); Ui.Refresh(dt);
+        Hover(); float a = W.Phase == "battle" ? (float)(acc / Tick) : 1; View.Update(Cam.GlobalPosition, a, (float)dt, sim); Marks(); Houses.Update(); Fx.Alpha = a; Fx.Update((float)dt, sim); Umwelt.Update(sim, Fx, Cam.Pivot, Cam.GlobalPosition); G.Update(Cam.GlobalPosition.Lerp(Cam.Pivot, 0.6f), sim); Ui.Refresh(dt);
     }
 
     // ------------------------------------------------------------ Maus

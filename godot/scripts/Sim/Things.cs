@@ -20,13 +20,15 @@ public static class Things
         ["cart"] = new(1.35, 1.7, 90, 0.62, 0.80, 4, 2, 14, true), ["crates"] = new(0.85, 1.15, 90, 0.58, 0.75, 4, 2, 11, true), ["well"] = new(0.95, 1.0, 600, 0.32, 0.42, 4, 12, 130, true, true), ["trough"] = new(0.85, 0.72, 500, 0.38, 0.50, 4, 6, 60, true, true), ["shrine"] = new(0.45, 2.4, 260, 0.60, 0.80, 2, 6, 55, true, true),
         // Nordafrika: Sandhügel mit Dornbusch, Tonkrüge, Benzinfässer, Beduinenzelt, Steinmännchen
         ["nebka"] = new(1.35, 0.95, 1200, 0.30, 0.30, 4, 3, 45, true), ["krug"] = new(0.55, 0.85, 25, 0.75, 0.9, 1, 0.8, 3, true), ["fass"] = new(0.75, 0.95, 120, 0.50, 0.7, 3, 2, 14, true), ["zelt"] = new(2.3, 1.7, 40, 0.92, 0.95, 4, 1, 6, true, Soft: true), ["stein"] = new(0.5, 0.95, 500, 0.45, 0.5, 2, 5, 40, true, true),
+        // Wahrzeichen und Hinterlassenschaften
+        ["saeule"] = new(0.55, 3.8, 900, 0.45, 0.6, 2, 14, 120, true, true), ["tor"] = new(1.9, 6.1, 1600, 0.45, 0.6, 4, 90, 1e9, true, true), ["trommel"] = new(0.85, 0.75, 1500, 0.28, 0.4, 3, 9, 160, true, true), ["stand"] = new(1.6, 2.3, 60, 0.85, 0.95, 3, 1, 6, true, Soft: true), ["mast"] = new(0.35, 6.6, 160, 0.90, 0.97, 1, 3, 20, true), ["wrack"] = new(1.7, 2.0, 1500, 0.35, 0.45, 5, 90, 1e9, true, true), ["rippe"] = new(1.9, 1.2, 1e9, 0.24, 0.35, 5, 90, 1e9, true, true), ["kamel"] = new(1.0, 1.4, 50, 0.7, 0.85, 1, 2, 8, true),
         // Stellungen: Sandsackwall und Panzersperren
         ["sack"] = new(0.72, 0.95, 340, 0.26, 0.32, 2, 4, 42, true), ["igel"] = new(0.72, 1.15, 800, 0.78, 0.90, 2, 45, 1e9, true, true),
     };
     static readonly Thing None = new(1, 1, 100, 0.8, 0.9, 2, 8, 150, true);
     public static Thing Of(string k) => all.TryGetValue(k, out var t) ? t : None;
     /// <summary>harte Deckung, hinter der man kniet statt liegt</summary>
-    public static bool Hard(string k) => k is "wood" or "stones" or "log" or "stump" or "mound" or "boulder" or "dung" or "well" or "trough" or "sack" or "crates" or "nebka" or "fass" or "stein";
+    public static bool Hard(string k) => k is "wood" or "stones" or "log" or "stump" or "mound" or "boulder" or "dung" or "well" or "trough" or "sack" or "crates" or "nebka" or "fass" or "stein" or "trommel" or "wrack" or "rippe";
 }
 
 public partial class GameMap
@@ -63,7 +65,13 @@ public partial class GameMap
         {
             for (int i = 0; i < 40; i++) { double a = (side < 0 ? Math.PI : 0) + r.Range(-0.8, 0.8), d = z.R * r.Range(0.85, 1.25), x = z.X + Math.Cos(a) * d, y = z.Y + Math.Sin(a) * d; if (!Clearing(x, y, 3.5)) continue; if (Row("sack", x, y, a + Math.PI / 2, 5, 1.34, 0.34) < 3) continue; for (int w0 = 0; w0 < 2; w0++) { double dx = x + Math.Cos(a) * (13 + w0 * 4), dy = y + Math.Sin(a) * (13 + w0 * 4), off = r.Range(-7, 7), L = r.Range(4, 7); Wire(dx - Math.Sin(a) * (off - L), dy + Math.Cos(a) * (off - L), dx - Math.Sin(a) * (off + L), dy + Math.Cos(a) * (off + L)); } break; }
         }
+        Masten((k, x, y, a, l) => Put(k, x, y, a, l, true)); for (int i = 0, n = 0; i < 300 && n < 5 * area; i++) { double x = r.Range(30, Width - 30), y = r.Range(30, Height - 30); if (RoadGap(x, y) > 16 || !Put("wrack", x, y, F(), 0.6)) continue; n++; }
         foreach (var rd in Roads) for (int i = 0, n = 0; i < 40 && n < 2 && rd.Count > 1; i++) { int k = (int)(r.Next() * (rd.Count - 1)); Pt p = rd[k], q = rd[k + 1]; double t = r.Next(), an = Math.Atan2(q.Y - p.Y, q.X - p.X), x = p.X + (q.X - p.X) * t, y = p.Y + (q.Y - p.Y) * t; if (!Zones.Any(z => Hyp(z.X - x, z.Y - y) is var e && e > z.R * 0.9 && e < z.R * 1.7)) continue; int c = 0; foreach (int sd in new[] { -1, 1 }) for (int j = 0; j < 3; j++) if (Put("igel", x - Math.Sin(an) * sd * (6.4 + j * 2.1) + Math.Cos(an) * (j % 2) * 1.2, y + Math.Cos(an) * sd * (6.4 + j * 2.1) + Math.Sin(an) * (j % 2) * 1.2, F(), 0.1, true)) c++; if (c > 1) n++; }
+    }
+    /// <summary>Telegrafenleitung längs der Hauptstrasse</summary>
+    void Masten(Func<string, double, double, double, double, bool> put)
+    {
+        var rd = Roads.OrderByDescending(q => { double l = 0; for (int i = 0; i + 1 < q.Count; i++) l += Hyp(q[i + 1].X - q[i].X, q[i + 1].Y - q[i].Y); return l; }).FirstOrDefault(); if (rd == null) return; double rest = 18; for (int i = 0; i + 1 < rd.Count; i++) { Pt a = rd[i], b = rd[i + 1]; double L = Hyp(b.X - a.X, b.Y - a.Y), an = Math.Atan2(b.Y - a.Y, b.X - a.X); while (rest < L) { double x = a.X + (b.X - a.X) * rest / L, y = a.Y + (b.Y - a.Y) * rest / L; foreach (double o in new[] { 5.2, 6.2, 7.4 }) if (put("mast", x - Math.Sin(an) * o, y + Math.Cos(an) * o, an, 0.2)) break; rest += 38; } rest -= L; }
     }
     /// <summary>Mulden und alte Trichter: Lage und Halbmesser, für die Deckungsplätze</summary>
     public readonly List<(double x, double y, double r)> Mulden = new();

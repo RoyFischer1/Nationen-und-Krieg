@@ -13,7 +13,7 @@ public static class ThingMeshes
     static ShaderMaterial? stoff; public static ShaderMaterial Stoff() => stoff ??= new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/ding.gdshader") };
     public static Mesh Make(string id)
     {
-        var k = new MeshKit { Weld = true, Grain = true }; var r = new Random(id.Length * 77 + id[0]); double N() => r.NextDouble(); float F(double a, double b) => (float)(a + (b - a) * r.NextDouble()); Basis Dreh(float a) => new(new Vector3(F(-1, 1), F(-1, 1), F(-1, 1)).Normalized(), a);
+        if (Wahrzeichen.Netz(id) is { } wz) return wz; var k = new MeshKit { Weld = true, Grain = true }; var r = new Random(id.Length * 77 + id[0]); double N() => r.NextDouble(); float F(double a, double b) => (float)(a + (b - a) * r.NextDouble()); Basis Dreh(float a) => new(new Vector3(F(-1, 1), F(-1, 1), F(-1, 1)).Normalized(), a);
         switch (id)
         {
             case "log":

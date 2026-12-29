@@ -246,6 +246,7 @@ public partial class Effects : Node3D
         foreach (var u in w.Units) if (u.Burn > 0 && units.Visible_(u)) { var p = g.At(u.X - Math.Cos(u.Heading) * 1.6, u.Y - Math.Sin(u.Heading) * 1.6) + Vector3.Up * 1.4f; for (int i = 0; i < 2; i++) if (r.NextDouble() < 0.5) Flame(p + RV(0.35f), R(0.25f, 0.6f), R(0.7f, 1.9f), R(0.4f, 0.8f)); Add(p + Vector3.Up * 0.6f, Vector3.Up * 2 + RV(0.3f), R(3, 6), 0.5f, R(1.6f, 3), new Color(Black, 0.55f), 0, 0.6f, 0.9f); }
         units.Dust(this, cp);
     }
+    public void Wehen(Vector3 p) => Add(p, new Vector3(R(2.2f, 4.2f), 0.12f, R(-1.4f, -0.4f)), R(4, 8), R(1.2f, 2.0f), R(3.5f, 6.5f), new Color(Dust, R(0.05f, 0.11f)), 0, 0.12f, 0.02f);
     public void Trail(Vector3 p, float k, bool exhaust) { if (exhaust) Add(p, new Vector3(R(-0.2f, 0.2f), 0.7f, R(-0.2f, 0.2f)), R(0.8f, 1.6f), 0.12f, 0.6f, new Color(0.12f, 0.12f, 0.125f, 0.22f + 0.2f * k), 0, 1.2f, 0.4f); else Add(p, new Vector3(R(-0.5f, 0.5f), R(0.3f, 0.8f), R(-0.5f, 0.5f)), R(1.2f, 2.8f), 0.35f, 0.9f + 1.1f * k, new Color(Dust, 0.12f + 0.22f * k), 0, 1.3f, 0.12f); if (dry && !exhaust && r.NextDouble() < 0.35 + 0.5 * k) Add(p + Vector3.Up * 0.2f, new Vector3(R(-0.5f, 0.5f), R(0.4f, 1.0f), R(-0.5f, 0.5f)), R(3, 6.5f), 0.7f, 2.2f + 2.6f * k, new Color(Dust, 0.10f + 0.15f * k), 0, 1.0f, 0.10f); }
 
     /// <summary>Wolken der Simulation (Nebel, Einschlagstaub, Brandrauch): stehen genau dort, wo sie die Sicht nehmen</summary>
