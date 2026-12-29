@@ -16,17 +16,17 @@ public partial class Ai
         var hq = w.Hq(Side);
         foreach (var c in own.Where(u => u.Def.Category == "trans").ToList())
         {
-            double foe = 1e9; foreach (var e in w.Units) if (e.Side == En && e.Visible[(int)Side]) foe = Math.Min(foe, Hyp(e.X - c.X, e.Y - c.Y));
+            if (InKolonne(c)) continue; double foe = 1e9; foreach (var e in w.Units) if (e.Side == En && e.Visible[(int)Side]) foe = Math.Min(foe, Hyp(e.X - c.X, e.Y - c.Y));
             if (trips.TryGetValue(c.Id, out var t))
             {
                 var u = c.Load.FirstOrDefault(q => q.Id == t.Unit);
-                if (u == null) { var o = w.Get(t.Unit); if (o == null || o.MountId != c.Id || w.Time - t.Since > 45) { if (o is { MountId: > 0 }) { o.MountId = 0; Go(o, t.Dest.X, t.Dest.Y); } trips.Remove(c.Id); } continue; }
+                if (u == null) { var o = w.Get(t.Unit); if (o == null || o.MountId != c.Id || w.Time - t.Since > 45) { if (o is { MountId: > 0 } && o.MountId == c.Id) { o.MountId = 0; Go(o, t.Dest.X, t.Dest.Y); } trips.Remove(c.Id); } continue; }
                 if (c.Unloading) continue; double left = Hyp(c.X - t.Dest.X, c.Y - t.Dest.Y); bool fire = w.Time - c.LastShotAt < 3;
-                if (left < 28 || foe < 380 || fire || c.Path.Count == 0 && w.Time - t.Since > 20 && c.V < 0.2) { w.OrderUnload(new[] { c }); trips.Remove(c.Id); after.Add((u, t, w.Time)); continue; }
+                if (left < 28 || foe < (V42 ? 380 : c.Armored ? 240 : 320) || fire || c.Path.Count == 0 && w.Time - t.Since > 20 && c.V < 0.2) { w.OrderUnload(new[] { c }); trips.Remove(c.Id); after.Add((u, t, w.Time)); continue; }
                 if (c.Path.Count == 0) w.OrderMove(new[] { c }, t.Dest.X, t.Dest.Y); continue;
             }
             if (c.Load.Count > 0) { w.OrderUnload(new[] { c }); continue; }
-            var best = foe < 440 ? null : own.Where(u => u.MountId == 0 && u.FollowId == 0 && u.State == US.Ok && !w.IsEngineer(u) && u.Path.Count > 0 && w.Time - u.LastShotAt > 20 && Hyp(u.X - c.X, u.Y - c.Y) < 170 && Rest(u) > 330 && w.CannotMount(u, c) == null && !u.Limbered).OrderBy(u => Hyp(u.X - c.X, u.Y - c.Y)).FirstOrDefault();
+            var best = foe < (V42 ? 440 : c.Armored ? 290 : 380) ? null : own.Where(u => u.MountId == 0 && u.FollowId == 0 && u.State == US.Ok && !w.IsEngineer(u) && u.Path.Count > 0 && w.Time - u.LastShotAt > 20 && Hyp(u.X - c.X, u.Y - c.Y) < 170 && Rest(u) > (V42 ? 330 : 260) && w.CannotMount(u, c) == null && !u.Limbered).OrderBy(u => Hyp(u.X - c.X, u.Y - c.Y)).FirstOrDefault();
             if (best != null) { var d = best.Path[^1]; var tr = new Trip { Unit = best.Id, Dest = d, Since = w.Time, Task = best.Ai.Task, Until = best.Ai.Until }; if (w.OrderMount(new[] { best }, c) > 0) { trips[c.Id] = tr; continue; } }
             if (c.Path.Count == 0 && (Hyp(c.X - hq.X, c.Y - hq.Y) > 190 || foe < 300)) { double a = w.Rng.Range(0, 6.28); w.OrderMove(new[] { c }, hq.X + Math.Cos(a) * 60, hq.Y + Math.Sin(a) * 60); c.Reverse = false; }
         }

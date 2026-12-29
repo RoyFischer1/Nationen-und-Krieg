@@ -192,8 +192,11 @@ public class MeshKit
         var map = new Dictionary<(Vector3, Vector3, Vector2), int>(); var V = new List<Vector3>(); var N = new List<Vector3>(); var C = new List<Color>(); var U = new List<Vector2>(); var ix = new int[v.Count]; for (int i = 0; i < v.Count; i++) { var key = (v[i], n[i], uv[i]); if (!map.TryGetValue(key, out int q)) { map[key] = q = V.Count; V.Add(v[i]); N.Add(n[i]); C.Add(c[i]); U.Add(uv[i]); } ix[i] = q; }
         var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max); arr[(int)Mesh.ArrayType.Vertex] = V.ToArray(); arr[(int)Mesh.ArrayType.Normal] = N.ToArray(); arr[(int)Mesh.ArrayType.Color] = C.ToArray(); arr[(int)Mesh.ArrayType.TexUV] = U.ToArray(); arr[(int)Mesh.ArrayType.Index] = ix; var m = new ArrayMesh(); m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr); m.SurfaceSetMaterial(0, mat); return Zweite(m);
     }
+    /// <summary>gesetzt, solange ein lackiertes Gerät gebaut wird: Flächen in diesem Ton gelten als Lack und nehmen den Tarnanstrich an</summary>
+    public static Color? Lack;
     public ArrayMesh Build(Material mat)
     {
+        if (Lack is Color la) for (int i = 0; i < c.Count; i++) uv[i] = Tarnung.Uv(c[i], la);
         if (Weld && v.Count > 0) return BuildWelded(mat);
         var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max);
         arr[(int)Mesh.ArrayType.Vertex] = v.ToArray(); arr[(int)Mesh.ArrayType.Normal] = n.ToArray();

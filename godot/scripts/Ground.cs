@@ -254,7 +254,7 @@ public partial class Ground : Node3D
     void Fences()
     {
         if (fenceRev == M.BarrierRev) return; fenceRev = M.BarrierRev; Hedges(); loose.Clear(); boards.Clear(); var full = new List<Transform3D>(); var ff = new List<Transform3D>(); var fw = new List<Transform3D>();
-        foreach (var b in M.Barriers) { if (b.Kind == "wall") Parts(b, 2, full, true); else if (b.Kind == "fence") Parts(b, 2.5, ff, false); else if (b.Kind == "wire") fw.AddRange(Along(b, 2)); } wires.Multimesh = MM(wireMesh ??= ThingMeshes.Wire(), fw); if (wires.GetParent() == null) AddChild(wires); walls.Multimesh = MM(wallMesh, full); fences.Multimesh = MM(fenceMesh, ff); foreach (var f in M.Flattened) if (f.Kind == "wall") Rubble(f); else if (f.Kind == "fence") Splinters(f); loose.Push(); boards.Push();
+        if (Dry) Lehmmauern(); else Pfeiler(full); foreach (var b in M.Barriers) { if (b.Kind == "wall") { if (!Dry) Parts(b, 2, full, true); } else if (b.Kind == "fence") Parts(b, 2.5, ff, false); else if (b.Kind == "wire") fw.AddRange(Along(b, 2)); } wires.Multimesh = MM(wireMesh ??= ThingMeshes.Wire(), fw); if (wires.GetParent() == null) AddChild(wires); walls.Multimesh = MM(wallMesh, full); fences.Multimesh = MM(fenceMesh, ff); foreach (var f in M.Flattened) if (f.Kind == "wall") Rubble(f); else if (f.Kind == "fence") Splinters(f); loose.Push(); boards.Push();
     }
     static Barrier Line(Flat f) => new() { X0 = f.X0, Y0 = f.Y0, X1 = f.X1, Y1 = f.Y1, OX = f.OX, OY = f.OY, OL = f.OL <= 0 ? -1 : f.OL };
     /// <summary>Lage eines Stücks auf seiner ursprünglichen Linie: a bis b in Metern ab Anfang</summary>

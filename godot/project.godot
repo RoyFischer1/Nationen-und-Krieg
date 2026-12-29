@@ -30,3 +30,7 @@ wueste={
 "type": "float",
 "value": 0.0
 }
+sonne={
+"type": "vec3",
+"value": Vector3(0.5, 0.6, 0.5)
+}

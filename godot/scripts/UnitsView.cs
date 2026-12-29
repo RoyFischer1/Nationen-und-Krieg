@@ -64,8 +64,8 @@ public partial class UnitsView : Node3D
     static readonly int[] Mix = { 0, 4, 1, 2, 5, 0, 1, 4, 2, 0, 5, 1 };
     static string Art(UnitDef d, string k, int i) { if (i < 0) return ""; if (Outfit.Arten(k) == 1) return Outfit.Two(k) && i % 3 == 1 ? "#1" : ""; int n = i == 0 && d.Strength >= 6 && d.Category is "inf" or "sup" or "at" or "art" ? 3 : Mix[(i + d.Id.Length) % Mix.Length]; return n == 0 ? "" : "#" + n; }
     /// <summary>Bedienung: auf den italienischen Autocannoni sitzen Artilleristen in Graugrün, keine Panzerleute</summary>
-    string CrewOf(Unit u) => u.Def.Id.StartsWith("it_ac") ? "it" : CrewKit(u.Side == Nation.DE);
-    string CrewKit(bool de) => w.Army(de ? Nation.DE : Nation.PL) switch { Country.FR => "fr_pz", Country.UK => "pl_ukpz", Country.IT => "it_pz", _ => null } is { } ck ? ck : de ? "de_pz" : w.Year == 1941 ? "pl_ukpz" : "pl_pz";
+    string CrewOf(Unit u) => u.Def.Id.StartsWith("it_ac") ? "it" : CrewKit(u.Def.Country, u.Side == Nation.DE);
+    string CrewKit(bool de) => CrewKit(w.Army(de ? Nation.DE : Nation.PL), de); string CrewKit(Country land, bool de) => land switch { Country.FR => "fr_pz", Country.UK => "pl_ukpz", Country.IT => "it_pz", _ => null } is { } ck ? ck : de ? "de_pz" : w.Year == 1941 ? "pl_ukpz" : "pl_pz";
     /// <summary>Körper und Waffe sind zwei Netze mit derselben Haltung</summary>
     void Fig_(string kit, string wpn, in Transform3D t, int fa, int fb, float bl, float tint)
     {

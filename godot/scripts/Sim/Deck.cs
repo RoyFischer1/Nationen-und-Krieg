@@ -25,7 +25,7 @@ public partial class World
     /// <summary>beim Hauptquartier oder in einem eigenen Ort steigen neue Männer auf</summary>
     void DeckRefill(Unit u)
     {
-        if (u.DeckLost == 0 || u.Moving || Time < u.RefillAt || Time - u.LastShotAt < 20) return; var hq = Hq(u.Side); var st = S(u.Side); if (st.Men < 1 || st.Points < 2) return; bool near = Hyp(u.X - hq.X, u.Y - hq.Y) < 150; foreach (var z in Map.Zones) if (z.Owner == u.Side && Hyp(u.X - z.Site.X, u.Y - z.Site.Y) < 80) near = true; if (!near) return;
+        if (u.DeckLost == 0 || u.Moving || Time < u.RefillAt || Time - u.LastShotAt < 20) return; var hq = Heim(u); var st = S(u.Side); if (st.Men < 1 || st.Points < 2) return; bool near = Hyp(u.X - hq.X, u.Y - hq.Y) < 150; foreach (var z in Map.Zones) if (z.Owner == u.Side && Hyp(u.X - z.Site.X, u.Y - z.Site.Y) < 80) near = true; if (!near) return;
         u.DeckLost--; st.Men -= 1; st.Pay("ersatz", 2); u.RefillAt = Time + 8;
     }
 }

@@ -12,11 +12,43 @@ float vn(vec3 p) {
 uniform float dust_height = 1.0;
 uniform float dust = 0.6;
 uniform float low = 1.0;
+// Anstrich (siehe Tarnung.cs) und Ruhelage des Teils am Fahrzeug, w = Massstab des Musters
+instance uniform int tarn = 0;
+instance uniform vec4 lage = vec4(0.0, 0.0, 0.0, 1.0);
+vec3 g33(vec3 p) { p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.xxy + p.yxx) * p.zyx) * 2.0 - 1.0; }
+// glattes Richtungsrauschen: runde, geschlossene Flecken statt kantiger Felder
+float gn(vec3 p) { vec3 i = floor(p), f = fract(p), u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0); float r[8]; for (int k = 0; k < 8; k++) { vec3 o = vec3(float(k & 1), float((k >> 1) & 1), float((k >> 2) & 1)); r[k] = dot(g33(i + o), f - o); } return mix(mix(mix(r[0], r[1], u.x), mix(r[2], r[3], u.x), u.y), mix(mix(r[4], r[5], u.x), mix(r[6], r[7], u.x), u.y), u.z); }
+float fleck(vec3 p) { return gn(p) + 0.30 * gn(p * 2.3 + 7.0); }
+float kante(float v, float weich) { float w = max(weich, fwidth(v) * 0.75); return smoothstep(-w, w, v); }
+// Trennlinie gleicher Breite b (m) um v = 0
+float linie(float v, float b, float px) { float m = abs(v) / max(fwidth(v), 1e-5) * px, w = px * 0.8; return 1.0 - smoothstep(b - w, b + w, m); }
+vec3 anstrich(int t, vec3 c0, vec3 q, float px) {
+	bool nur = t >= 100; if (nur) t -= 100;
+	if (t == 1) return mix(c0, vec3(0.078, 0.053, 0.037), nur ? 0.0 : kante(fleck(q * vec3(0.62, 0.95, 0.75) + 3.0) - 0.045, 0.035));
+	if (t == 3) return mix(vec3(0.300, 0.190, 0.082), vec3(0.135, 0.125, 0.074), nur ? 0.0 : kante(fleck(q * vec3(0.60, 0.95, 0.75) + 11.0) - 0.070, 0.030));
+	if (t == 4) { vec3 g = vec3(0.095, 0.098, 0.044); if (nur) return g; float a = fleck(q * vec3(0.55, 1.35, 0.60) + 5.0), b = fleck(q * vec3(0.55, 1.35, 0.60) + 23.0); return mix(mix(g, vec3(0.330, 0.262, 0.148), kante(a - 0.055, 0.022)), vec3(0.108, 0.060, 0.032), kante(b - 0.120, 0.022)); }
+	if (t == 5 || t == 7) { vec3 g = vec3(0.082, 0.098, 0.044); if (nur) return g; float a = fleck(q * vec3(0.72, 0.85, 0.72) + 2.0), b = fleck(q * vec3(0.72, 0.85, 0.72) + 31.0); vec3 c = mix(mix(g, vec3(0.300, 0.205, 0.088), kante(a - 0.050, 0.004)), vec3(0.118, 0.062, 0.031), kante(b - 0.105, 0.004)); if (t == 5) { float l = max(linie(a - 0.050, 0.017, px) * (1.0 - kante(b - 0.105, 0.004)), linie(b - 0.105, 0.017, px)); c = mix(c, vec3(0.012, 0.012, 0.010), l); } return c; }
+	if (t == 6) return mix(vec3(0.085, 0.100, 0.046), vec3(0.115, 0.064, 0.034), nur ? 0.0 : kante(fleck(q * 0.62 + 9.0) - 0.075, 0.006));
+	if (t == 8) { vec3 g = vec3(0.122, 0.112, 0.054); if (nur) return g; float s = sin(q.x * 2.15 + q.y * 1.7 - q.z * 0.55 + 1.7 * gn(q * 0.75 + 4.0) + 0.6) + 0.55 * gn(q * 1.1 + 15.0); return mix(g, vec3(0.040, 0.053, 0.031), kante(s - 0.22, 0.010)); }
+	if (t == 9) { // Caunter: gerade, schräg gegeneinander laufende Bänder, scharf abgesetzt
+		vec3 st = vec3(0.475, 0.390, 0.232), si = vec3(0.262, 0.300, 0.225), sf = vec3(0.092, 0.116, 0.088); if (nur) return st; float x = q.x + 0.10 * abs(q.z), y = q.y; float grau = kante(x + 0.35 * y + 2.10, 0.003) * kante(-(x - 0.15 * y + 1.15), 0.003), schief = kante(x - 0.55 * y + 1.05, 0.003) * kante(-(x - 0.25 * y - 0.08), 0.003), vorn = kante(x + 0.50 * y - 1.72, 0.003), bug = kante(x - 0.40 * y - 1.58, 0.003); return mix(mix(mix(mix(st, si, grau), sf, schief), si, vorn), sf, bug); }
+	if (t == 10) return mix(vec3(0.440, 0.300, 0.140), vec3(0.058, 0.060, 0.057), nur ? 0.0 : kante(fleck(q * vec3(0.78, 0.95, 0.85) + 17.0) - 0.085, 0.010));
+	if (t == 11) return vec3(0.405, 0.292, 0.142);
+	if (t == 12) return mix(vec3(0.405, 0.292, 0.142), vec3(0.098, 0.110, 0.055), nur ? 0.0 : kante(gn(q * vec3(2.3, 3.0, 2.3) + 6.0) + 0.25 * gn(q * 6.0) - 0.10, 0.030));
+	if (t == 13) { vec3 g = vec3(0.330, 0.240, 0.120); if (nur) return g; float a = fleck(q * vec3(1.7, 2.1, 1.7) + 3.0), b = fleck(q * vec3(1.9, 2.3, 1.9) + 27.0); return mix(mix(g, vec3(0.078, 0.095, 0.042), kante(a - 0.010, 0.020)), vec3(0.135, 0.058, 0.030), kante(b - 0.135, 0.020)); }
+	if (t == 14) return vec3(0.128, 0.134, 0.098);
+	if (t == 15) return vec3(0.440, 0.350, 0.200);
+	if (t == 16) return vec3(0.290, 0.190, 0.086);
+	if (t == 17) return vec3(0.122, 0.112, 0.054);
+	if (t == 18) return vec3(0.085, 0.100, 0.046);
+	return c0;
+}
 void vertex() { lp = VERTEX; ln = NORMAL; }
 void fragment() {
 	float near = 1.0 - smoothstep(14.0, 45.0, length(VERTEX));
 	float big = vn(lp * 2.3), mid = vn(lp * 9.0), fine = vn(lp * 46.0), n = big * 0.45 + mid * 0.33 + fine * 0.22;
-	vec3 base = COLOR.rgb * (0.80 + 0.40 * n);
+	vec3 grund = COLOR.rgb; if (tarn > 0 && UV.x > 0.5) { vec3 fw = fwidth(lp); vec3 c0 = COLOR.rgb / max(UV.y, 0.05); grund = mix(COLOR.rgb, anstrich(tarn, c0, (lp + lage.xyz) * lage.w, (fw.x + fw.y + fw.z) * 0.6 * lage.w) * UV.y, smoothstep(0.5, 0.9, UV.x)); }
+	vec3 base = grund * (0.84 + 0.32 * n);
 	// senkrechte Laufspuren, ausgeblichene Oberseiten
 	float streak = vn(vec3(lp.x * 26.0, lp.y * 1.6, lp.z * 26.0)); base *= 1.0 - 0.18 * smoothstep(0.55, 0.85, streak) * (1.0 - abs(ln.y)); base = mix(base, base * 1.18 + 0.008, smoothstep(0.5, 1.0, ln.y) * 0.6);
 	float d = clamp(1.0 - lp.y / dust_height, 0.0, 1.0) * dust * low; d = clamp(d * (0.35 + 1.3 * n), 0.0, 0.85);

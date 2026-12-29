@@ -13,7 +13,7 @@ namespace NationenUndKrieg.Sim;
 public partial class Ai
 {
     /// <summary>Stand 0.39, nur zum Vergleich in den Testgefechten</summary>
-    public bool V39; bool Klug => Neu && !V39;
+    public bool V39; /** Stand 0.42: ohne mechanisierte Kolonnen */ public bool V42; bool Klug => Neu && !V39;
     class Sicht { public double X, Y, V, T, Dick, Ap; public bool Arm; }
     class Ziel { public Zone Z = null!; public double Need, Arm, Dick, Gun, Score, Laune, LauneT = -1e9, Peak, Start = -1, Cool; }
     readonly Dictionary<int, Sicht> known = new(); readonly Dictionary<string, double> scouted = new(); readonly Dictionary<string, Ziel> ziele = new(); readonly Dictionary<int, double> salve = new(); double planAt, zuletzt, mut = 0.5, mine, foe; string schwer = "";
@@ -181,7 +181,7 @@ public partial class Ai
     /// <summary>Einkauf nach Lage: Sturmtruppen und Panzer für den Angriff, Pak nach dem Anteil gegnerischer Panzer, Unterstützung, solange genug Schützen da sind</summary>
     Dictionary<string, double> Bedarf()
     {
-        double all = 1, arm = 0, gun = 0; foreach (var s in known.Values) { double v = s.V * Math.Max(0.3, Alt(s)); all += v; if (s.Arm) arm += v; else if (s.Ap > 25) gun += v; } double pa = Math.Min(0.6, arm / all), pg = Math.Min(0.4, gun / all); return new() { ["inf"] = 0.46, ["sup"] = 0.13, ["at"] = 0.05 + 0.16 * pa, ["recon"] = 0.04, ["tank"] = 0.24 - 0.22 * pg, ["art"] = 0.07 + 0.08 * pg, ["log"] = 0, ["fuehr"] = 0.02, ["trans"] = 0.05 };
+        double all = 1, arm = 0, gun = 0; foreach (var s in known.Values) { double v = s.V * Math.Max(0.3, Alt(s)); all += v; if (s.Arm) arm += v; else if (s.Ap > 25) gun += v; } double pa = Math.Min(0.6, arm / all), pg = Math.Min(0.4, gun / all); return new() { ["inf"] = 0.46, ["sup"] = 0.13, ["at"] = 0.05 + 0.16 * pa, ["recon"] = 0.04, ["tank"] = 0.24 - 0.22 * pg, ["art"] = 0.07 + 0.08 * pg, ["log"] = 0, ["fuehr"] = 0.02, ["trans"] = V42 ? 0.05 : 0.08 };
     }
     /// <summary>Aufklärung: dorthin schauen, wo das Lagebild am ältesten ist, am ehesten beim Angriffsziel</summary>
     bool Spaehen(Unit u)

@@ -15,7 +15,7 @@ public partial class Game : Node3D
     public const double Tick = 0.05; public readonly GameConfig Cfg; public World W = null!; public Ground G = null!; public UnitsView View = null!; public Effects Fx = null!; public Umgebung Umwelt = null!; public Buildings Houses = null!; public Sound Snd = null!; public RangeView Range = null!; public bool ShowRange = true; public RtsCamera Cam = new(); public Hud Ui = null!; readonly List<Ai> ais = new(); double acc; public double Speed = 1; public bool Paused; public Action OnMenu = () => { }; public Action<GameConfig> OnAgain = _ => { };
     public Mode Mode; public string BuildKind = ""; public readonly HashSet<int> Sel; Vector2? boxFrom, rFrom; Vector3? rWorld, lWorld; ulong lastClick, lastR; public Rect2? Box; public bool Follow; readonly HashSet<int>[] groups = Enumerable.Range(0, 10).Select(_ => new HashSet<int>()).ToArray(); int lastGroup = -1; ulong lastGroupT; public Vector3? Mouse3; public bool Direct; double directT; public bool Manual;
 
-    public Game(GameConfig c) { Cfg = c; Sel = null!; Data_(); Collide.E = 1.1; W = new World(c.Seed, c.Player, c.Map); foreach (var n in World.Both) if (W.S(n).Ai) ais.Add(new Ai(W, n)); foreach (var a in ais) a.Deploy(); G = new Ground(W.Map); View = new UnitsView(W, G); Sel = View.Selected; Snd = new Sound(); Fx = new Effects(W, G, View, Snd) { Cam = Cam }; Houses = new Buildings(W, G); View.Spaten = Fx.Schaufel; if (c.Player == null) W.StartBattle(); }
+    public Game(GameConfig c) { Cfg = c; Sel = null!; Data_(); Collide.E = 1.1; W = new World(c.Seed, c.Player, c.Map); foreach (var n in World.Both) { if (W.S(n).Ai) ais.Add(new Ai(W, n)); if (W.Zwei) ais.Add(new Ai(W, n, 1)); } foreach (var a in ais) a.Deploy(); G = new Ground(W.Map); View = new UnitsView(W, G); Sel = View.Selected; Snd = new Sound(); Fx = new Effects(W, G, View, Snd) { Cam = Cam }; Houses = new Buildings(W, G); View.Spaten = Fx.Schaufel; if (c.Player == null) W.StartBattle(); }
     public static void Data_() => Sim.Data.Load(FileAccess.GetFileAsString("res://data/units1939.json"));
 
     public override void _Ready()
@@ -27,10 +27,10 @@ public partial class Game : Node3D
     /// <summary>Regie im Zuschauermodus: Kamera geht dorthin, wo gerade gekämpft wird</summary>
     void Director(double dt) { directT -= dt; if (directT > 0) return; directT = 9; var hot = W.Units.Where(u => W.Time - u.LastFired < 6).ToList(); var t = hot.Count > 0 ? hot[(int)(GD.Randi() % (uint)hot.Count)] : W.Units.Count > 0 ? W.Units[(int)(GD.Randi() % (uint)W.Units.Count)] : null; if (t != null) { directP = new Vector3((float)t.X, 0, (float)t.Y); Cam.WantDist = (float)GD.RandRange(28, 95); } }
 
-    public List<Unit> Selected() => Sel.Select(W.Get).Where(u => u != null).ToList()!; public bool Own(Unit u) => (W.Player == null || u.Side == W.Player) && u.Lorry == null; bool Foe(Unit u) => W.Player != null && u.Side != W.Player;
+    public List<Unit> Selected() => Sel.Select(W.Get).Where(u => u != null).ToList()!; public bool Own(Unit u) => (W.Player == null || u.Side == W.Player && u.Kdr == 0) && u.Lorry == null; /** Truppe des verbündeten Kommandeurs (2 gegen 2) */ public bool Partner(Unit u) => W.Player != null && u.Side == W.Player && u.Kdr == 1; bool Foe(Unit u) => W.Player != null && u.Side != W.Player;
     /// <summary>KI übernimmt oder gibt die eigene Seite wieder her</summary>
-    public void SetAuto(Nation n, bool on) { W.S(n).Ai = on; ais.RemoveAll(a => a.Side == n); if (on) { foreach (var u in W.Units) if (u.Side == n) { u.Ai.Task = ""; u.Queue.Clear(); } ais.Add(new Ai(W, n)); } }
-    public bool IsAuto(Nation n) => ais.Any(a => a.Side == n);
+    public void SetAuto(Nation n, bool on) { W.S(n).Ai = on; ais.RemoveAll(a => a.Side == n && a.Kdr == 0); if (on) { foreach (var u in W.Units) if (u.Side == n && u.Kdr == 0) { u.Ai.Task = ""; u.Queue.Clear(); } ais.Add(new Ai(W, n)); } }
+    public bool IsAuto(Nation n) => ais.Any(a => a.Side == n && a.Kdr == 0);
     public void Step(double dt) { foreach (var a in ais) a.Tick(dt); W.Step(dt); }
 
     public override void _Process(double delta) { if (!Manual) Frame(Math.Min(delta, 0.1)); }
@@ -89,7 +89,7 @@ public partial class Game : Node3D
     }
     bool InRect(Unit u, Rect2 r) { bool T(double x, double y) { var p = new Vector3((float)x, G.H((float)x, (float)y) + 0.8f, (float)y); return !Cam.IsPositionBehind(p) && r.HasPoint(Cam.UnprojectPosition(p)); } return T(u.X, u.Y) || u.Men.Any(s => s.State == SS.Ok && T(s.X, s.Y)); }
     /// <summary>Einheiten, denen der Spieler befehlen darf; im Zuschauermodus alle, solange die KI diese Seite nicht führt</summary>
-    List<Unit> Orderable() => Selected().Where(u => u.Side == W.Player || W.Player == null && !IsAuto(u.Side)).ToList();
+    List<Unit> Orderable() => Selected().Where(u => u.Side == W.Player && u.Kdr == 0 || W.Player == null && !IsAuto(u.Side)).ToList();
     void ModeClick(Vector3 p, bool keep)
     {
         var l = Orderable(); bool ok = true; if (Mode == Mode.Fire) W.OrderFire(l, p.X, p.Z); if (Mode == Mode.Base) { var z = ZoneAt(p); var why = z == null ? "nur innerhalb eines Orts" : W.CannotPlaceBase(l.FirstOrDefault()?.Side ?? Nation.DE, z, p.X, p.Z); ok = z != null && W.OrderBuildBase(l, z, new Pt(p.X, p.Z)); if (!ok) Ui.Say(why ?? "hier nicht möglich"); }

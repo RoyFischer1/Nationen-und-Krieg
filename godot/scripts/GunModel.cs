@@ -16,10 +16,11 @@ public partial class GunModel : Node3D
 
     public GunModel(string id, string? form = null)
     {
-        if (!plans.TryGetValue(id, out p!)) plans[id] = p = Make(form is { Length: > 0 } ? form : id, id); AddChild(up); up.AddChild(new MeshInstance3D { Mesh = p.Fixed }); up.AddChild(Mount); if (p.Shield != null) Mount.AddChild(new MeshInstance3D { Mesh = p.Shield }); Barrel.Position = P(0, 0, p.H); Mount.AddChild(Barrel); Barrel.AddChild(Slide); Slide.AddChild(new MeshInstance3D { Mesh = p.Barrel });
+        if (!plans.TryGetValue(id, out p!)) { var (lr, lg, lb) = Armies.Paint(id); MeshKit.Lack = new Color(lr, lg, lb); plans[id] = p = Make(form is { Length: > 0 } ? form : id, id); MeshKit.Lack = null; } AddChild(up); up.AddChild(new MeshInstance3D { Mesh = p.Fixed }); up.AddChild(Mount); if (p.Shield != null) Mount.AddChild(new MeshInstance3D { Mesh = p.Shield }); Barrel.Position = P(0, 0, p.H); Mount.AddChild(Barrel); Barrel.AddChild(Slide); Slide.AddChild(new MeshInstance3D { Mesh = p.Barrel });
         if (p.Cross) foreach (int s in new[] { -1, 1 }) { var n = new Node3D { Position = P(0, s * 0.22, p.Wr * 0.42), Rotation = new Vector3(0, s > 0 ? 0 : Mathf.Pi, 0) }; n.AddChild(new MeshInstance3D { Mesh = p.Side }); up.AddChild(n); legs.Add(n); }
         if (p.Trail != null) foreach (int s in p.Split ? new[] { -1, 1 } : new[] { 0 }) { var n = new MeshInstance3D { Mesh = p.Trail, Position = P(p.TrailX, s * 0.16, p.Wr) }; n.SetMeta("s", s); AddChild(n); trails.Add(n); }
         if (p.Wheel != null) foreach (double wx in p.Cross ? new[] { -p.TrailLen * 0.72, p.TrailLen * 0.72 } : new[] { 0.0 }) foreach (int s in new[] { -1, 1 }) { var n = new MeshInstance3D { Mesh = p.Wheel, Position = P(wx, s * p.Wy, p.Wr) }; AddChild(n); wheels.Add(n); } if (p.Axle != null) AddChild(axles = new MeshInstance3D { Mesh = p.Axle }); Set(0, 0.05f, 0, 1, 0);
+        Tarnung.Anlegen(this, Tarnung.Geschuetz(id), 2.2f);
     }
     /// <summary>yaw = Seite gegen die Lafette, el = Erhöhung, spread = Holme 0 zu, 1 gespreizt, rec = Rücklauf in m</summary>
     public void Set(float yaw, float el, float rec, float spread, float dist, float lift = 0)

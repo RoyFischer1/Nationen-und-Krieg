@@ -320,6 +320,8 @@ public static class Men
         if (hit) { w.Casualty(t, s); t.Supp += supp; } else t.Supp += supp * 0.5; return (hit, s.X, s.Y);
     }
 
+    /// <summary>dicht neben dem Loch oder Graben: die Erdwand fängt das meiste ab, erst ein Einschlag im Graben selbst trifft voll</summary>
+    static double Schirm(World w, Soldier s, double x, double y, double d, double kern) { double h = w.HeShield(s, x, y); return h > 0.3 || d < 0.7 ? 1 : Math.Max(h, 0.42 * (1 - 0.6 * (d - 0.7) / Math.Max(0.1, kern - 0.7))); }
     public static void Blast(World w, double x, double y, Weapon wp, Nation side, int direct = 0)
     {
         double aoe = Or(wp.Aoe, 8), center = Math.Min(0.9, 0.15 + wp.He * 0.1); var rng = w.Rng;
@@ -335,7 +337,7 @@ public static class Men
                     if (dist > 0.8) { double ang = d > 0.2 ? Math.Atan2(s.Y - y, s.X - x) : rng.Range(0, Math.PI * 2); Fly(s, w.Time, 0.35 + dist * 0.07); s.X = Math.Max(1, Math.Min(w.Map.Width - 1, s.X + Math.Cos(ang) * dist)); s.Y = Math.Max(1, Math.Min(w.Map.Height - 1, s.Y + Math.Sin(ang) * dist)); s.Face = ang; Release(w, s); s.Prone = true; s.Daze = w.Time + 1.5 + k * 3.5; }
                     else if (k > 0.2) s.Daze = w.Time + 0.8 + k * 2;
                 }
-                if (d > aoe && s.Id != direct) continue; double p; if (w.Realistic) p = s.Id == direct ? 0.97 : d < aoe * 0.13 + 0.4 ? 0.95 : 0.95 * Math.Min(1, 0.5 + wp.He * 0.24) * Math.Pow(1 - d / aoe, 1.15) * w.HeShield(s, x, y); else { p = s.Id == direct ? 0.85 : center * Math.Pow(1 - d / aoe, 1.2); p *= Exposure(w, s, x, y).he; }
+                if (d > aoe && s.Id != direct) continue; double p; if (w.Realistic) p = s.Id == direct ? 0.97 : d < aoe * 0.13 + 0.4 ? 0.95 * Schirm(w, s, x, y, d, aoe * 0.13 + 0.4) : 0.95 * Math.Min(1, 0.5 + wp.He * 0.24) * Math.Pow(1 - d / aoe, 1.15) * w.HeShield(s, x, y); else { p = s.Id == direct ? 0.85 : center * Math.Pow(1 - d / aoe, 1.2); p *= Exposure(w, s, x, y).he; }
                 if (s.State == SS.Ok && rng.Next() < p) w.Casualty(u, s); else if (s.State != SS.Ok && rng.Next() < p * 0.5) w.SoldierDies(u, s);
             }
             if (near > 0) { u.Supp += wp.Supp * near * (1 - 0.3 * u.CoverRatio); u.LastShotAt = w.Time; }

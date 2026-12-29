@@ -104,7 +104,7 @@ public partial class World
     void Kill(Unit u)
     {
         u.Dead = true; if (Realistic && u.HitBy != null) By = u.HitBy; if (Realistic && Collide.IsVehicle(u) && (u.HitBy ?? By) is { } killer && killer.Side != u.Side) { killer.KillVeh++; S(killer.Side).KillVeh++; } OnKilled?.Invoke(u); if (Realistic) { if (Collide.IsVehicle(u)) S(u.Side).LostVeh++; else if (u.Def.Mobility == "towed") S(u.Side).LostGuns++; } if (u.Lorry != null) { S(u.Side).Morale -= 0.5; if (u.Side == Player) Log("Nachschublastwagen verloren!", u.Side); return; }
-        if (u.Load.Count > 0) Unload(u, true); if (u.Armored) S(u.Side).Morale -= Rules.VehicleLoss * (u.Def.Category == "trans" ? 0.35 : 1); foreach (var s in u.Men) if (s.State is SS.Wounded or SS.Stable) AddBody(u, s); S(u.Side).Lost += u.Def.Cost; S(Enemy(u.Side)).Destroyed += u.Def.Cost;
+        if (u.Load.Count > 0) Unload(u, true); if (u.Armored) S(u.Side).Morale -= MoralK * Rules.VehicleLoss * (u.Def.Category == "trans" ? 0.35 : 1); foreach (var s in u.Men) if (s.State is SS.Wounded or SS.Stable) AddBody(u, s); S(u.Side).Lost += u.Def.Cost; S(Enemy(u.Side)).Destroyed += u.Def.Cost;
         if (u.Armored)
         {
             int cnt = Units.Count; BailOut(u); bool boomed = Units.Count == cnt; AddFx(new Fx { Kind = "wreck", X0 = u.X, Y0 = u.Y, X1 = u.X, Y1 = u.Y, T0 = Time, Dur = 1e9, R = 10, Hit = true, Side = u.Side, DefId = u.Def.Id, Heading = u.Heading, UnitId = u.Id, Z0 = boomed ? 1 : 0 }); if (Realistic) { Hulks.Add(new Hulk { X = u.X, Y = u.Y, A = u.Heading, B = HullOf(u.Def) }); Nav?.AddSolid(u.X, u.Y, u.Def.Look.Wid.GetValueOrDefault(2) / 2 + 0.4); }
@@ -116,10 +116,10 @@ public partial class World
     void BailOut(Unit u)
     {
         double crew = Or(u.Def.Crew, 3); int n = Rng.Next() < 0.35 ? 0 : (int)Math.Max(0, Math.Min(crew, M.Round(crew * Rng.Range(0.3, 0.9)))); if (n == 0) return; var c = Spawn(LogDef(u.Side, true), u.Side, u.X - Math.Cos(u.Heading) * 4, u.Y - Math.Sin(u.Heading) * 4);
-        c.Men = c.Men.Take(n).ToList(); c.Strength = n; c.Supp = 70; SetPath(c, Hq(u.Side)); c.Order = OT.Move; if (u.Side == Player) Log($"{u.Def.Short}: {n} Mann der Besatzung ausgestiegen.", u.Side);
+        c.Men = c.Men.Take(n).ToList(); c.Strength = n; c.Supp = 70; SetPath(c, Heim(u)); c.Order = OT.Move; if (u.Side == Player) Log($"{u.Def.Short}: {n} Mann der Besatzung ausgestiegen.", u.Side);
     }
     static bool IsBailed(Unit u) => u.Def.Category == "log" && u.Def.Look.Kind != "truck";
-    void Crews() { foreach (var u in Units) { if (u.Dead || !IsBailed(u)) continue; var hq = Hq(u.Side); if (Hyp(u.X - hq.X, u.Y - hq.Y) < 45) { S(u.Side).Men += u.Men.Count(Men.Able); u.Dead = true; } else if (u.Path.Count == 0 && u.State != US.Routed && Time >= u.RepathAt) { u.RepathAt = Time + 5; SetPath(u, hq); u.Order = OT.Move; } } }
+    void Crews() { foreach (var u in Units) { if (u.Dead || !IsBailed(u)) continue; var hq = Heim(u); if (Hyp(u.X - hq.X, u.Y - hq.Y) < 45) { S(u.Side).Men += u.Men.Count(Men.Able); u.Dead = true; } else if (u.Path.Count == 0 && u.State != US.Routed && Time >= u.RepathAt) { u.RepathAt = Time + 5; SetPath(u, hq); u.Order = OT.Move; } } }
     void TankFear()
     {
         foreach (var u in Units)
@@ -136,7 +136,7 @@ public partial class World
         u.Strength = u.Men.Count(Men.Able);
     }
     void FreeCover(Soldier s) { if (s.Cover < 0) return; var c = Cover.Points[s.Cover]; if (c.Occ == s.Id) c.Occ = 0; s.Cover = -1; }
-    public void SoldierDies(Unit u, Soldier s) { s.State = SS.Dead; FreeCover(s); AddBody(u, s); S(u.Side).Morale -= Rules.ManLoss; u.Supp += 10; foreach (var o in Units) if (o != u && o.Side == u.Side && Hyp(o.X - u.X, o.Y - u.Y) < 40) o.Supp += 3; u.Strength = u.Men.Count(Men.Able); }
+    public void SoldierDies(Unit u, Soldier s) { s.State = SS.Dead; FreeCover(s); AddBody(u, s); S(u.Side).Morale -= MoralK * Rules.ManLoss; u.Supp += 10; foreach (var o in Units) if (o != u && o.Side == u.Side && Hyp(o.X - u.X, o.Y - u.Y) < 40) o.Supp += 3; u.Strength = u.Men.Count(Men.Able); }
     void AddBody(Unit u, Soldier s) { AddFx(new Fx { Kind = "body", X0 = s.X, Y0 = s.Y, X1 = s.HasFly && Time - s.FlyT < 0.1 ? s.FlyX : s.X - s.KX * 0.5, Y1 = s.HasFly && Time - s.FlyT < 0.1 ? s.FlyY : s.Y - s.KY * 0.5, T0 = Time, Dur = 1200, R = 1, Side = u.Side, Heading = s.Face + Rng.Range(-1, 1), DefId = u.Def.Id, Z0 = s.HasFly && Time - s.FlyT < 0.1 ? s.FlyDur : 0, Z1 = s.State == SS.Dead && !s.Prone ? 1 : 0 }); if (++bodies > 500) { int i = FxList.FindIndex(f => f.Kind == "body"); if (i >= 0) FxList.RemoveAt(i); bodies--; } }
 
     // ------------------------------------------------------------ Sicht und Ziele
@@ -192,7 +192,7 @@ public partial class World
     {
         u.Supp = Math.Max(0, u.Supp - (Time - u.LastShotAt > 5 ? 7 : 1.5) * (Led(u) ? 1.5 : 1) * dt); if (u.Armored) u.Supp = Math.Min(u.Supp, Rules.Routed - 1);
         if (u.State == US.Routed) { if (u.Supp < Rules.Rallied) { u.State = US.Ok; u.Path = new(); u.Order = OT.None; if (u.Side == Player) Log($"{u.Def.Short} hat sich wieder gesammelt.", u.Side); } return; }
-        if (u.Supp >= Rules.Routed) { Shout(u, "retreat"); u.State = US.Routed; u.Order = OT.None; ClearExtras(u); var home = Hq(u.Side); double dx = home.X - u.X, dy = home.Y - u.Y, l = Or(Hyp(dx, dy), 1); SetPath(u, u.X + dx / l * Math.Min(l, 350), u.Y + dy / l * Math.Min(l, 350)); if (u.Side == Player) Log($"{u.Def.Short} weicht zurück!", u.Side); return; }
+        if (u.Supp >= Rules.Routed) { Shout(u, "retreat"); u.State = US.Routed; u.Order = OT.None; ClearExtras(u); var home = Heim(u); double dx = home.X - u.X, dy = home.Y - u.Y, l = Or(Hyp(dx, dy), 1); SetPath(u, u.X + dx / l * Math.Min(l, 350), u.Y + dy / l * Math.Min(l, 350)); if (u.Side == Player) Log($"{u.Def.Short} weicht zurück!", u.Side); return; }
         var ns = u.Supp >= Rules.Pinned ? US.Pinned : US.Ok; if (ns == US.Pinned && u.State == US.Ok) Shout(u, "cover"); u.State = ns;
     }
     void UpdateOrder(Unit u)

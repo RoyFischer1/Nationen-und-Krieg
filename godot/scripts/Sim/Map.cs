@@ -17,7 +17,7 @@ public class Barrier
     public Barrier Piece(double a, double b) { double L = Math.Max(1e-6, Math.Sqrt((X1 - X0) * (X1 - X0) + (Y1 - Y0) * (Y1 - Y0))), ux = (X1 - X0) / L, uy = (Y1 - Y0) / L; return new Barrier { X0 = X0 + ux * a, Y0 = Y0 + uy * a, X1 = X0 + ux * b, Y1 = Y0 + uy * b, Kind = Kind, OX = OL < 0 ? X0 : OX, OY = OL < 0 ? Y0 : OY, OL = OL < 0 ? L : OL, House = House, Seg = Seg, Top = Top, Need = Need }; }
     /** nur Mauerreste ("ruin"): Haus, Wandstück, Höhe in m und Gewicht, das sie umwirft */ public int House = -1, Seg; public double Top = 1.2, Need = 8; }
 public struct Flat { public double X0, Y0, X1, Y1, A; public bool Hedge; /** Trümmer: Art und zugehörige Linie, damit genau die herausgebrochenen Steine und Latten daliegen */ public string? Kind; public double OX, OY, OL, V; }
-public class MapOptions { public Country Left = Country.DE, Right = Country.PL; public Country Army(Nation n) => n == Nation.DE ? Left : Right; public MapOptions Copy() => (MapOptions)MemberwiseClone(); public Schauplatz Ort = Schauplatz.Polen; public int Size = 1200; public bool River = true; public int Towns = 3; /** Zeitraum 1939, 1940 oder 1941; ändert die Karte nicht */ public int Year = 1939; }
+public class MapOptions { public Country Left = Country.DE, Right = Country.PL; public Country Army(Nation n) => n == Nation.DE ? Left : Right; /** 2 gegen 2: zweiter Kommandeur je Seite mit eigener Armee */ public bool Zwei; public Country Left2 = Country.DE, Right2 = Country.PL; public Country Army(Nation n, int k) => k == 0 || !Zwei ? Army(n) : n == Nation.DE ? Left2 : Right2; public MapOptions Copy() => (MapOptions)MemberwiseClone(); public Schauplatz Ort = Schauplatz.Polen; public int Size = 1200; public bool River = true; public int Towns = 3; /** Zeitraum 1939, 1940 oder 1941; ändert die Karte nicht */ public int Year = 1939; }
 
 public partial class GameMap
 {
@@ -122,8 +122,20 @@ public partial class GameMap
     public static (long seed, MapOptions o)? ParseCode(string c)
     {
         var m = System.Text.RegularExpressions.Regex.Match(c.Trim(), @"^(\d{1,9})-(\d+)-([FO])-(\d)(-N)?$"); if (!m.Success) return null; int size = int.Parse(m.Groups[2].Value) * 100;
-        if (!new[] { 900, 1100, 1200, 1500, 2200 }.Contains(size)) return null;
-        return (long.Parse(m.Groups[1].Value), new MapOptions { Size = size, River = m.Groups[3].Value == "F", Towns = m.Groups[4].Value == "5" ? 5 : 3, Ort = m.Groups[5].Success ? Schauplatz.Nordafrika : Schauplatz.Polen });
+        if (!new[] { 900, 1100, 1200, 1500, 1600, 2200 }.Contains(size)) return null;
+        return (long.Parse(m.Groups[1].Value), new MapOptions { Size = size, River = m.Groups[3].Value == "F", Towns = m.Groups[4].Value == "7" ? 7 : m.Groups[4].Value == "5" ? 5 : 3, Zwei = m.Groups[4].Value == "7", Ort = m.Groups[5].Success ? Schauplatz.Nordafrika : Schauplatz.Polen });
+    }
+
+    // ------------------------------------------------------------ 2 gegen 2: quadratisch angelegte Karte mit sieben Orten
+
+    /// <summary>A und D gehören links, C und E rechts; B liegt in der Mitte, F oben, G unten</summary>
+    static readonly (string id, double fx, double fy)[] Orte7 = { ("A", 0.235, 0.27), ("B", 0.50, 0.50), ("C", 0.765, 0.73), ("D", 0.235, 0.73), ("E", 0.765, 0.27), ("F", 0.50, 0.15), ("G", 0.50, 0.85) };
+    /// <summary>vier Hauptquartiere: links oben, rechts unten, links unten, rechts oben (Reihenfolge: Seite + 2 × Kommandeur)</summary>
+    static Pt[] Lager(double w, double h, Rng r) => new[] { new Pt(70, h * r.Range(0.22, 0.32)), new Pt(w - 70, h * r.Range(0.68, 0.78)), new Pt(70, h * r.Range(0.68, 0.78)), new Pt(w - 70, h * r.Range(0.22, 0.32)) };
+    static List<List<Pt>> Strassen7(Rng r, List<Zone> z, Pt[] hq, double S, double h)
+    {
+        Pt P(int i) => new(z[i].X, z[i].Y); Pt A = P(0), B = P(1), C = P(2), D = P(3), E = P(4), F = P(5), G = P(6); Pt Vor(int i, int s) => new(hq[i].X + 60 * s, hq[i].Y); List<Pt> W(double k, params Pt[] p) => Wiggle(r, p, S * k);
+        return new() { W(0.02, hq[0], Vor(0, 1), A, B, C, Vor(1, -1), hq[1]), W(0.02, hq[2], Vor(2, 1), D, B, E, Vor(3, -1), hq[3]), W(0.018, A, F, E), W(0.018, D, G, C), W(0.018, new Pt(A.X + r.Range(-50, 50), 0), A, D, new Pt(D.X + r.Range(-50, 50), h)), W(0.018, new Pt(E.X + r.Range(-50, 50), 0), E, C, new Pt(C.X + r.Range(-50, 50), h)) };
     }
 
     public static GameMap Generate(long seed, MapOptions opts)
@@ -135,16 +147,19 @@ public partial class GameMap
         var names = ShuffleLikeV8(TownNames, rng); double r = Math.Max(100, S * 0.085);
         Zone Z(string id, double x, double y) { var nm = names[^1]; names.RemoveAt(names.Count - 1); return new Zone { Id = id, Name = nm, X = x, Y = y, R = r, Site = new Pt(x, y) }; }
         var zones = new List<Zone>(); void AddZone(string id, double xa, double xb, double ya, double yb) { double x = width * rng.Range(xa, xb), y = height * rng.Range(ya, yb); zones.Add(Z(id, x, y)); }
-        AddZone("A", 0.25, 0.3, 0.3, 0.7); AddZone("B", 0.47, 0.53, 0.3, 0.7); AddZone("C", 0.7, 0.75, 0.3, 0.7);
-        if (opts.Towns == 5) { AddZone("D", 0.4, 0.6, 0.1, 0.18); AddZone("E", 0.4, 0.6, 0.82, 0.9); }
+        Pt[] hqs = { hqDE, hqPL }; if (opts.Zwei) { opts.Towns = 7; hqs = Lager(width, height, rng); hqDE = hqs[0]; hqPL = hqs[1]; foreach (var (id, fx, fy) in Orte7) AddZone(id, fx - 0.025, fx + 0.025, fy - 0.03, fy + 0.03); }
+        else { AddZone("A", 0.25, 0.3, 0.3, 0.7); AddZone("B", 0.47, 0.53, 0.3, 0.7); AddZone("C", 0.7, 0.75, 0.3, 0.7);
+        if (opts.Towns == 5) { AddZone("D", 0.4, 0.6, 0.1, 0.18); AddZone("E", 0.4, 0.6, 0.82, 0.9); } }
         Pt A = new(zones[0].X, zones[0].Y), B = new(zones[1].X, zones[1].Y), C = new(zones[2].X, zones[2].Y);
         var river = new List<Pt>();
         if (opts.River) { double rx = (A.X + B.X) / 2, amp = S * 0.04, ph = rng.Range(0, 6); for (double y = -50; y <= height + 50; y += 40) river.Add(new Pt(rx + amp * Math.Sin(y / (S * 0.18) + ph) + amp * 0.4 * Math.Sin(y / (S * 0.07)), y)); }
-        var roads = new List<List<Pt>> { Wiggle(rng, new[] { hqDE, new Pt(hqDE.X + 60, hqDE.Y), A, B, C, new Pt(hqPL.X - 60, hqPL.Y), hqPL }, S * 0.02) };
+        var roads = opts.Zwei ? Strassen7(rng, zones, hqs, S, height) : new List<List<Pt>> { Wiggle(rng, new[] { hqDE, new Pt(hqDE.X + 60, hqDE.Y), A, B, C, new Pt(hqPL.X - 60, hqPL.Y), hqPL }, S * 0.02) };
+        if (!opts.Zwei) {
         roads.Add(Wiggle(rng, new[] { new Pt(A.X, 0), A, new Pt(A.X + rng.Range(-80, 80), height) }, S * 0.025));
         roads.Add(Wiggle(rng, new[] { new Pt(C.X, 0), C, new Pt(C.X + rng.Range(-80, 80), height) }, S * 0.025));
         if (opts.Towns == 5) { Pt D = new(zones[3].X, zones[3].Y), E = new(zones[4].X, zones[4].Y); roads.Add(Wiggle(rng, new[] { A, D, C }, S * 0.02)); roads.Add(Wiggle(rng, new[] { A, E, C }, S * 0.02)); roads.Add(Wiggle(rng, new[] { D, B, E }, S * 0.015)); }
         else { double bx = B.X + rng.Range(-100, 100), by = rng.Next() < 0.5 ? 0 : height; roads.Add(Wiggle(rng, new[] { B, new Pt(bx, by) }, S * 0.02)); }
+        }
         foreach (var z in zones) z.Site = new Pt(z.X + rng.Range(-20, 20), z.Y + 28);
         for (int cy = 0; cy < h; cy++) for (int cx = 0; cx < w; cx++)
         {
@@ -155,7 +170,7 @@ public partial class GameMap
         }
         var fn = ValueNoise(rng, w, h, Math.Max(4, 6 * k)); var fb = ValueNoise(rng, w, h, Math.Max(8, 15 * k));
         for (int i = 0; i < n; i++) if (fn[i] * 0.6 + fb[i] * 0.6 > 0.8) terrain[i] = FOREST;
-        for (int cy = 0; cy < h; cy++) for (int cx = 0; cx < w; cx++) { double px = (cx + 0.5) * cell, py = (cy + 0.5) * cell; if (Hyp(px - hqDE.X, py - hqDE.Y) < 140 || Hyp(px - hqPL.X, py - hqPL.Y) < 140) terrain[cy * w + cx] = OPEN; }
+        for (int cy = 0; cy < h; cy++) for (int cx = 0; cx < w; cx++) { double px = (cx + 0.5) * cell, py = (cy + 0.5) * cell; if (hqs.Any(q => Hyp(px - q.X, py - q.Y) < 140)) terrain[cy * w + cx] = OPEN; }
         var houses = new List<House>();
         foreach (var z in zones) { double rr = z.R * 0.8; for (int cy = 0; cy < h; cy++) for (int cx = 0; cx < w; cx++) { double px = (cx + 0.5) * cell, py = (cy + 0.5) * cell; if (Hyp(px - z.X, py - z.Y) < rr * (0.85 + 0.3 * n2[cy * w + cx])) terrain[cy * w + cx] = TOWN; } }
         bool Fits(double hx, double hy, double rad) => houses.All(o => Hyp(o.X - hx, o.Y - hy) > rad + Math.Max(o.W, o.H) * 0.55) && zones.All(z => Hyp(z.Site.X - hx, z.Site.Y - hy) > rad + 22) && roads.All(q => DistToPolyline(hx, hy, q) > rad + 5);
@@ -231,7 +246,7 @@ public partial class GameMap
             double ca = Math.Cos(y.A), sa = Math.Sin(y.A);
             for (double lx = -y.W / 2 + 3; lx < y.W / 2 - 1; lx += 6) for (double ly = -y.H / 2 + 3; ly < y.H / 2 - 1; ly += 6) if (rng.Next() < 0.8) trees.Add(new Tree { X = y.X + lx * ca - ly * sa, Y = y.Y + lx * sa + ly * ca, R = 2 + rng.Next() * 1.2 });
         }
-        return new GameMap { Opt = opts, Name = $"{opts.Match()} · {(S / 1000).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',')} km", Code = MapCode(seed, opts), W = w, H = h, Width = width, Height = height, Terrain = terrain, Elev = elev, Roads = roads, River = river, Houses = houses, Trees = trees, Barriers = barriers, Zones = zones, Yards = yards, Hq = new[] { hqDE, hqPL } };
+        return new GameMap { Opt = opts, Name = $"{opts.Match()} · {(S / 1000).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture).Replace('.', ',')} km", Code = MapCode(seed, opts), W = w, H = h, Width = width, Height = height, Terrain = terrain, Elev = elev, Roads = roads, River = river, Houses = houses, Trees = trees, Barriers = barriers, Zones = zones, Yards = yards, Hq = hqs };
     }
 }
 

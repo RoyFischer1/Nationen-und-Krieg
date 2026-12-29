@@ -12,6 +12,7 @@ def kasten(id):
     if len(tur) and not j.get('ring'):
         a = np.concatenate([tur + t] + ([g(5) + j['turret2']] if 'turret2' in j else [])); q = a[a[:, 2] < t[2] + .8]; x0, x1 = np.percentile(q[:, 0], [2, 98]); b.update(h2=round(float(np.percentile(q[:, 2], 99)), 2), tl=round(x1 - x0, 2), tw=round(2 * float(np.percentile(abs(q[:, 1] - (0 if 'turret2' in j else t[1])), 98)), 2), tx=round((x0 + x1) / 2, 2))
     else: b['h2'] = b['h1']
+    if (len(tur) and b.get('tl', 0) < .5): b = {'h1': max(b['h1'], round(float(np.percentile(np.concatenate([hull] + ([tur + t] if len(tur) else []))[:, 2], 97)), 2))}; b['h2'] = b['h1']  # Geschützlager in der Wanne (Semovente, L3) ist kein Turm: der Aufbau zählt als Ganzes
     return r, b
 MG = lambda n='MG 34': {'name': n, 'range': 360, 'rof': 30, 'acc': .3, 'he': .22, 'ap': 8, 'dmg': 1, 'supp': 7}
 MG13 = {'name': '2 × MG 13', 'range': 330, 'rof': 32, 'acc': .3, 'he': .22, 'ap': 8, 'dmg': 1, 'supp': 7}

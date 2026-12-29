@@ -14,20 +14,23 @@ public partial class Ai
     static readonly Dictionary<string, double> Mix = new() { ["inf"] = 0.4, ["sup"] = 0.16, ["at"] = 0.12, ["recon"] = 0.06, ["tank"] = 0.18, ["art"] = 0.08, ["log"] = 0, ["fuehr"] = 0.03, ["trans"] = 0.06 };
     class Wave { public Pt At = null!; public double Since = -1, Moved; }
     readonly World w; public readonly Nation Side; double timer, nextBuy; int turn; readonly Dictionary<string, Wave> waves = new(); Nation En => Enemy(Side);
-    public Ai(World world, Nation side) { w = world; Side = side; }
+    public readonly int Kdr; /** Kommandeur 1 führt die zweite Armee seiner Seite und hat das gegenüberliegende Hauptquartier vor sich */ public Ai(World world, Nation side, int kdr = 0) { w = world; Side = side; Kdr = kdr; }
+    void Rolle(bool an) { w.Als(Side, an ? Kdr : 0); w.Als(En, an ? Kdr : 0); }
 
     UnitDef? PickDef()
     {
-        var own = w.Units.Where(u => u.Side == Side && u.Lorry == null).ToList(); int nt = own.Count(u => u.Def.Category == "trans"), nf = own.Count(u => u.Def.Category == "fuehr"); var defs = w.DefsFor(Side).Where(d => w.CannotBuy(Side, d) == null && !(Klug && d.Fn == "UCE---" && own.Count(w.IsEngineer) >= 3) && !(d.Category == "trans" && nt >= 4) && !(d.Category == "fuehr" && nf >= 1)).ToList(); if (defs.Count == 0) return null;
+        var own = w.Units.Where(u => u.Side == Side && u.Kdr == Kdr && u.Lorry == null).ToList(); int nt = own.Count(u => u.Def.Category == "trans"), nf = own.Count(u => u.Def.Category == "fuehr"); var defs = w.DefsFor(Side).Where(d => w.CannotBuy(Side, d) == null && !(Klug && d.Fn == "UCE---" && own.Count(w.IsEngineer) >= 3) && !(d.Category == "trans" && nt >= (Klug && !V42 ? 5 : 4)) && !(d.Category == "fuehr" && nf >= 1)).ToList(); if (defs.Count == 0) return null;
         if (w.Map.Zones.Any(z => z.Base == null || (z.Base.Side == Side && z.Base.Built < 1)) && !own.Any(w.IsEngineer)) { var e = defs.Find(d => d.Fn == "UCE---"); if (e != null) return e; }
         var mix = Klug ? Bedarf() : Mix; double total = own.Sum(u => u.Def.Cost) + 1; var cats = defs.Select(d => d.Category).Distinct().ToList(); var ws = cats.Select(c => Math.Max(0.02, mix[c] - own.Where(u => u.Def.Category == c).Sum(u => u.Def.Cost) / total + 0.05)).ToList();
         double r = w.Rng.Next() * ws.Aggregate(0.0, (a, b) => a + b); string cat = cats[0]; for (int i = 0; i < cats.Count; i++) { r -= ws[i]; if (r <= 0) { cat = cats[i]; break; } } var pick = defs.Where(d => d.Category == cat).ToList(); if (!w.Realistic) return w.Rng.Pick(pick); double Fq(UnitDef d) => d.Freq * (d.Category is "tank" or "at" && w.Year > 1939 && d.Armored && d.Weapons.Max(q => q.Ap) < 24 + 12 * (w.Year - 1939) ? 0.35 : 1); double fr = w.Rng.Next() * pick.Sum(Fq); foreach (var d in pick) { fr -= Fq(d); if (fr <= 0) return d; } return pick[^1];
     }
-    public void Deploy() { double keep = w.S(Side).Points * 0.25; int guard = 0; while (w.S(Side).Points > keep && guard++ < 60) { var d = PickDef(); if (d == null || w.S(Side).Points - d.Cost < keep * 0.5) break; w.Buy(Side, d.Id); } }
+    public void Deploy() { Rolle(true); try { Aufstellen(); } finally { Rolle(false); } }
+    void Aufstellen() { double keep = w.S(Side).Points * 0.25; int guard = 0; while (w.S(Side).Points > keep && guard++ < 60) { var d = PickDef(); if (d == null || w.S(Side).Points - d.Cost < keep * 0.5) break; w.Buy(Side, d.Id); } }
 
-    public void Tick(double dt)
+    public void Tick(double dt) { if (!w.Zwei) { Takt(dt); return; } Rolle(true); try { Takt(dt); } finally { Rolle(false); } }
+    void Takt(double dt)
     {
-        if (w.Phase != "battle") return; timer -= dt; if (timer > 0) return; int slot = -1; if (w.Realistic) { timer = 0.2; slot = turn++ % 10; } else timer = 2; if (slot <= 0) Spend(); var own = w.Units.Where(u => u.Side == Side && u.Lorry == null && u.Def.Category != "log").ToList(); if (w.Realistic) { if (slot <= 0) Haul(own); own.RemoveAll(u => u.Def.Category == "trans" || u.MountId > 0); } if (slot <= 0) { if (Klug) Planen(own); Ambush(own); Launch(own); if (Klug) Halten(own); else if (w.Realistic) Defend(own); }
+        if (w.Phase != "battle") return; timer -= dt; if (timer > 0) return; int slot = -1; if (w.Realistic) { timer = 0.2; slot = turn++ % 10; } else timer = 2; if (slot <= 0) Spend(); var own = w.Units.Where(u => u.Side == Side && u.Kdr == Kdr && u.Lorry == null && u.Def.Category != "log").ToList(); if (w.Realistic) { if (slot <= 0) { if (Klug && !V42) Mechanisiert(own); Haul(own); } own.RemoveAll(u => u.Def.Category == "trans" || u.MountId > 0 || InKolonne(u)); } if (slot <= 0) { if (Klug) Planen(own); Ambush(own); Launch(own); if (Klug) Halten(own); else if (w.Realistic) Defend(own); }
         foreach (var u in own)
         {
             if (slot >= 0 && u.Id % 10 != slot) continue;

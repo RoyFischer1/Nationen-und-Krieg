@@ -64,28 +64,53 @@ def uk_matilda():
     H = k.frame((-2.655, 0, .92), Y, Z); H.n = V(-1, 0, 0)
     for y in (-.42, .42): schaekel(k, -2.70, y, .62, .05)
     k.box(-2.80, -2.60, -.09, .09, .50, .60, None, .015); f.meta['hook'] = [-2.80, .56]
-    # Turm: unten rund, vorn eben für die Blende, Wände geneigt, Dachkante gerundet
-    t = f.turm; f.meta['turret'] = (.22, 0, 1.49); h = .60; pl_ = []
-    for q in np.linspace(0, 2 * math.pi, 49)[:-1]:
-        c, s = math.cos(q), math.sin(q); r = .86 if c > 0 else .86 + .16 * (-c) ** 1.5; x, y = r * c, .84 * s; pl_.append((min(x, .62), y))
-    t.lathe((0, 0, -.045), Z, [(.73, 0), (.73, .06)], 44, DARK); t.skin([[(x * a if x > 0 or a > .97 else x * (a + .02), y * a, z) for x, y in pl_] for z, a in ((.0, .97), (.03, 1.0), (.42, .885), (.53, .845), (.575, .80), (.597, .73), (.60, .60))], None, True, True, (True, True), sharp=33)
-    # Nische der Blende: zwei gewölbte Backen, Dach- und Bodenlippe
-    bogen = [(.40, .055)] + [(.62 + .255 * math.cos(a) * (1.0 if math.cos(a) > 0 else .3), .30 + .245 * math.sin(a)) for a in np.linspace(-1.5, 1.5, 13)] + [(.40, .545)]
-    for s in (-1, 1): t.prism(bogen, min(s * .47, s * .60), max(s * .47, s * .60), None, .012); t.bolts((.70, s * .604, .12), (.70, s * .604, .48), 4, V(0, s, 0), .014)
-    t.hull([(x, y, z) for x, z in ((.40, .50), (.40, .60), (.62, .585), (.80, .50), (.78, .475)) for y in (-.47, .47)], None, .01); t.hull([(x, y, z) for x, z in ((.40, .03), (.40, .10), (.80, .10), (.76, .03)) for y in (-.47, .47)], None, .01); t.box(.40, .63, -.47, .47, .10, .50, DARK, 0)
-    # Dach: Ladeschützenluke rechts, hohe Kuppel links mit zweiteiligem Deckel, Suchscheinwerfer, Winkelspiegel, Antennen
-    R = t.frame((0, 0, h), X, Y); R.luke(-.34, .10, .10, .50, .022); t.lathe((.30, .22, h - .01), Z, [(.06, 0), (.06, .06), (.05, .08), (0, .085)], 14); cx, cy, cr, ch = -.22, -.27, .285, .29; t.lathe((cx, cy, h - .06), Z, [(cr * 1.10, 0), (cr * 1.10, .09), (cr * 1.02, .11), (cr, ch), (cr * .985, ch + .045), (cr * .88, ch + .06), (0, ch + .06)], 36); t.lukenmass = (cx, cy, h + ch + .004, cr * .86, 'zwei')
-    for a in (0, 2.1, -2.1): c, s = math.cos(a), math.sin(a); Q = t.frame((cx + c * cr, cy + s * cr, h + .15), (-s, c, 0), Z); Q.n = V(c, s, 0); Q.box(-.09, .09, -.035, .035, -.01, .03); Q.box(-.065, .065, -.012, .012, .028, .034, DARK, 0)
-    f.meta['hatch'] = (cx, cy, h + ch); t.rod((cx + .20, cy - .27, h + .10), (cx + .20, cy - .36, h + .13), .016, None, 8); t.lathe((cx + .16, cy - .38, h + .15), X, [(0, 0), (.06, .01), (.085, .07), (.085, .12), (.078, .125)], 18); t.lathe((cx + .16, cy - .38, h + .15), X, [(.078, .118), (.04, .128), (0, .13)], 16, (0.10, 0.11, 0.115, .5))
-    t.antenne((-.72, .30, h - .06), 1.9); t.antenne((-.80, .05, h - .06), .9)
-    # Turmseiten: Pistolenklappe, Säcke links hinten, Nebelbecher rechts, Kasten am Heck
-    for s in (-1, 1): Q = t.frame((.18, s * .80, .26), X * -s, V(0, -s * .13, .45)); Q.n = norm(V(.12, s, .22)); Q.haft = True; Q.seh(0, 0, .15, .15, .04); Q.haft = False; [t.bolt((.34 - i * .30, s * (.835 - .014 * i * (i > 1)), .05), V(0, s, .1), .015) for i in range(4)]
-    for x, y, z, a, b, c in ((-.34, -.93, .22, .20, .11, .13), (-.56, -.86, .20, .17, .12, .14), (-.42, -.88, .40, .21, .10, .10), (-.74, -.72, .24, .15, .13, .15)): t.ball((x, y, z), (a, b, c), SACK, 16)
-    t.tube([(-.10, -.84, .34), (-.30, -.99, .30), (-.62, -.98, .28), (-.86, -.66, .30)], .010, LEATHER, 6); [t.rod((.22 - i * .13, .84, .30), (.34 - i * .13, .93, .47), .042, None, 12) for i in range(2)]; t.box(.02, .30, .80, .86, .27, .33, None, .006); kasten(t, -1.16, -.94, -.34, .34, .10, .40)
-    # Blende: Walze mit dickem Wulst um das Rohr, Besa daneben, Zielfernrohr
-    g = f.rohr; f.meta['gun'] = (.58, 0, .30); g.skin([[(.10 + .17 * math.cos(q), y, .185 * math.sin(q)) for q in np.linspace(-1.75, 1.75, 13)] for y in (-.455, .455)], None, False, True, (True, True)); g.lathe((.18, -.03, 0), X, [(.165, 0), (.165, .06), (.150, .10), (.115, .20), (.085, .27), (.070, .29), (0, .29)], 26); g.both(lambda q: None) if False else None
-    g.bolts((.262, .30, -.09), (.262, .30, .09), 3, X, .014); g.bolts((.262, -.32, -.09), (.262, -.32, .09), 3, X, .014); g.lathe((.22, .20, .02), X, [(.062, 0), (.062, .10), (.045, .12), (0, .12)], 16); g.lathe((.24, -.24, .05), X, [(.035, 0), (.035, .05), (.024, .05), (0, .02)], 12, DARK)
-    g.lathe((.40, -.03, 0), X, [(.052, 0), (.050, .22), (.042, .25), (.036, 1.18), (.039, 1.185), (.039, 1.24), (.022, 1.24), (.022, 1.14), (0, 1.14)], 18); mg(g, (.24, .20, .02), .30); f.meta['muzzle'] = (1.64, -.03, 0); return f
+    turm42(f); return f
+
+def turm42(f):
+    """Gussturm nach dem Foto (Bovington, T10459): breite, fast senkrechte Front mit grossem Blendenausschnitt, gerundete Backen mit Schraubenreihe, hohe geneigte Wände,
+    links die flache, weite Kommandantenkuppel mit zweiteiligem Deckel und Scheinwerfer, rechts die eckige Ladeschützenluke"""
+    SACK = (0.150, 0.140, 0.100, 1); GURT = (0.075, 0.065, 0.042, 1); t = f.turm; f.meta['turret'] = (.22, 0, 1.49); h = .735; ho, hb = .605, .125; b0 = .505
+    # Grundriss: vorn an die Backen anschliessend, zur Mitte breiter, hinten rund
+    def riss(a, z):
+        o = []
+        for q in np.linspace(-math.pi, math.pi, 57)[:-1]:
+            c, s = math.cos(q), math.sin(q); x = (.93 if c < 0 else 1.02) * c; y = .875 * math.copysign(abs(s) ** .92, s); o.append((min(x, .52) * (a if c < 0 else 1), y * a if c < .35 else y * (a * .55 + .45 * a)))
+        return o
+    t.lathe((0, 0, -.05), Z, [(.72, 0), (.72, .07)], 48, DARK); t.lathe((0, 0, -.012), Z, [(.80, 0), (.80, .018), (.76, .02), (0, .02)], 48)
+    t.skin([[(x, y, z) for x, y in riss(a, z)] for z, a in ((.012, .955), (.030, .985), (.075, .995), (.30, .945), (.52, .885), (.640, .850), (.690, .825), (.720, .785), (h, .72))], None, True, True, (True, True), sharp=40)
+    # Front: ein Rahmen aus Dach- und Bodenlippe und zwei Backen, Seitenriss rund gewölbt
+    aus = _rund([(.30, .012), (.66, .012), (.835, .115), (.865, .34), (.835, .60), (.715, h - .004), (.30, h - .004)], .17, 7)
+    def ring(y, a, bx=0): return [(.50 + (x - .50) * a + bx if x > .50 else x, y * (1 - .105 * max(0, z) / h) if abs(y) > b0 + .02 else y, .37 + (z - .37) * (1 - (1 - a) * .22)) for x, z in aus]
+    for s in (-1, 1):
+        t.skin([ring(s * y, a) for y, a in ((b0, .965), (b0 + .012, 1.0), (.62, 1.0), (.675, .97), (.715, .88), (.742, .72), (.756, .48), (.762, .18))], None, True, True, (True, True), sharp=48)
+        # Schraubenreihe am hinteren Backenrand, Dachklötze
+        yw = lambda z: .792 - .098 * (max(z, .06) / h) ** 1.15; zs = np.linspace(.035, .70, 9); t.skin([[(x, s * (yw(z) + d), z) for x, d in ((.475, -.05), (.475, .012), (.487, .022), (.523, .022), (.535, .012), (.535, -.05))] for z in zs], None, True, True, (True, True), sharp=30)
+        for z in (.10, .23, .37, .51, .63): t.bolt((.505, s * (yw(z) + .022), z), V(0, s, .14), .019)
+    t.prism(_streifen(aus, z0=ho), -b0 - .004, b0 + .004, None, .006); t.prism(_streifen(aus, z1=hb), -b0 - .004, b0 + .004, None, .006); t.box(.44, .52, -b0, b0, hb - .01, ho + .01, DARK, 0)
+    for y in (-.40, 0, .40): t.box(.60, .72, y - .045, y + .045, h - .012, h + .016, None, .008)
+    for y in np.linspace(-.42, .42, 5): t.bolt((.80, y, hb - .035), V(1, 0, -.35), .014)
+    # Dach: Naht, Ladeschützenluke rechts vorn mit Polster, Winkelspiegel, Lüfter
+    R = t.frame((0, 0, h), X, Y); R.box(-.12, .36, .10, .58, -.004, .022, None, .010); R.box(-.09, .33, .13, .55, .020, .036, None, .008); [R.box(x - .035, x + .035, .57, .62, .0, .045, None, .008) for x in (-.02, .26)]; [t.rod(R.at(u, .30, .036), R.at(u, .30, .062), .008, STEEL, 7) for u in (.10, .20)]; t.rod(R.at(.10, .30, .062), R.at(.20, .30, .062), .008, STEEL, 7)
+    t.lathe((.42, -.16, h - .01), Z, [(.060, 0), (.060, .055), (.050, .075), (0, .08)], 16); t.lathe((-.52, .20, h - .02), Z, [(.105, 0), (.105, .045), (.090, .065), (0, .07)], 22)
+    # Kuppel: flach und weit, oben Ring, Sehblöcke; Deckel aus zwei Hälften liegt auf
+    cx, cy, cr, ch = -.20, -.32, .375, .185; t.lathe((cx, cy, h - .09), Z, [(cr * 1.10, 0), (cr * 1.10, .075), (cr * 1.055, .100), (cr, .115), (cr, .09 + ch - .03), (cr * 1.03, .09 + ch - .022), (cr * 1.03, .09 + ch), (cr * .90, .09 + ch + .006), (0, .09 + ch + .006)], 48); t.lukenmass = (cx, cy, h + ch + .010, cr * .84, 'zwei'); f.meta['hatch'] = (cx, cy, h + ch)
+    for a in (0, 1.35, -1.35, 2.7): c, s = math.cos(a), math.sin(a); Q = t.frame((cx + c * cr, cy + s * cr, h + .10), (-s, c, 0), Z); Q.n = V(c, s, 0); Q.box(-.085, .085, -.030, .030, -.012, .024, None, .008); Q.box(-.060, .060, -.010, .010, .022, .028, DARK, 0)
+    # Scheinwerfer an der Kuppel
+    lx, ly, lz = cx - .04, cy - cr - .115, h + .075; t.rod((cx - .02, cy - cr * .95, h + .04), (lx - .02, ly, lz - .02), .020, None, 8); t.lathe((lx - .02, ly, lz), X, [(0, -.075), (.055, -.065), (.092, -.01), (.098, .055), (.098, .080), (.088, .084)], 22); t.lathe((lx - .02, ly, lz), X, [(.088, .070), (.05, .082), (0, .085)], 18, (0.14, 0.15, 0.155, .5)); [t.rod((lx + .064, ly + d, lz - .088), (lx + .064, ly + d, lz + .088), .004, None, 5) for d in (-.03, .03)]
+    t.antenne((.02, .66, h - .06), 1.7); t.antenne((-.62, -.02, h - .04), .8)
+    # Wände: gegossene Hebeöse mit zwei Bolzen, Pistolenklappe, Persenning mit Gurten hinten links, Nebelbecher rechts, Kasten am Heck
+    for s in (-1, 1):
+        Q = t.frame((.16, s * .806, .39), X * -s, V(0, -s * .16, .62)); Q.n = norm(V(.05, s, .24)); Q.box(-.075, .075, -.085, -.020, -.02, .022, None, .012); Q.box(-.042, .042, -.030, .085, -.02, .030, None, .018); t.lathe(Q.at(0, .052, .031), Q.n, [(.024, 0), (.024, .002), (0, .002)], 14, DARK); [t.bolt(Q.at(e * .050, -.052, .022), Q.n, .012) for e in (-1, 1)]
+    Q = t.frame((-.10, .835, .33), -X, V(0, -.16, .62)); Q.n = norm(V(-.06, 1, .24)); Q.seh(0, 0, .15, .15, .035)
+    for (x, y, z), r in (((-.30, -.955, .36), (.23, .115, .150)), ((-.55, -.900, .31), (.20, .150, .165)), ((-.42, -.985, .22), (.21, .110, .120)), ((-.66, -.820, .42), (.17, .140, .120))): t.ball((x, y, z), r, SACK, 22)
+    for x, y in ((-.27, -.965), (-.55, -.940)): t.tube([(x, y + .20, .53), (x - .01, y + .02, .505), (x - .02, y - .10, .42), (x - .02, y - .125, .30), (x - .01, y - .095, .17), (x + .01, y + .02, .105), (x + .02, y + .16, .10)], .012, GURT, 7)
+    [t.rod((.30 - i * .125, .845, .40), (.42 - i * .125, .955, .565), .043, None, 14) for i in range(2)]; [t.lathe((.42 - i * .125, .955, .565), norm(V(.12, .11, .165)), [(.034, .002), (0, .002)], 12, DARK) for i in range(2)]; t.box(.10, .36, .80, .87, .36, .43, None, .008); kasten(t, -1.20, -.93, -.36, .36, .13, .46)
+    # Blende: gegossener Block mit Wulst um das Rohr, rechts davon das Auge des Besa, links das Zielfernrohr; sitzt tief im Ausschnitt
+    g = f.rohr; f.meta['gun'] = (.52, 0, .365); g.skin([[(.055 + .135 * math.cos(q) * a, y, .215 * math.sin(q) * (.6 + .4 * a)) for q in np.linspace(-1.85, 1.85, 15)] for y, a in ((-.485, .55), (-.470, .80), (-.44, .92), (.44, .92), (.470, .80), (.485, .55))], None, False, True, (True, True))
+    y0 = -.060; g.skin([[(.10 + x, y0 + r * 1.12 * math.cos(q), r * math.sin(q) * (1 - .10 * math.sin(q))) for q in np.linspace(0, 2 * math.pi, 29)[:-1]] for x, r in ((.00, .205), (.05, .198), (.10, .180), (.145, .150), (.185, .118), (.215, .098), (.235, .088))], None, True, True, (True, True), sharp=60)
+    g.skin([[(.10 + x, .235 + r * math.cos(q), -.035 + r * .92 * math.sin(q)) for q in np.linspace(0, 2 * math.pi, 23)[:-1]] for x, r in ((0, .125), (.05, .118), (.09, .095), (.115, .064))], None, True, True, (True, True), sharp=60); g.lathe((.212, .235, -.035), X, [(.040, 0), (.040, .012), (.026, .012), (.026, .001), (0, .001)], 16); g.lathe((.175, -.33, .055), X, [(.050, 0), (.050, .030), (.030, .032), (.028, .012), (0, .012)], 16, DARK)
+    g.bolts((.196, -.41, -.10), (.196, -.41, .10), 3, X, .015); g.bolts((.196, .41, -.10), (.196, .41, .10), 3, X, .015); [g.bolt((.255, y0 + .125 * math.cos(q), .125 * math.sin(q)), V(1, math.cos(q) * .8, math.sin(q) * .8), .013) for q in (.9, 2.24, 4.04, 5.38)]
+    g.lathe((.31, y0, 0), X, [(.060, 0), (.060, .30), (.055, .315), (.045, .32), (.042, .62), (.037, 1.22), (.0395, 1.225), (.0395, 1.30), (.0205, 1.30), (.0205, 1.20), (0, 1.20)], 24); mg(g, (.20, .235, -.035), .26); f.meta['muzzle'] = (1.61, y0, 0)
 if __name__ == '__main__':
     import cv2; f = uk_matilda(); f.verschatten(); print(f.schreiben(neun.ORT), f.meta.get('half'), f.meta['luke'] if 'luke' in f.meta else '')
-    q = cv2.resize(cv2.imread('/mnt/user-data/uploads/b51eb9f0-image.png'), (960, 640)); im = [f.bild(None, yaw=y, pitch=p, dist=8.3, W=960, H=640, fov=30) for y, p in ((-.62, .10), (-.62, .4), (2.55, .35), (.0, .1), (-1.57, .1))]; cv2.imwrite('/tmp/mat.jpg', np.concatenate([np.concatenate([q[:, ::-1], *im[:2]], 1), np.concatenate(im[2:], 1)], 0))
+

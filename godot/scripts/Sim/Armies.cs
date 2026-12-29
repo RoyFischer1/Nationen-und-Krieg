@@ -26,7 +26,7 @@ public static class Armies
         (Country.DE, Country.FR, 1939) => "Saaroffensive, September 1939", (Country.DE, Country.FR, 1940) => "Westfeldzug, Mai 1940", (Country.DE, Country.UK, 1940) => "Westfeldzug, Mai 1940", (Country.DE, Country.UK, 1941) => "Nordafrika und Griechenland, 1941",
         (Country.IT, Country.FR, 1940) => "Alpenfront, Juni 1940", (Country.IT, Country.UK, 1940) => "Nordafrika, Ende 1940", (Country.IT, Country.UK, 1941) => "Nordafrika, 1941", _ => $"Übungsgefecht {year}, erfunden"
     };
-    public static string Match(this MapOptions o) => $"{o.Left.Title()} gegen {o.Right.Title()} · {Scene(o)}";
+    public static string Match(this MapOptions o) => o.Zwei ? $"{o.Left.Title()} und {o.Left2.Title()} gegen {o.Right.Title()} und {o.Right2.Title()}" : $"{o.Left.Title()} gegen {o.Right.Title()} · {Scene(o)}";
     /// <summary>passt der gewählte Boden nicht zur Paarung, ist es ein erfundenes Gefecht</summary>
     public static string Scene(MapOptions o)
     {
