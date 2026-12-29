@@ -61,7 +61,7 @@ public partial class Ground
         for (int i = (int)Math.Floor((u0 - R) / KG); i <= (u0 + R) / KG; i++) for (int j = (int)Math.Floor((v0 - R) / KG); j <= (v0 + R) / KG; j++)
         {
             if (platt.Contains((i, j)) && !weg || !kultur.TryGetValue((i, j), out var k)) continue; double u = (i + 0.5) * KG - u0, v = (j + 0.5) * KG - v0; float dx = (float)((0.94 * u + 0.35 * v) / 1.0061), dz = (float)((-0.35 * u + 0.94 * v) / 1.0061), a = dx * ch + dz * sh, q = -dx * sh + dz * ch; if (Math.Abs(a) > half + 0.6f || Math.Abs(q) > wide + 0.55f) continue;
-            platt.Add((i, j)); var t = weg ? new Transform3D(Basis.FromScale(Vector3.One * 0.0001f), Vector3.Down * 60) : k.t with { Basis = k.t.Basis * new Basis(new Vector3(1.05f, 0, 0), new Vector3(0.55f, 0.13f, 0), new Vector3(0, 0, 1.05f)) }; k.hi.SetInstanceTransform(k.i, t); k.lo.SetInstanceTransform(k.i, t);
+            platt.Add((i, j)); var t = weg ? new Transform3D(Basis.FromScale(Vector3.One * 0.0001f), Vector3.Down * 60) : k.t with { Basis = k.t.Basis * (M.FieldAt(x + dx, z + dz, out _) == Field.Sonne ? /* geknickt: Stängel liegen, Blätter hängen seitlich */ new Basis(new Vector3(0.42f, -0.22f, 0), new Vector3(0.80f, 0.20f, 0.10f), new Vector3(0, 0.10f, 0.85f)) : new Basis(new Vector3(1.05f, 0, 0), new Vector3(0.55f, 0.13f, 0), new Vector3(0, 0, 1.05f))) }; k.hi.SetInstanceTransform(k.i, t); k.lo.SetInstanceTransform(k.i, t);
         }
     }
     /** wächst am Rand der Sichtweite sanft aus dem Boden, statt kachelweise aufzutauchen */ static ShaderMaterial Saat(float von, float bis) { var m = Plant(0.05f); m.SetShaderParameter("bunt", 0.22f); m.SetShaderParameter("fade_from", von); m.SetShaderParameter("fade_to", bis); m.SetShaderParameter("nur_hoehe", true); return m; }
