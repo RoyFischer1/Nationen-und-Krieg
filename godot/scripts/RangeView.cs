@@ -45,6 +45,6 @@ public partial class RangeView : MeshInstance3D
             Ring(x, y, R, 1.1f, edge); if (m.MinRange > 0) Ring(x, y, m.MinRange, 0.7f, IndE);
             if (one) { if (u.Def.Mobility == "towed" && u.Def.Drive.Arc is double ac) { Ray(x, y, face - ac, 6, R, Arc); Ray(x, y, face + ac, 6, R, Arc); Ring(x, y, R + 2.4, 1.6f, Arc, face - ac, face + ac); } if (u.Armored) foreach (double r in u.Def.Weapons.Where(q => !q.Indirect && q.Range < R - 15).Select(q => q.Range).Distinct()) Ring(x, y, r, 0.6f, Mg, dash: true); }
         }
-        mesh.ClearSurfaces(); if (v.Count == 0) return; var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max); arr[(int)Mesh.ArrayType.Vertex] = v.ToArray(); arr[(int)Mesh.ArrayType.Color] = c.ToArray(); mesh.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr);
+        mesh.ClearSurfaces(); if (v.Count == 0) return; var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max); arr[(int)Mesh.ArrayType.Vertex] = v.ToArray(); arr[(int)Mesh.ArrayType.Color] = c.ToArray(); mesh.Flaeche(arr);
     }
 }

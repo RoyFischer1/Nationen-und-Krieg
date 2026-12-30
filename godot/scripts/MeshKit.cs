@@ -177,7 +177,7 @@ public class MeshKit
 
     /// <summary>zweite Oberfläche mit eigenem Material (Dachdeckung)</summary>
     public MeshKit? Sub; public Material? SubMat;
-    ArrayMesh Zweite(ArrayMesh m) { if (Sub is not { } s || s.v.Count == 0) return m; var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max); arr[(int)Mesh.ArrayType.Vertex] = s.v.ToArray(); arr[(int)Mesh.ArrayType.Normal] = s.n.ToArray(); arr[(int)Mesh.ArrayType.Color] = s.c.ToArray(); arr[(int)Mesh.ArrayType.TexUV] = s.uv.ToArray(); m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr); m.SurfaceSetMaterial(m.GetSurfaceCount() - 1, SubMat); return m; }
+    ArrayMesh Zweite(ArrayMesh m) { if (Sub is not { } s || s.v.Count == 0) return m; var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max); arr[(int)Mesh.ArrayType.Vertex] = s.v.ToArray(); arr[(int)Mesh.ArrayType.Normal] = s.n.ToArray(); arr[(int)Mesh.ArrayType.Color] = s.c.ToArray(); arr[(int)Mesh.ArrayType.TexUV] = s.uv.ToArray(); m.Flaeche(arr); m.SurfaceSetMaterial(m.GetSurfaceCount() - 1, SubMat); return m; }
     /// <summary>Maserung mitschreiben: UV.x läuft in m längs des Bauteils, UV.y quer; jedes Teil bekommt einen eigenen Versatz</summary>
     public bool Grain; int part; /** Werkstoff für ding.gdshader, überschreibt die Deckkraft */ public float Werk;
     void Maser(int from, Vector3 o, Vector3 axis) { if (!Grain) return; axis = axis.Normalized(); var u = Math.Abs(axis.Y) < 0.9f ? axis.Cross(Vector3.Up).Normalized() : axis.Cross(Vector3.Right).Normalized(); var w = axis.Cross(u); part++; var off = new Vector2(part * 1.371f % 17, part * 0.713f % 11); for (int i = from; i < v.Count; i++) { var d = v[i] - o; uv[i] = new Vector2(d.Dot(axis), d.Dot(u) + d.Dot(w) * 0.77f) + off; } }
@@ -190,7 +190,7 @@ public class MeshKit
     ArrayMesh BuildWelded(Material mat)
     {
         var map = new Dictionary<(Vector3, Vector3, Vector2), int>(); var V = new List<Vector3>(); var N = new List<Vector3>(); var C = new List<Color>(); var U = new List<Vector2>(); var ix = new int[v.Count]; for (int i = 0; i < v.Count; i++) { var key = (v[i], n[i], uv[i]); if (!map.TryGetValue(key, out int q)) { map[key] = q = V.Count; V.Add(v[i]); N.Add(n[i]); C.Add(c[i]); U.Add(uv[i]); } ix[i] = q; }
-        var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max); arr[(int)Mesh.ArrayType.Vertex] = V.ToArray(); arr[(int)Mesh.ArrayType.Normal] = N.ToArray(); arr[(int)Mesh.ArrayType.Color] = C.ToArray(); arr[(int)Mesh.ArrayType.TexUV] = U.ToArray(); arr[(int)Mesh.ArrayType.Index] = ix; var m = new ArrayMesh(); m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr); m.SurfaceSetMaterial(0, mat); return Zweite(m);
+        var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max); arr[(int)Mesh.ArrayType.Vertex] = V.ToArray(); arr[(int)Mesh.ArrayType.Normal] = N.ToArray(); arr[(int)Mesh.ArrayType.Color] = C.ToArray(); arr[(int)Mesh.ArrayType.TexUV] = U.ToArray(); arr[(int)Mesh.ArrayType.Index] = ix; var m = new ArrayMesh(); m.Flaeche(arr); m.SurfaceSetMaterial(0, mat); return Zweite(m);
     }
     /// <summary>gesetzt, solange ein lackiertes Gerät gebaut wird: Flächen in diesem Ton gelten als Lack und nehmen den Tarnanstrich an</summary>
     public static Color? Lack;
@@ -201,7 +201,7 @@ public class MeshKit
         var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max);
         arr[(int)Mesh.ArrayType.Vertex] = v.ToArray(); arr[(int)Mesh.ArrayType.Normal] = n.ToArray();
         arr[(int)Mesh.ArrayType.Color] = c.ToArray(); arr[(int)Mesh.ArrayType.TexUV] = uv.ToArray();
-        var m = new ArrayMesh(); m.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr); m.SurfaceSetMaterial(0, mat);
+        var m = new ArrayMesh(); m.Flaeche(arr); m.SurfaceSetMaterial(0, mat);
         return Zweite(m);
     }
 }

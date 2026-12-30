@@ -54,7 +54,7 @@ public static class Erdwerk
     /// <summary>mehrere Netze zu einem, jedes behält seinen Stoff</summary>
     static ArrayMesh Zusammen(ArrayMesh a, Mesh b, Transform3D t)
     {
-        for (int s = 0; s < b.GetSurfaceCount(); s++) { var arr = b.SurfaceGetArrays(s); var v = (Vector3[])arr[(int)Mesh.ArrayType.Vertex]; var n = (Vector3[])arr[(int)Mesh.ArrayType.Normal]; for (int i = 0; i < v.Length; i++) { v[i] = t * v[i]; n[i] = (t.Basis * n[i]).Normalized(); } arr[(int)Mesh.ArrayType.Vertex] = v; arr[(int)Mesh.ArrayType.Normal] = n; a.AddSurfaceFromArrays(Mesh.PrimitiveType.Triangles, arr); a.SurfaceSetMaterial(a.GetSurfaceCount() - 1, b.SurfaceGetMaterial(s)); } return a;
+        for (int s = 0; s < b.GetSurfaceCount(); s++) { var arr = b.SurfaceGetArrays(s); var v = (Vector3[])arr[(int)Mesh.ArrayType.Vertex]; var n = (Vector3[])arr[(int)Mesh.ArrayType.Normal]; for (int i = 0; i < v.Length; i++) { v[i] = t * v[i]; n[i] = (t.Basis * n[i]).Normalized(); } arr[(int)Mesh.ArrayType.Vertex] = v; arr[(int)Mesh.ArrayType.Normal] = n; a.Flaeche(arr); a.SurfaceSetMaterial(a.GetSurfaceCount() - 1, b.SurfaceGetMaterial(s)); } return a;
     }
     /// <summary>Flugsand, den ein Dornbusch festhält: weicher, zum Boden auslaufender Hügel mit langer Schleppe im Windschatten</summary>
     public static Mesh Nebka(bool low)
