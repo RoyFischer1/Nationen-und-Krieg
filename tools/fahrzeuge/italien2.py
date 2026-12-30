@@ -140,6 +140,7 @@ def it_semo():
     # Dach: grosse zweiteilige Luke links und rechts, Periskope, Lüfterhaube
     zz = zd + .070; T = k.frame((0, 0, zd + .05), X, Y); T.haft = True; T.luke(-.26, .44, -.33, -.015, .020, 0); T.luke(-.26, .44, .015, .33, .020, 0); T.haft = False; [k.lathe((x, y, zd + .02), Z, [(.055, 0), (.055, .055), (.040, .085), (.034, .125), (0, .13)], 16) for x, y in ((.72, .16), (.66, -.46))]; k.lathe((-.02, .56, zd), Z, [(.10, 0), (.10, .03), (.055, .05), (0, .055)], 20)
     f.meta['luke'] = [round(.09 - 1.10, 3), round(-.17 - .09, 3), round(zd + .080 - 1.42, 3), .20, 'eckig', .34, .155]; f.meta['hatch'] = (.09 - 1.10, -.26, zd + .04 - 1.42)
+    dachmg(k, (.76, -.20, zd + .30), zd + .03, 'breda')
     k.box(-.36, -.30, -.70, -.62, zd - .08, zd + .05, None, .01); k.antenne((-.33, -.66, zd + .02), 1.55); k.tube([(-.44, .60, zd - .02), (-.52, .60, zd + .06), (-.52, .30, zd + .06)], .012, None, 6)
     for s in (-1, 1):
         S = seite(k, (-.30, s * .915, ze), (1.02, s * .905, ze), (.3, s * .78, zd)); S.haft = False; [reihe(S, [(u, .12), (u * .96, .44)], .098) for u in (-.60, -.05, .60)]; S.haft = True; S.seh(-s * .32, .33, .18, .09, .035); S.haft = False

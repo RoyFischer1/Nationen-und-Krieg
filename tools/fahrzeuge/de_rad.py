@@ -100,7 +100,7 @@ def de_sdkfz25110():
 def de_sdkfz250(): f, k = _spw('de_sdkfz250', False); _mgstand(f, f.meta['sx'] - .02, f.meta['H'] + .02); return f
 def de_sdkfz253():
     f, k = _spw('de_sdkfz253', False, False); H = f.meta['H']; sx = f.meta['sx']; k.hull(spiegel([(sx + .01, .67, H - .02), (sx - .1, .60, H + .06), (-1.75, .68, H - .02), (-1.60, .58, H + .06)]), None, .012); k.lathe((-.42, 0, H + .05), Z, [(.42, 0), (.42, .09), (.38, .12), (0, .12)], 28); D = k.frame((-.42, 0, H + .17), X, Y); D.luke(-.24, .24, -.26, .26, .015, 1); k.lathe((-1.15, .30, H + .06), Z, [(.20, 0), (.20, .05), (0, .06)], 20); k.rod((-.05, -.16, H + .1), (-.05, -.16, H + .38), .03, DARK, 8); k.box(-.09, .02, -.20, -.12, H + .32, H + .42, DARK, .01)
-    f.meta['hatch'] = (-.42, 0, H + .17); f.meta['seats'] = []; f.meta['gun'] = (-.62, .42, H + .14); g = f.rohr; g.box(-.3, .12, -.03, .03, -.045, .045, STEEL, .01); mg(g, (.12, 0, 0), .60, .024); f.meta['muzzle'] = (.72, 0, 0); k.antenne((-1.45, -.60, H), 1.8); return f
+    f.meta['hatch'] = (-.42, 0, H + .17); f.meta['seats'] = []; dachmg(k, (.33, 0, H + .42), H + .05, 'mg34'); f.meta['gun'] = (.33, 0, H + .42); f.meta['muzzle'] = (.74, 0, 0); k.antenne((-1.45, -.60, H), 1.8); return f
 
 def _zgkw(id, L, W, vx, r, nase, haube, trieb, wx, rr, leit, tc, kw, reihen, wandz=1.45, haubz=1.62, plane=True, steh=True, heck=None, kisten=False):
     """Zugkraftwagen: runde Haube, Kühler, geschwungene Kotflügel, offene Sitzreihen, zurückgeklapptes Verdeck"""

@@ -384,7 +384,7 @@ class Fahrzeug:
         for par, k, pos, r, sd, st, *mg_ in s.alle():
             if mg_: continue
             parts.append({'p': par, 'n': net(k), 'o': [round(float(x), 4) for x in pos], 'r': round(float(r), 4), 's': sd, 'l': bool(st)})
-        m = dict(s.meta); m['parts'] = parts; m['mgs'] = [{'p': par, 'o': [round(float(e), 4) for e in pos], 'L': L, 'y': gier, 'n': net(q)} for par, q, pos, L, gier in s.mgs()]
+        m = dict(s.meta); m['parts'] = parts; m['mgs'] = [{'p': par, 'o': [round(float(e), 4) for e in pos], 'L': L, 'y': 0.0 if gier == 9 else gier, **({'d': 1} if gier == 9 else {}), 'n': net(q)} for par, q, pos, L, gier in s.mgs()]
         lm = getattr(s.turm, 'lukenmass', None) or getattr(s.rumpf, 'lukenmass', None)
         if 'luke' in m: pass
         elif lm: m['luke'] = list(lm)

@@ -43,7 +43,7 @@ T = [
  ('de_sdkfz251b', 'Sd.Kfz. 251/1 Ausf. B', 'SPW 251', 'trans', 40, 41, 58, 7, 2, 14, 8, 1, 6.6, 7.8, [MG()], .8, {'seats': 10, 'open': 1, 'haeufig': 2}, 'Mittlerer Schützenpanzerwagen für eine ganze Gruppe. Bringt zehn Mann geschützt bis an den Feind.'),
  ('de_sdkfz25110', 'Sd.Kfz. 251/10', 'SPW 251/10', 'at', 41, 41, 76, 7, 5, 14, 8, 1, 6.5, 8.0, [K('3,7 cm PaK 36', 38, 14, .35, 4, 4, 510, .52, 8)], .35, {'seats': 0, 'open': 1, 'max': 3}, 'Wagen des Zugführers mit aufgesetzter 3,7-cm-Pak hinter flachem Schild.'),
  ('de_sdkfz250', 'Sd.Kfz. 250/1', 'SPW 250', 'trans', 41, 41, 46, 6, 2, 14, 8, 1, 7.2, 5.8, [MG()], .8, {'seats': 6, 'open': 1}, 'Leichter Schützenpanzerwagen für eine Halbgruppe oder einen MG- oder Mörsertrupp.'),
- ('de_sdkfz253', 'Sd.Kfz. 253', 'Sd.Kfz. 253', 'fuehr', 40, 41, 52, 6, 4, 14, 8, 6, 7.1, 5.7, [MG()], 0, {'observer': 1, 'radio': 1, 'max': 2}, 'Geschlossener Beobachtungswagen der Sturmartillerie. Was er sieht, trifft die eigene Artillerie deutlich genauer.'),
+ ('de_sdkfz253', 'Sd.Kfz. 253', 'Sd.Kfz. 253', 'fuehr', 40, 41, 52, 6, 4, 14, 8, 6, 7.1, 5.7, [mit(MG(), sitz='dach')], 0, {'observer': 1, 'radio': 1, 'max': 2}, 'Geschlossener Beobachtungswagen der Sturmartillerie. Was er sieht, trifft die eigene Artillerie deutlich genauer.'),
  ('de_sdkfz2', 'Sd.Kfz. 2 Kettenkrad', 'Kettenkrad', 'trans', 41, 41, 20, 3, 1, 1, 1, 1, 7.4, 1.3, [KEIN], 0, {'seats': 2, 'hitch': .5, 'max': 2, 'radius': 0}, 'Kleine Zugmaschine mit Vorderrad und zwei Ketten, 1941 erst in kleiner Zahl. Zieht die 3,7-cm-Pak.'),
  ('de_sdkfz10', 'Sd.Kfz. 10 (1 t)', 'Sd.Kfz. 10', 'trans', 39, 41, 28, 4, 1, 1, 1, 1, 7.4, 4.9, [KEIN], 0, {'seats': 7, 'hitch': 1.0, 'haeufig': 1.5}, 'Leichter Zugkraftwagen, vor allem für die Pak. Offen, die Mannschaft sitzt ungeschützt.'),
  ('de_sdkfz11', 'Sd.Kfz. 11 (3 t)', 'Sd.Kfz. 11', 'trans', 39, 41, 34, 5, 1, 1, 1, 1, 6.9, 7.1, [KEIN], 0, {'seats': 8, 'hitch': 3.0}, 'Zugkraftwagen für die leichte Feldhaubitze motorisierter Verbände.'),
@@ -82,13 +82,15 @@ def rohre(u):
         if w['name'] == 'keine': continue
         n = w['name']; ismg = any(s in n for s in ('MG', 'ckm')); sitz = w.get('sitz') or ('koax' if i and ismg else 'haupt'); w['sitz'] = sitz; c = [t[0], t[1]] if hat else [0, 0]; off = [g[0], g[1], t[2] + g[2]] if hat else g
         if sitz in ('bug', 'wheck'):
-            q = [q for q in mg if q['p'] == 1 and (abs(q['y']) > 1) == (sitz == 'wheck')]; assert q, (u['id'], n); p = spitze(q[0]); c = q[0]['o'][:2]; p = [q[0]['L'], 0, q[0]['o'][2]]
+            q = [q for q in mg if q['p'] == 1 and not q.get('d') and (abs(q['y']) > 1) == (sitz == 'wheck')]; assert q, (u['id'], n); p = spitze(q[0]); c = q[0]['o'][:2]; p = [q[0]['L'], 0, q[0]['o'][2]]
+        elif sitz in ('dach', 'turmdach'):  # Luken-MG: Drehpunkt in der Wanne, Mündung davor
+            q = [q for q in mg if q.get('d') and q['p'] == (1 if sitz == 'dach' else 2)]; assert q, (u['id'], n); o = q[0]['o']; h = t if sitz == 'turmdach' else [0, 0, 0]; c = [h[0] + o[0], h[1] + o[1]]; p = [q[0]['L'], 0, h[2] + o[2]]
         elif sitz == 'heck': q = [q for q in mg if q['p'] == 2 and abs(q['y']) > 1]; assert q, (u['id'], n); p = spitze(q[0]); p[2] += t[2]
         elif sitz in ('turm2', 'erker'):
             t2, g2 = j['turret2'], j['gun2']; c = t2[:2]; q6 = [q for q in mg if q['p'] == 6]; m2 = spitze(q6[0]) if ismg and q6 else j.get('muzzle2', m); p = [g2[0] + m2[0], g2[1] + m2[1], t2[2] + g2[2] + m2[2]]
         else:
             q = [q for q in mg if q['p'] == 3] if ismg else []
-            if sitz == 'koax' and not q and (z := [q for q in mg if q['p'] == 2 and abs(q['y']) < 1]): r = spitze(z[0]); w.update(cx=c[0], cy=c[1], mx=round(r[0], 3), my=round(r[1], 3), mz=round(t[2] + r[2], 3)); continue
+            if sitz == 'koax' and not q and (z := [q for q in mg if q['p'] == 2 and not q.get('d') and abs(q['y']) < 1]): r = spitze(z[0]); w.update(cx=c[0], cy=c[1], mx=round(r[0], 3), my=round(r[1], 3), mz=round(t[2] + r[2], 3)); continue
             r = spitze(q[0]) if q else m; p = [off[0] + r[0], off[1] + r[1], off[2] + r[2]]
             if ismg and not q and sitz == 'koax': print('  kein eigenes Rohr:', u['id'], n)
         w.update(cx=round(c[0], 3), cy=round(c[1], 3), mx=round(p[0], 3), my=round(p[1], 3), mz=round(p[2], 3))

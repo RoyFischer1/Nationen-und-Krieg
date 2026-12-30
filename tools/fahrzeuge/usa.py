@@ -26,10 +26,6 @@ def _nietplatte(F, u0, u1, v0, v1, nu, nv, r=.011): F.haft = True; F.bolts((u0, 
 def rohr37(g, x0=.0, lang=1.60):
     """37 mm M5/M6: Wiege mit Rücklaufzylinder unter dem Lauf, Browning daneben"""
     g.lathe((x0, 0, 0), X, [(.055, 0), (.055, .30), (.036, .32), (.031, lang - .10), (.036, lang - .09), (.036, lang), (.0185, lang), (.0185, lang - .10), (0, lang - .10)], 20); g.lathe((x0, 0, -.085), X, [(.045, 0), (.045, .52), (.030, .54), (0, .54)], 16); b30(g, (x0 + .06, .155, 0), .34)
-def brown_fla(t, p, hoch=.0):
-    """.30er M1919 an der Fliegerhalterung"""
-    p = V(*p); t.rod(p, p + V(0, 0, .34 + hoch), .017, None, 9); q = p + V(0, 0, .37 + hoch); t.box(q[0] - .22, q[0] + .10, q[1] - .032, q[1] + .032, q[2] - .06, q[2] + .055, DARK, .006); t.rod(q + V(.10, 0, .0), q + V(.60, 0, 0), .021, DARK, 10); [t.lathe(q + V(.14 + i * .055, 0, 0), X, [(.024, 0), (.024, .012)], 10, DARK) for i in range(8)]; t.rod(q + V(.6, 0, 0), q + V(.68, 0, 0), .010, STEEL, 8); t.box(q[0] - .10, q[0] + .06, q[1] + .04, q[1] + .13, q[2] - .11, q[2] + .04, None, .008)
-
 def _wanne_leicht(f, tc, w, hw, x_heck, zd=1.48, sponson=True, kugel=True, zk=1.09):
     """Wanne der leichten Panzer M1 bis M3: runder Bug, flache Haube, Fahrerfront mit zwei Klappen, Seitenkästen über der Kette"""
     k = f.rumpf; ya = tc + w / 2 - .02
@@ -75,7 +71,7 @@ def _leicht(id, art):
             else: b30(g, (.03, 0, 0), .34)
     elif art == 'm1':
         t = f.turm; f.meta['turret'] = (.0, 0, zd + .01); h = .46; t.lathe((0, 0, -.02), Z, [(.70, 0), (.70, .03), (0, .03)], 40); pl = [(.68 * math.cos(a), .68 * math.sin(a)) for a in (math.radians(q) for q in (22, 68, 112, 158))]; _sechseck(t, pl, h, .94); D = t.frame((-.10, 0, h), X, Y); D.haft = True; D.luke(-.30, .22, -.48, -.02, .02); D.luke(-.30, .22, .02, .48, .02); D.haft = False; f.meta['hatch'] = (-.12, -.24, h + .01); [quer(t.frame((.0, s * .61, h * .55), X * -s, V(0, -s * .04, h)), s).seh(0, 0, .18, .07, .03) for s in (-1, 1)]
-        g = f.rohr; f.meta['gun'] = (.60, 0, .25); g.box(-.05, .04, -.30, .30, -.13, .14, None, .03); g.lathe((.03, -.10, 0), X, [(.045, 0), (.045, .06), (.036, .08), (.036, .52), (.018, .54), (.018, .92), (.010, .92), (0, .86)], 16, DARK); b30(g, (.05, .15, 0), .34); f.meta['muzzle'] = (.95, -.10, 0); brown_fla(t, (-.46, .46, h - .05))
+        g = f.rohr; f.meta['gun'] = (.60, 0, .25); g.box(-.05, .04, -.30, .30, -.13, .14, None, .03); g.lathe((.03, -.10, 0), X, [(.045, 0), (.045, .06), (.036, .08), (.036, .52), (.018, .54), (.018, .92), (.010, .92), (0, .86)], 16, DARK); b30(g, (.05, .15, 0), .34); f.meta['muzzle'] = (.95, -.10, 0); dachmg(t, (.52, -.24, h + .23), h * .97)
     else:
         t = f.turm; f.meta['turret'] = (.04, 0, zd + .02); h = .50 if not stu else .52; t.lathe((0, 0, -.035), Z, [(.74, 0), (.74, .035), (.70, .04), (0, .04)], 44)
         if stu: plan = [(.62, .34), (.44, .60), (-.42, .64), (-.72, .40)]
@@ -87,7 +83,7 @@ def _leicht(id, art):
         F.haft = True; (F.luke(-.24, .22, -.22, .22, .02) if stu else (F.luke(-.24, .22, -.42, -.01, .02), F.luke(-.24, .22, .01, .42, .02))); F.haft = False
         if stu: T2 = t.frame((-.22, .28, h), X, Y); T2.haft = True; T2.luke(-.26, .24, -.22, .22, .02); T2.haft = False; [t.box(-.022, .0 - .012, -.28 + q - .07, -.28 + q + .07, h + .08, h + .13, DARK, 0) for q in (0,)]
         for s in (-1, 1): y = s * (.605 if stu else .635); Q = quer(t.frame((-.02, y, h * .55), X * -s, V(0, -s * .03, h)), s); Q.haft = True; Q.seh(-s * .12, .02, .17, .09, .035); Q.haft = False
-        g = f.rohr; f.meta['gun'] = (.58, 0, .28); g.lathe((-.06, 0, 0), X, [(.215, 0), (.225, .07), (.200, .12), (.150, .16), (0, .165)], 34); [g.bolt((.075, .165 * math.cos(q), .165 * math.sin(q)), X, .013) for q in np.linspace(0, 6.283, 13)[:-1]]; rohr37(g, .08, 1.36); f.meta['muzzle'] = (1.44, 0, 0); brown_fla(t, (-.70, .34 if not stu else .52, h - .16), .06)
+        g = f.rohr; f.meta['gun'] = (.58, 0, .28); g.lathe((-.06, 0, 0), X, [(.215, 0), (.225, .07), (.200, .12), (.150, .16), (0, .165)], 34); [g.bolt((.075, .165 * math.cos(q), .165 * math.sin(q)), X, .013) for q in np.linspace(0, 6.283, 13)[:-1]]; rohr37(g, .08, 1.36); f.meta['muzzle'] = (1.44, 0, 0); dachmg(t, (.40, -.28, h + .42) if stu else (.42, 0, h + .39), h)
         [t.tube([(x, s * .30, h - .01), (x, s * .30, h + .04), (x + .05, s * .30, h + .04), (x + .05, s * .30, h - .01)], .010, None, 6) for x in (.42,) for s in (-1, 1)]
     for s in (-1, 1): scheinwerfer(k, (1.62, s * .80, 1.24), .085, .10); [k.tube([(1.74, s * .80 - .13, 1.08), (1.80, s * .80 - .13, 1.30), (1.80, s * .80 + .13, 1.30), (1.74, s * .80 + .13, 1.08)], .010, None, 6)]
     T = k.frame((0, -(tc + .02), 1.16), X, Y); return f

@@ -36,6 +36,22 @@ def mg(k, p, L=.42, r=.022, gier=0):
     for i in range(4): q.lathe(X * L * (.18 + .13 * i), X, [(r * 1.10, 0), (r * 1.10, .012)], 10, DARK)
     if not hasattr(k, 'mgs'): k.mgs = []
     k.mgs.append((q, tuple(float(e) for e in p), float(L), float(gier)))
+DACH = 9  # Kennung statt eines Winkels: Luken-MG, vom Mann in der Luke bedient
+def dachmg(k, p, fuss, art='browning'):
+    """MG auf dem Dach vor der Luke: Zapfen von fuss bis p, die Waffe schwenkt und feuert als eigenes Teil"""
+    p = V(*p); k.lathe((p[0], p[1], fuss), Z, [(.055, -.02), (.055, .012), (.024, .03), (0, .03)], 16); k.rod((p[0], p[1], fuss), p - V(0, 0, .07), .017, STEEL, 10)
+    q = Kit(k.paint); G = (.030, .031, .030, .5); [q.box(-.045, .045, s * .036 - .004, s * .036 + .004, -.10, .012, G, .002) for s in (-1, 1)]; q.box(-.03, .03, -.036, .036, -.10, -.088, G, .002)
+    if art == 'browning':
+        L = .72; q.box(-.27, .11, -.030, .030, -.055, .055, G, .006); q.rod((.10, 0, 0), (.60, 0, 0), .021, G, 12); [q.lathe((.14 + i * .055, 0, 0), X, [(.0235, 0), (.0235, .012)], 12, G) for i in range(8)]; q.rod((.60, 0, 0), (L, 0, 0), .010, STEEL, 8); q.rod((-.27, 0, .01), (-.31, 0, .01), .016, G, 8); q.rod((-.29, 0, .0), (-.31, 0, -.10), .013, WOOD, 8)
+        q.box(-.12, .05, -.150, -.045, -.13, .02, (.075, .078, .042, 1), .006); q.box(-.09, .02, -.05, -.028, .0, .035, (.35, .25, .08, 1), .003); q.box(.02, .035, -.006, .006, .055, .10, G, .002)
+    elif art == 'breda':
+        L = .66; q.box(-.24, .12, -.032, .032, -.045, .050, G, .006); q.lathe((.12, 0, .005), X, [(.028, 0), (.026, .05), (.022, .08), (.019, .46), (.026, .47), (.026, .54), (.010, .54), (0, .50)], 14, G); q.hull([(x, y, z) for x, z in ((-.06, .05), (.02, .05), (-.02, .20), (.06, .19)) for y in (-.017, .017)], G, .005); q.rod((-.24, 0, -.02), (-.28, 0, -.12), .015, WOOD, 8); q.rod((-.24, 0, .02), (-.30, 0, .02), .017, G, 8)
+        q.box(-.08, .06, .035, .115, -.10, -.01, None, .006)
+    else:
+        L = .74; q.box(-.26, .08, -.026, .026, -.035, .040, G, .006); q.rod((.08, 0, 0), (.64, 0, 0), .021, G, 12); [q.lathe((.12 + i * .065, 0, 0), X, [(.0235, 0), (.0235, .02)], 12, G) for i in range(8)]; q.rod((.64, 0, 0), (L, 0, 0), .014, G, 10, .022); q.hull([(x, y, z) for x, z in ((-.25, .03), (-.25, -.03), (-.52, .03), (-.52, -.09)) for y in (-.019, .019)], WOOD, .008); q.rod((-.21, 0, -.03), (-.24, 0, -.12), .013, WOOD, 8); q.lathe((-.05, -.035, -.02), -Y, [(.070, 0), (.075, .01), (.075, .09), (.070, .10), (0, .10)], 18, G)
+    q._b = None
+    if not hasattr(k, 'mgs'): k.mgs = []
+    k.mgs.append((q, tuple(float(e) for e in p), float(L), DACH))
 def turmluke_seite(k, F, u, v, w=.46, h=.42, teil=1):
     F.luke(u - w / 2, u + w / 2, v - h / 2, v + h / 2, .022, teil - 1, False); F.seh(u - (w / 4 if teil == 2 else 0), v + h * .12, .20, .09, .03)
     for e in ((-1, 1) if teil == 2 else (1,)): F.box(u + e * .05 - .02, u + e * .05 + .02, v - h * .22, v - h * .16, .02, .05, STEEL)

@@ -114,6 +114,8 @@ public partial class ManRig : Rig
         Add("gunseat", 12, 2.6f, t => { float a = t * T; return Solve(new P0 { Pel = Vector3.Zero, CB = RZ(-12), HB = RZ(-3), FL = V(0.40f, -0.36f, -0.12f), FR = V(0.40f, -0.36f, 0.12f), KL = V(0.4f, 1, 0), KR = V(0.4f, 1, 0), HL = V(0.40f + 0.03f * MathF.Cos(a), 0.36f + 0.03f * MathF.Sin(a), -0.10f), HR = V(0.38f, 0.30f, 0.12f) }); });
         Add("belt", 8, 2, t => { var p = Prone(); p.HB = RY(-12); p.HR = V(0.38f, 0.14f, 0.12f); p.HL = V(0.50f, 0.20f + 0.015f * MathF.Sin(t * T), -0.20f + 0.03f * MathF.Cos(t * T)); return Solve(p); });
         Add("hatch", 8, 6, t => Solve(new P0 { HL = V(0.24f, 1.16f, -0.24f), HR = V(0.24f, 1.16f, 0.24f), EL = V(-0.3f, -0.6f, -1), ER = V(-0.3f, -0.6f, 1), HB = RY(24 * MathF.Sin(t * T)) }));
+        // stehend am MG mit Griffen: Hände dicht beieinander vor der Brust, Blick über die Waffe
+        Add("mgsteh", 8, 5, t => { var p = Stand(t); p.CB = RZ(-13); p.HB = RY(4 * MathF.Sin(t * T)) * RZ(-3); p.HL = V(0.42f, 1.22f, -0.055f); p.HR = V(0.42f, 1.22f, 0.055f); p.EL = V(-0.3f, -0.7f, -1); p.ER = V(-0.3f, -0.7f, 1); p.FL = V(0.20f, 0.07f, -0.14f); p.FR = V(-0.20f, 0.07f, 0.15f); return Solve(p); });
         // Kommandant auf der heruntergeklappten Turmhecktür: Beine im Turm, Hände auf dem Dach
         Add("hecksitz", 8, 6, t => Solve(new P0 { Pel = Vector3.Zero, CB = RZ(-7), HB = RY(26 * MathF.Sin(t * T)) * RZ(3), FL = V(0.46f, -0.34f, -0.09f), FR = V(0.46f, -0.34f, 0.09f), KL = V(0.4f, 1, 0), KR = V(0.4f, 1, 0), HL = V(0.40f, 0.36f, -0.20f), HR = V(0.40f, 0.36f, 0.20f), EL = V(-0.2f, -0.5f, -1), ER = V(-0.2f, -0.5f, 1) }));
         // ---- freie Hände: Gewehr umgehängt oder Last auf Schulter, Rücken und in den Händen

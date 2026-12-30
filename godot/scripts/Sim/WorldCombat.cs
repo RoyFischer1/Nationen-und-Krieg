@@ -186,7 +186,7 @@ public partial class World
     public void OrderFree(IEnumerable<Unit> units) { foreach (var u in units) { u.HoldFire = false; if (u.Order is OT.Attack or OT.Fire) { u.Order = OT.None; u.Path = new(); u.AimPt = null; } } }
     void UpdateTargets()
     {
-        foreach (var u in Units) { var forced = u.Order == OT.Attack ? Get(u.OrderTarget) : null; foreach (var ws in u.Weapons) { ws.Target = -1; if (ws.W.Indirect) continue; if (Realistic && forced is { Dead: false } && Hauptwaffe(u, ws.W)) { if (Befohlen(u, forced) && Hyp(forced.X - u.X, forced.Y - u.Y) <= ws.W.Range && !(ws.W.Own && !InArc(u, ws, forced.X, forced.Y)) && Los(u, forced)) { ws.Target = forced.Id; continue; } if (Men.IsCrew(u) || ws.W == u.Def.Weapons[0]) continue; } int best = -1; double bs = 0; foreach (var t in Units) { if (t.Side == u.Side || !t.Visible[(int)u.Side]) continue; double d = Hyp(t.X - u.X, t.Y - u.Y); if (d > ws.W.Range) continue; double eff = Effectiveness(ws.W, u, t, d); if (Realistic && ws.W.Own && !InArc(u, ws, t.X, t.Y)) continue; if (eff <= 0 || !Los(u, t)) continue; double sc = eff / (0.3 + d / ws.W.Range); if (forced == t) sc *= 100; if (sc > bs) { bs = sc; best = t.Id; } } ws.Target = best; } }
+        foreach (var u in Units) { var forced = u.Order == OT.Attack ? Get(u.OrderTarget) : null; foreach (var ws in u.Weapons) { ws.Target = -1; if (ws.W.Indirect || !Bemannt(u, ws.W)) continue; if (Realistic && forced is { Dead: false } && Hauptwaffe(u, ws.W)) { if (Befohlen(u, forced) && Hyp(forced.X - u.X, forced.Y - u.Y) <= ws.W.Range && !(ws.W.Own && !InArc(u, ws, forced.X, forced.Y)) && Los(u, forced)) { ws.Target = forced.Id; continue; } if (Men.IsCrew(u) || ws.W == u.Def.Weapons[0]) continue; } int best = -1; double bs = 0; foreach (var t in Units) { if (t.Side == u.Side || !t.Visible[(int)u.Side]) continue; double d = Hyp(t.X - u.X, t.Y - u.Y); if (d > ws.W.Range) continue; double eff = Effectiveness(ws.W, u, t, d); if (Realistic && ws.W.Own && !InArc(u, ws, t.X, t.Y)) continue; if (eff <= 0 || !Los(u, t)) continue; double sc = eff / (0.3 + d / ws.W.Range); if (forced == t) sc *= 100; if (sc > bs) { bs = sc; best = t.Id; } } ws.Target = best; } }
     }
     void UpdateMorale(Unit u, double dt)
     {
@@ -322,7 +322,7 @@ public partial class World
         double rough = terr == 0 ? 1 : terr == 1 ? 1.6 : 0.3, bump = u.V > 0.5 ? Math.Sin(u.Odo * 1.3 + u.Id) * Math.Sin(u.Odo * 0.37) * 0.012 * rough : 0; Spring(u, a * sgn * 0.03 * dr.Sway + bump * dr.Sway, u.V * sgn * rate * 0.035 * dr.Sway, dt);
         if (u.Armored)
         {
-            bool close = Time - u.LastShotAt < 15; if (!close && Time - u.BtnAt > 1) { u.BtnAt = Time; foreach (var e in Units) { if (e.Side == u.Side || e.Armored || !e.Visible[(int)u.Side] || e.Lorry != null) continue; if (Hyp(e.X - u.X, e.Y - u.Y) < 150) { close = true; break; } } u.InfClose = close; } else if (!close) close = u.InfClose; { bool open = !close && !u.CmdrLost; if (!Realistic || u.CmdrLost || open != u.Unbuttoned && Time - u.HatchAt > (open ? 7 : 1.5)) { if (open != u.Unbuttoned) u.HatchAt = Time; u.Unbuttoned = open; } }
+            bool lmg = Realistic && LukenMg(u); if (Realistic && u.CmdrLost && u.Def.Open && u.Def.Crew > 1 && Time - u.HatchAt > 18) u.CmdrLost = false; bool close = Time - u.LastShotAt < (lmg ? 5 : 15); if (!close && Time - u.BtnAt > 1) { u.BtnAt = Time; foreach (var e in Units) { if (e.Side == u.Side || e.Armored || !e.Visible[(int)u.Side] || e.Lorry != null) continue; if (Hyp(e.X - u.X, e.Y - u.Y) < (lmg ? 60 : 150)) { close = true; break; } } u.InfClose = close; } else if (!close) close = u.InfClose; { bool open = !close && !u.CmdrLost; if (!Realistic || u.CmdrLost || open != u.Unbuttoned && Time - u.HatchAt > (open ? 7 : 1.5)) { if (open != u.Unbuttoned) u.HatchAt = Time; u.Unbuttoned = open; } }
         }
     }
     static readonly double[] Gears = { 1.6, 3.6, 6.2, 9.5 };
@@ -373,7 +373,10 @@ public partial class World
         foreach (var ws in u.Weapons) if (ws.Target >= 0 && !ws.W.Indirect && !(Realistic && ws.W.Own)) { var t = Get(ws.Target); if (t != null) return new Pt(t.X, t.Y); break; } if (u.Order == OT.Fire) return new Pt(u.OrderX, u.OrderY); if (u.Order == OT.Attack) { var a = Get(u.OrderTarget); if (Realistic && a != null && !Befohlen(u, a) && a.LastSeen[(int)u.Side] is { } ls) return ls; if (a != null) return new Pt(a.X, a.Y); } return u.AimPt;
     }
     /// <summary>Mitte des eigenen Schwenkbereichs einer Waffe</summary>
-    static double MountDir(Unit u, Weapon w) => w.Sitz switch { "wheck" => u.Heading + Math.PI, "heck" => u.Aim + 2.36, _ => u.Heading };
+    static double MountDir(Unit u, Weapon w) => w.Sitz switch { "wheck" => u.Heading + Math.PI, "heck" => u.Aim + 2.36, "turmdach" => u.Aim, _ => u.Heading };
+    /// <summary>am Luken-MG steht nur dann jemand, wenn die Luke offen ist; auf offenen Wagen immer</summary>
+    public static bool Bemannt(Unit u, Weapon w) => !w.Dach || !u.CmdrLost && (u.Unbuttoned || u.Def.Open);
+    static bool LukenMg(Unit u) { foreach (var w in u.Def.Weapons) if (w.Dach) return true; return false; }
     static bool InArc(Unit u, WeaponState ws, double x, double y) { double a = AngleDiff(Math.Atan2(y - u.Y, x - u.X), MountDir(u, ws.W)); return ws.W.Sitz == "turm2" ? a > -1.1 && a < 2.2 : Math.Abs(a) < ws.W.Arc; }
     /// <summary>Bug-, Heck- und Zweitturmwaffen richten unabhängig vom Hauptturm</summary>
     void AimMounts(Unit u, double dt)

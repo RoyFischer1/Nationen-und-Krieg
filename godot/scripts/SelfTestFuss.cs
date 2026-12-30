@@ -102,6 +102,11 @@ public partial class SelfTest
             // Kamerafahrt an den Balkenköpfen: Flackern je Bildpunkt, gemessen als zweite Differenz über drei Bilder
             var h = mp.Houses.Where(q => q.Kind == "house" && q.Style == "weiss" && Math.Cos(q.A) > 0.3).OrderBy(q => mp.Houses.Count(o => M.Hyp(o.X - q.X, o.Y - q.Y) < 24)).First(); foreach (float d in (System.Environment.GetEnvironmentVariable("ABST") ?? "18,34,60").Split(',').Select(float.Parse)) { View(h.X, h.Y, (float)h.A + 1.35f, d, 0.02f); for (int i = 0; i < 6; i++) { g.Cam.Yaw += 0.0011f; g.Cam.Pivot += new Vector3(0.013f, 0, 0.009f); g.Cam.Apply(0.0001f); await Snap($"b_{d:0}_{i}"); } }
         }
+        if (Mit("bediener"))
+        {
+            // offene Fahrzeuge mit ihrer Bedienung, je schräg von vorn und von hinten; BLICK dreht die Waffe zur Seite
+            Tarnung.Jahr = 1941; float seit = float.Parse(System.Environment.GetEnvironmentVariable("BLICK") ?? "0"); foreach (var id in (System.Environment.GetEnvironmentVariable("ID") ?? "").Split(',')) { var u = Neu(id, id.StartsWith("pl") || id.StartsWith("fr") || id.StartsWith("uk") || id.StartsWith("us") ? Nation.PL : Nation.DE, cx, cy, 0); u.Aim = u.PAim = u.Heading + seit; for (int i = 0; i < 60; i++) { Sicht(); g.Frame(0.05); u.Aim = u.PAim = u.Heading + seit; } g.Frame(0.0001); int k = 0; foreach (float y in new[] { 2.5f, -0.6f }) { View(u.X, u.Y, y, float.Parse(System.Environment.GetEnvironmentVariable("NAH") ?? "7"), 0.0f); g.Cam.Pivot += Vector3.Up * 0.9f; g.Cam.Apply(0.0001f); Sicht(); g.Frame(0.0001); Sicht(); await Snap($"c_{id}_{k++}"); } Leer(); }
+        }
         if (Mit("farben"))
         {
             // Anstriche: je Reihe vier Fahrzeuge schräg von vorn; JAHR und ORT wie im Spiel
