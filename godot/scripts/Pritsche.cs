@@ -27,7 +27,7 @@ public partial class UnitsView
         var body = m.Body.GlobalTransform; var tp = m.Plan.TurretPos; float gier = m.Turret.Rotation.Y; var ws = u.Weapons[0]; float cd = (float)ws.Cooldown, T = (float)w.Time; bool auto = ws.W.Name.StartsWith("20") || ws.W.Name.Contains("Breda") || ws.W.Rof > 20, feuer = T - u.LastFired < 14; int n = u.DeckOk;
         for (int i = 0; i < dk.P.Length; i++)
         {
-            var p = dk.P[i]; string kit = i % 3 == 1 ? "it#1" : "it"; float ph = T / 4 + i * 0.37f + u.Id * 0.21f, tint = 0.3f + 0.09f * i;
+            var p = dk.P[i]; string kit = Misch("it", i); float ph = T / 4 + i * 0.37f + u.Id * 0.21f, tint = 0.3f + 0.09f * i;
             // Kampfplatz in Wagenkoordinaten: wandert mit dem Rohr, bleibt aber auf der Ladefläche und neben dem Sockel
             Vector3 K; float blick; if (p.Rohr) { var q = new Vector3(p.X, p.Rolle == "sitzt" ? p.Z : dk.Z - tp.Y, p.Y).Rotated(Vector3.Up, gier); K = tp + q; blick = gier - p.Zu; } else { K = new Vector3(p.X, p.Z, p.Y); blick = gier; }
             if (p.Rolle != "sitzt") { float kx = Mathf.Clamp(K.X, dk.X0, dk.X1), kz = Mathf.Clamp(K.Z, -dk.B, dk.B); var ab = new Vector2(kx - tp.X, kz - tp.Z); if (ab.Length() < dk.Fuss && ab.Length() > 0.01f) { ab = ab.Normalized() * dk.Fuss; kx = tp.X + ab.X; kz = Mathf.Clamp(tp.Z + ab.Y, -dk.B, dk.B); } if (p.Rohr && (Math.Abs(kx - K.X) > 0.05f || Math.Abs(kz - K.Z) > 0.05f)) { var zu = tp + new Vector3(p.X * 0.55f, 0, 0).Rotated(Vector3.Up, gier); blick = MathF.Atan2(-(zu.Z - kz), zu.X - kx); } K = new Vector3(kx, dk.Z, kz); }

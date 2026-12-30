@@ -1,6 +1,7 @@
 using Godot;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using NationenUndKrieg.Sim;
 
 namespace NationenUndKrieg;
@@ -46,6 +47,22 @@ public partial class UnitsView
     /// <summary>Griff der Haltung gegen die Füsse (vorn, hoch, rechts)</summary>
     static Vector3 GriffVon(string clip) => clip switch { "aim" => new(0.27f, 1.40f, 0.10f), "kneelaim" => new(0.29f, 0.985f, 0.10f), "gunseat" => new(0.40f, 0.34f, 0.0f), _ => new(0.42f, 1.235f, 0) };
 
+    static string Misch(string kit, int i) => i % 3 == 1 && Outfit.Two(kit.TrimEnd('!')) ? kit + "#1" : kit;
+    /// <summary>Bedienung in Ruhe für das Bild in der Kaufleiste: Haltung, Platz am Fahrzeug, Blick</summary>
+    public static List<(string clip, string kit, Vector3 p, float yaw)> Ruhebild(UnitDef d, VehiclePlan pl)
+    {
+        var r = new List<(string, string, Vector3, float)>(); string kit = CrewOf(d, d.From) ?? CrewKit(d.Country, d.Nation == Nation.DE, d.From); var tp = pl.HasTurret ? pl.TurretPos : pl.GunPos;
+        if (decks.TryGetValue(d.Model, out var dk)) { for (int i = 0; i < dk.P.Length; i++) { var p = dk.P[i]; bool sitzt = p.Rolle == "sitzt"; var K = p.Rohr ? tp + new Vector3(p.X, sitzt ? p.Z : dk.Z - tp.Y, p.Y) : new Vector3(p.X, p.Z, p.Y); if (!sitzt) K = new Vector3(Mathf.Clamp(K.X, dk.X0, dk.X1), dk.Z, Mathf.Clamp(K.Z, -dk.B, dk.B)); r.Add((sitzt ? "gunseat" : p.Rolle == "richt" ? "lay" : p.Rolle is "lade" or "reicht" ? "crew" : "standF", Misch(kit, i), K, p.Rohr ? -p.Zu : 0)); } return r; }
+        if (!bedient.TryGetValue(d.Model, out var bd) || !pl.OpenTop && bd.K.Length == 0) return r;
+        for (int i = 0; i < bd.K.Length; i++) { var p = bd.K[i]; r.Add((p.Rolle is "lay" or "layS" ? p.Rolle : p.Rolle.EndsWith("S") ? "standF" : "crew", Misch(kit, i), new Vector3(Mathf.Clamp(tp.X + p.X, bd.X0, bd.X1), p.Fuss, Mathf.Clamp(tp.Z + p.Y, -bd.B, bd.B)), p.Zu)); }
+        foreach (var s in bd.S)
+        {
+            Vector3 g; if (s.Dach) { var q = pl.Mgs.FirstOrDefault(x => x.Dach); if (q == null) continue; g = q.Pos + (q.Parent == 2 ? pl.TurretPos : Vector3.Zero); } else g = pl.HasTurret ? pl.TurretPos + pl.GunPos : pl.GunPos;
+            var h = GriffVon(s.Clip); r.Add((s.Clip, kit, new Vector3(Mathf.Clamp(g.X - s.Griff - h.X, bd.X0, bd.X1), g.Y - h.Y, Mathf.Clamp(g.Z - h.Z, -bd.B, bd.B)), 0));
+        }
+        return r;
+    }
+
     /// <summary>zeichnet die Bedienung; wahr, wenn damit auch der Mann in der Luke erledigt ist</summary>
     bool Bediener(Unit u, Veh v, float tief)
     {
@@ -58,7 +75,7 @@ public partial class UnitsView
         {
             if (u.CmdrLost && i == bd.K.Length - 1 && bd.K.Length > 1) continue; var p = bd.K[i]; var q = new Vector3(p.X, 0, p.Y).Rotated(Vector3.Up, gier); var K = new Vector3(Mathf.Clamp(tp.X + q.X, bd.X0, bd.X1), p.Fuss, Mathf.Clamp(tp.Z + q.Z, -bd.B, bd.B)); float cd = (float)u.Weapons[0].Cooldown, ph = T / 4 + i * 0.37f + u.Id * 0.21f; string clip = p.Rolle; bool steht = clip.EndsWith("S");
             if (clip.StartsWith("load") || clip.StartsWith("pass")) { bool reicht = clip.StartsWith("pass"); if (T - u.LastFired < 14 && cd > 0 && cd < (reicht ? 4.4f : 3.3f)) ph = Mathf.Clamp(1 - (cd - (reicht ? 1.1f : 0)) / 3.2f, 0.02f, 0.98f); else clip = steht ? "standF" : "crew"; }
-            Pose(clip, kit, clip.StartsWith("load") && Mathf.PosMod(ph, 1) is > 0.02f and < 0.50f || clip.StartsWith("pass") && ph < 0.8f ? "+A" : "", body * new Transform3D(new Basis(Vector3.Up, gier + p.Zu), K), ph, 0.3f + 0.11f * i);
+            Pose(clip, Misch(kit, i), clip.StartsWith("load") && Mathf.PosMod(ph, 1) is > 0.02f and < 0.50f || clip.StartsWith("pass") && ph < 0.8f ? "+A" : "", body * new Transform3D(new Basis(Vector3.Up, gier + p.Zu), K), ph, 0.3f + 0.11f * i);
         }
         foreach (var s in bd.S)
         {

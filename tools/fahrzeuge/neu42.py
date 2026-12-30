@@ -6,6 +6,7 @@ from pl import quer
 import de_panzer as D_, vorlagen42 as V42, sowjet as S_, usa as U_, fremd as F_, italien2 as I_, italien as I1, pl as P_
 from sowjet import haken, dt, SU
 from usa import b30, US
+from tiger import de_tiger
 def umbenennen(f, id): f.id = f.meta['id'] = id; return f
 def ohne_turm(f): f.turm = Kit(f.paint); f.rohr = Kit(f.paint); f.meta.pop('muzzle2', None); return f.turm
 def bremse(g, x, r, art='kugel'):
@@ -47,42 +48,6 @@ def de_marder3():
     F = k.frame((xv - .10, -.38, zu + .36), Y, V(-.26, 0, .90)); F.n = norm(V(.90, 0, .26)); F.seh(0, .12, .20, .10, .03)
     f.meta['gun'] = (.32, 0, zt + .36); g = f.rohr; g.box(-.70, .20, -.13, .13, -.13, .12, None, .02); g.box(-.92, -.66, -.12, .12, -.11, .13, STEEL, .02); g.box(.24, .29, -.24, .24, -.22, .28, None, .012); g.lathe((.10, 0, .0), X, [(.085, 0), (.085, .40), (.070, .42), (.066, 1.10), (.055, 1.14), (.046, 2.52)], 24); m = bremse(g, 2.62, .046, 'zwei'); g.rod((.10, 0, -.13), (.95, 0, -.13), .050, None, 12); [g.prism([(-.16, -.38), (.12, -.38), (.10, .02), (-.10, .04)], min(s * .15, s * .18), max(s * .15, s * .18), None, .006) for s in (-1, 1)]; g.rod((-.42, -.24, -.06), (-.42, -.24, .10), .055, STEEL, 12)
     f.meta['muzzle'] = (m, 0, 0); f.meta['hatch'] = (-.80, -.40, zt + .55); f.meta['seats'] = [(-.95, .42, zt)]; f.turm = Kit(f.paint); f.meta.pop('turret', None); f.meta['half'] = 2.32; return f
-def de_tiger():
-    """Tiger Ausf. E, frühe Serie: Schachtellaufwerk mit acht Achsen, senkrechte Platten, Hufeisenturm, 8,8-cm-KwK 36 L/56"""
-    f = Fahrzeug('de_tiger', DE); p = f.paint; f.meta['tracked'] = True; tc = 1.411; w = .725; r = .40; wh = r + .055; wx = [1.90 - i * .525 for i in range(8)]; sp = (2.62, .84, .40); le = (-2.46, .70, .30)
-    aussen = laufrolle(r, .30, p, True, .82, 'loch', 6, .06); innen = laufrolle(r, .22, p, True, .82, 'loch', 6, .05)
-    f.raeder(aussen, wx[0::2], wh, tc, r, .14); f.raeder(innen, wx[0::2], wh, tc, r, -.20); f.raeder(innen, wx[1::2], wh, tc, r, .0); f.raeder(innen, wx[1::2], wh, tc, r, -.33)
-    f.raeder(triebrad(sp[2], w * .82, p, 20, 'speichen', 8), [sp[0]], sp[1], tc, sp[2]); f.raeder(leitrad(le[2], w * .8, p, 'speichen', 8), [le[0]], le[1], tc, le[2]); f.kette(umlauf([(sp[0], sp[1], sp[2] + .025), (le[0], le[1], le[2] + .04)] + [(x, wh, r + .04) for x in wx], .012, [(x, wh + r + .04) for x in wx]), tc, w, .13, 'offen')
-    k = f.rumpf; hw = .90; zs = 1.33; zd = 1.79; B = 1.555; xv = 2.02
-    k.prism([(-2.92, .50), (2.30, .47), (2.98, .80), (3.04, 1.05), (2.96, 1.24), (xv - .02, zs + .03), (-2.98, zs + .03), (-3.06, .95)], -hw, hw, None, .012); k.box(-2.98, xv - .06, -B, B, zs, zs + .05, None, .006)
-    k.hull([(x, s * B, z) for s in (-1, 1) for x, z in ((xv, zs + .01), (xv - .07, zd), (-2.98, zd), (-3.05, zs + .01))], None, .010)
-    # Bug: zwei Platten mit Schweissnaht, Schleppösen in den Seitenplatten, Scheinwerfer oben auf dem Kasten
-    for s in (-1, 1): k.prism([(2.80, .78), (3.24, .84), (3.26, 1.02), (3.12, 1.10), (2.80, 1.12)], min(s * (hw - .06), s * (hw + .01)), max(s * (hw - .06), s * (hw + .01)), None, .008); schaekel(k, 3.18, s * (hw - .03), .93, .055); k.lampe((1.88, s * 1.24, zd + .16), .10, None, .10); k.lathe((-.0, 0, 0), Z, [(0, 0), (0, 0)], 6) if False else None
-    k.rod((3.035, -hw, 1.04), (3.035, hw, 1.04), .020, None, 8); [k.merge(glied(.13, .42, 'offen'), np.array([[0, 0, 1], [0, 1, 0], [-1, 0, 0]], float), (2.98, y, .92)) for y in ()]
-    v = k.frame((xv - .034, 0, zs + .24), Y, V(-.07, 0, .46)); v.n = norm(V(.46, 0, .07)); v.haft = True; v.box(-.95, -.33, -.13, .13, 0, .05, None, .012); v.box(-.88, -.40, -.055, .055, .05, .10, None, .010); v.box(-.82, -.46, -.014, .014, .10, .106, DARK, 0); v.haft = False; k.lathe((xv - .05, .66, zs + .23), X, [(.25, 0), (.24, .06), (.18, .11), (.12, .12)], 28); k.ball((xv + .06, .66, zs + .23), .14, None, 20); mg(k, (xv + .16, .66, zs + .23), .34)
-    T = k.frame((1.42, 0, zd), X, Y); T.haft = True
-    for s in (-1, 1): k.lathe((1.44, s * 1.02, zd - .005), Z, [(.27, 0), (.27, .035), (.24, .05), (0, .055)], 28); k.box(1.62, 1.76, s * 1.02 - .10, s * 1.02 + .10, zd - .01, zd + .07, None, .015)
-    T.haft = False; k.lathe((1.50, 0, zd - .005), Z, [(.17, 0), (.17, .05), (.15, .07), (0, .08)], 24)
-    # Motordeck: Mittelklappe, seitlich vier Gitter, zwei Einfüllstutzen
-    M = k.frame((-2.0, 0, zd), X, Y); M.haft = True; M.luke(-.72, .62, -.50, .50, .022, 0); [M.gitter(a, b, s * 1.03 - .40, s * 1.03 + .40, 7, .024) for s in (-1, 1) for a, b in ((-.78, -.20), (-.02, .56))]; M.haft = False; [k.lathe((-1.72 - .55 * i, 0, zd + .02), Z, [(.16, 0), (.16, .03), (.10, .05), (0, .055)], 22) for i in range(2)]
-    # Heck: senkrechte Auspufftöpfe unter Blechhauben, Winde, Vorfilterkästen
-    for s in (-1, 1): k.lathe((-3.20, s * .52, .98), Z, [(.10, 0), (.10, .62), (.07, .66), (.05, .84), (0, .84)], 20, RUST); k.skin([[(-3.20 - .15 * math.cos(q), s * .52 + .17 * math.sin(q), z) for q in np.linspace(-1.5, 1.5, 9)] for z in (.94, 1.50)], None, False); k.box(-3.24, -3.04, s * 1.20 - .22, s * 1.20 + .22, 1.36, 1.74, None, .03)
-    H = k.frame((-3.06, 0, .98), Y, Z); H.n = V(-1, 0, 0); H.box(-.22, .22, -.16, .20, 0, .05, None, .012); H.bolts((-.80, -.30), (.80, -.30), 11, .018); f.meta['hook'] = [-3.18, .66]; k.box(-3.20, -3.02, -.09, .09, .60, .74, STEEL, .012)
-    # Seiten: Kotblech, Abschleppseil, Gerät, Balkenkreuz
-    for s in (-1, 1):
-        k.box(-2.95, 1.95, min(s * B, s * 1.775), max(s * B, s * 1.775), zs - .005, zs + .010, None, .003); k.sheet((1.95, s * .95, zs + .0), (1.95, s * 1.775, zs + .0), (3.02, s * 1.775, 1.36), (3.02, s * .95, 1.36), .012); k.sheet((3.02, s * .95, 1.36), (3.02, s * 1.775, 1.36), (3.16, s * 1.775, 1.16), (3.16, s * .95, 1.16), .012); k.sheet((-2.95, s * .95, zs + .0), (-2.95, s * 1.775, zs + .0), (-3.18, s * 1.775, 1.10), (-3.18, s * .95, 1.10), .012)
-        S = quer(k.frame((-.4, s * B, zs + .23), X * -s, Z), s); S.haft = True; S.kreuz(-s * -.55, .0, .19, 41); S.haft = False; Q = k.frame((0, s * 1.30, zd + .004), X, Y * s); Q.n = Z
-        S_ = [(1.55, s * 1.44, zd + .025), (.2, s * 1.46, zd + .025), (-1.2, s * 1.44, zd + .025), (-2.1, s * 1.47, zd + .025)] if s < 0 else [(1.45, s * 1.46, zd + .025), (.1, s * 1.44, zd + .025), (-1.9, s * 1.46, zd + .025)]; k.tube([V(*q) for q in S_], .018, STEEL, 7); Q.werkzeug('spaten' if s < 0 else 'stange', -.6, .02, 1.2)
-    # Turm: Hufeisen aus einer gebogenen 80-mm-Platte, breite Blende, Trommelkuppel links hinten, Gepäckkasten
-    t = f.turm; f.meta['turret'] = (.10, 0, zd + .02); h = .82; t.lathe((0, 0, -.03), Z, [(.98, 0), (.98, .035), (0, .04)], 52, DARK)
-    U = [(.94, .82), (.60, .98), (-.20, 1.03)] + [(-.24 + 1.03 * math.cos(a), 1.03 * math.sin(a)) for a in np.linspace(math.pi / 2 + .12, math.pi, 12)[:-1]] + [(-1.27, 0)]; plan = U + [(x, -y) for x, y in U[-2::-1]]
-    t.skin([[(x, y, z) for x, y in plan] for z in (.0, h - .03)] + [[(x * .985, y * .985, h) for x, y in plan]], None, True, False, (True, True), 34); D = t.frame((0, 0, h), X, Y)
-    t.lathe((-.42, -.52, h - .005), Z, [(.39, 0), (.39, .25), (.37, .27), (.30, .275), (0, .275)], 36); [t.box(-.42 + .392 * math.cos(a) - .025, -.42 + .392 * math.cos(a) + .025, -.52 + .392 * math.sin(a) - .025, -.52 + .392 * math.sin(a) + .025, h + .13, h + .17, DARK, 0) for a in np.linspace(0, 6.283, 6)[:-1] + .3]; f.meta['hatch'] = (-.42, -.52, h + .27); t.lukenmass = (-.42, -.52, h + .272, .25, 'eine')
-    D.haft = True; D.luke(-.34, .10, .36, .74, .030, 1); D.haft = False; t.lathe((-.62, .10, h), Z, [(.17, 0), (.17, .05), (.14, .08), (0, .085)], 24); t.box(.30, .42, .38, .52, h - .01, h + .07, None, .012)
-    for s in (-1, 1): F = quer(t.frame((.34, s * 1.0, .50), X * -s, Z), s); F.haft = True; F.box(-.10, .10, -.045, .045, -.02, .03, None, .012); F.box(-.07, .07, -.010, .010, .03, .035, DARK, 0); F.haft = False; t.lathe((-.95, s * .80, .42), norm(V(-.7, s * .75, 0)), [(.075, -.02), (.070, .035), (.03, .05), (0, .05)], 16); [t.rod((x, s * 1.02, .66), (x, s * 1.11, .66), .035, None, 10) for x in (.10, -.55)]
-    t.skin([[(-1.10 - .28 * e, y * (1.0 - .05 * e), z) for y, z in ((-.66, .16), (.66, .16), (.66, .62), (-.66, .62))] for e in (0, 1, 1.6)], None, True, True, (True, True)); [t.box(-1.56, -1.24, y - .012, y + .012, .14, .64, None, .004) for y in (-.36, .36)]
-    f.meta['gun'] = (.98, 0, .41); g = f.rohr; g.hull([(x, y, z) for x, b, c in ((-.06, .82, .33), (.11, .82, .33), (.15, .79, .30)) for y in (-b, b) for z in (-c, c)], None, .015); g.hull([(x, y, z) for x, b, c in ((.10, .34, .27), (.30, .27, .22)) for y in (-b, b) for z in (-c, c)], None, .04); g.lathe((.26, 0, 0), X, [(.185, 0), (.180, .10), (.150, .14), (.142, .52), (.118, .56), (.108, 1.50), (.088, 1.54), (.074, 3.66)], 30); m = bremse(g, 3.90, .070, 'zwei')
-    mg(g, (.14, .46, .03), .30); g.box(.15, .158, -.52, -.40, .02, .08, DARK, 0); f.meta['muzzle'] = (m, 0, 0); t.antenne((-1.05, .62, h - .1), 1.8) if False else k.antenne((-2.75, -1.35, zd), 1.9); f.meta['half'] = 3.16; return f
 # ---------------------------------------------------------------- Sowjetunion
 def _turm34s(f, zo):
     """Sechseckturm von 1942: gegossen, senkrechtere Wände, zwei runde Luken"""

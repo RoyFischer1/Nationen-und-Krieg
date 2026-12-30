@@ -65,8 +65,10 @@ public partial class UnitsView : Node3D
     static readonly int[] Mix = { 0, 4, 1, 2, 5, 0, 1, 4, 2, 0, 5, 1 };
     static string Art(UnitDef d, string k, int i) { if (i < 0) return ""; if (Outfit.Arten(k) == 1) return Outfit.Two(k) && i % 3 == 1 ? "#1" : ""; int n = i == 0 && d.Strength >= 6 && d.Category is "inf" or "sup" or "at" or "art" ? 3 : Mix[(i + d.Id.Length) % Mix.Length]; return n == 0 ? "" : "#" + n; }
     /// <summary>Bedienung: auf den italienischen Autocannoni sitzen Artilleristen in Graugrün, keine Panzerleute</summary>
-    string CrewOf(Unit u) => u.Def.Id.StartsWith("it_ac") ? "it" : u.Def.Id is "su_bm13" or "su_zis30" ? "su" : u.Def.Id is "us_m3gmc" or "us_priest" ? w.Year >= 1942 ? "us!" : "us" : u.Def.Id is "uk_priest" ? CrewKit(Country.UK, false) : CrewKit(u.Def.Country, u.Side == Nation.DE);
-    string CrewKit(bool de) => CrewKit(w.Army(de ? Nation.DE : Nation.PL), de); string CrewKit(Country land, bool de) => land switch { Country.FR => "fr_pz", Country.UK => "pl_ukpz", Country.IT => "it_pz", Country.SU => "su_pz", Country.US => "us_pz", _ => null } is { } ck ? ck : de ? "de_pz" : w.Year >= 1941 ? "pl_ukpz" : "pl_pz";
+    string CrewOf(Unit u) => CrewOf(u.Def, w.Year) ?? CrewKit(u.Def.Country, u.Side == Nation.DE);
+    /// <summary>Panzerjäger und Artillerie auf Selbstfahrlafetten tragen Feldgrau oder Dienstuniform statt der Panzerkombination</summary>
+    static string? CrewOf(UnitDef d, int year) => d.Id switch { "de_marder3" or "de_pzj1" or "de_sdkfz25110" => "de_art", "it_semo47" or "it_semo90" => "it", "su_bm13" or "su_zis30" => "su", "us_m3gmc" or "us_priest" => year >= 1942 ? "us!" : "us", "uk_priest" => "pl_uk", _ => d.Id.StartsWith("it_ac") ? "it" : null };
+    string CrewKit(bool de) => CrewKit(w.Army(de ? Nation.DE : Nation.PL), de); string CrewKit(Country land, bool de) => CrewKit(land, de, w.Year); static string CrewKit(Country land, bool de, int year) => land switch { Country.FR => "fr_pz", Country.UK => "pl_ukpz", Country.IT => "it_pz", Country.SU => "su_pz", Country.US => "us_pz", _ => null } is { } ck ? ck : de ? "de_pz" : year >= 1941 ? "pl_ukpz" : "pl_pz";
     /// <summary>Körper und Waffe sind zwei Netze mit derselben Haltung</summary>
     void Fig_(string kit, string wpn, in Transform3D t, int fa, int fb, float bl, float tint, float dreh = 0, float kopf = 0)
     {

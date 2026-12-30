@@ -479,3 +479,9 @@ Nachträge: Bäume, deren Stamm im Grundriss eines Hauses läge, fallen weg (Pol
 - **Neue Waffen:** 7,5 cm PaK 40, SiS-3 (direkter Schuss), Sechspfünder, Bazooka (Art `AtRifle` mit `hohl`, 95 m/s), MG 42.
 - **Aussehen 1942:** britische Panzer in der Wüste Sand mit dunklen Flecken statt Caunter, Amerikaner mit Stahlhelm M1 (Uniformschlüssel mit `!`).
 - **Erfunden oder früh:** polnische Verbände 1942 in Schottland, Tiger erst ab Ende August, Sherman und Priest ab Oktober, Semovente 90/53 nie an der Ostfront.
+
+## 0.47
+- **Tiger** (`tiger.py`): Neubau nach der frühen Serie 1942, rund 139 000 Dreiecke. Schachtellaufwerk mit fünf Rollenreihen (nur die äusseren mit Bolzen), eigenes Kettenglied Kgs 63/725/130, Feifel-Filter mit Schläuchen, Nebelbecher, Pistolenklappen, angepasster Gepäckkasten, Blende mit Zieloptik, zweikammrige Mündungsbremse.
+- **Bedienung auch im Kaufbild:** `UnitsView.Ruhebild` stellt Kanoniere und MG-Schützen aus den Tabellen `bedient` und `decks` in die Bilder der Kaufleiste. Neue offene Fahrzeuge brauchen dort zwingend einen Eintrag.
+- **Uniformen:** Panzerjäger und Selbstfahrartillerie in Feldgrau bzw. Dienstuniform (`CrewOf`), nicht in der Panzerkombination. Kaufbilder im Anstrich des ersten Einsatzjahrs.
+- **Prüfung:** `NUR=parade` (`ID=`, `AB=`, `NAH=`) zeigt Fahrzeuge mit Besatzung nebeneinander.

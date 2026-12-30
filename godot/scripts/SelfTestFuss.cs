@@ -102,6 +102,12 @@ public partial class SelfTest
             // Kamerafahrt an den Balkenköpfen: Flackern je Bildpunkt, gemessen als zweite Differenz über drei Bilder
             var h = mp.Houses.Where(q => q.Kind == "house" && q.Style == "weiss" && Math.Cos(q.A) > 0.3).OrderBy(q => mp.Houses.Count(o => M.Hyp(o.X - q.X, o.Y - q.Y) < 24)).First(); foreach (float d in (System.Environment.GetEnvironmentVariable("ABST") ?? "18,34,60").Split(',').Select(float.Parse)) { View(h.X, h.Y, (float)h.A + 1.35f, d, 0.02f); for (int i = 0; i < 6; i++) { g.Cam.Yaw += 0.0011f; g.Cam.Pivot += new Vector3(0.013f, 0, 0.009f); g.Cam.Apply(0.0001f); await Snap($"b_{d:0}_{i}"); } }
         }
+        if (Mit("parade"))
+        {
+            // Fahrzeuge mit Besatzung nebeneinander, schräg von vorn und von hinten; AB = Abstand, NAH = Entfernung
+            float ab = float.Parse(System.Environment.GetEnvironmentVariable("AB") ?? "6"); var ids = (System.Environment.GetEnvironmentVariable("ID") ?? "de_marder3,de_pzj1,it_semo47,it_semo90").Split(','); for (int i = 0; i < ids.Length; i++) { var d = Sim.Data.ById(ids[i]); var u = Neu(ids[i], d.Nation, cx, cy + (i - (ids.Length - 1) / 2.0) * ab, -0.35); u.HoldFire = true; u.PX = u.X; u.PY = u.Y; }
+            for (int i = 0; i < 70; i++) { Sicht(); g.Frame(0.05); } int k = 0; foreach (float y in new[] { 2.6f, -0.75f }) { View(cx, cy, y, float.Parse(System.Environment.GetEnvironmentVariable("NAH") ?? "15"), 0.0f); g.Cam.Pivot += Vector3.Up * 0.9f; g.Cam.Apply(0.0001f); Sicht(); g.Frame(0.0001); Sicht(); await Snap($"pa_{k++}"); } Leer();
+        }
         if (Mit("bediener"))
         {
             // offene Fahrzeuge mit ihrer Bedienung, je schräg von vorn und von hinten; BLICK dreht die Waffe zur Seite
