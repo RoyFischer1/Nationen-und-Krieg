@@ -87,12 +87,12 @@ def _leicht(id, art):
         [t.tube([(x, s * .30, h - .01), (x, s * .30, h + .04), (x + .05, s * .30, h + .04), (x + .05, s * .30, h - .01)], .010, None, 6) for x in (.42,) for s in (-1, 1)]
     for s in (-1, 1): scheinwerfer(k, (1.62, s * .80, 1.24), .085, .10); [k.tube([(1.74, s * .80 - .13, 1.08), (1.80, s * .80 - .13, 1.30), (1.80, s * .80 + .13, 1.30), (1.74, s * .80 + .13, 1.08)], .010, None, 6)]
     T = k.frame((0, -(tc + .02), 1.16), X, Y); return f
-def us_m1cc(): return _leicht('us_m1cc', 'm1')
+def us_m1cc(): f = _leicht('us_m1cc', 'm1'); return aufmalen(f, f.turm, -0.02, 0.1, 'stern', 0.095)
 def us_m2a2(): return _leicht('us_m2a2', 'm2a2')
-def us_m2a4(): return _leicht('us_m2a4', 'm2a4')
-def us_stuart(): return _leicht('us_stuart', 'm3')
+def us_m2a4(): f = _leicht('us_m2a4', 'm2a4'); return aufmalen(f, f.turm, -0.24, 0.22, 'stern', 0.125)
+def us_stuart(): f = _leicht('us_stuart', 'm3'); return aufmalen(f, f.turm, -0.24, 0.22, 'stern', 0.125)
 
-def us_m2med():
+def _m2med():
     """M2A1 mittel nach Foto: sechseckige Barbette mit vier Erker-MG, langer Bug, kleiner 37-mm-Turm"""
     tc, w, hw = 1.11, .365, .82; f = _laufwerk('us_m2med', [1.12, 0, -1.12], (2.02, .72, .345), (-2.16, .72, .30), tc, w, rz=1.04, zp=.66, hw=hw, pitch=.15); k = f.rumpf; ya = tc + w / 2 - .06; zk = 1.19
     k.prism([(1.95, .46), (2.28, .64), (2.34, .84), (2.22, 1.02), (2.05, zk), (-2.34, zk), (-2.40, .70), (-2.20, .46)], -hw, hw, None, .012); [k.rod((2.16, a, .80), (2.16, b, .80), .19, None, 24) for a, b in ((-.70, -.26), (-.20, .20), (.26, .70))]; kotfluegel(k, [(-2.66, .98), (-2.46, zk + .01), (2.02, zk + .01), (2.42, 1.08), (2.60, .86)], hw - .01, tc + w / 2 + .02, .010, .035, loop=f.loop, luft=.08)
@@ -111,7 +111,7 @@ def us_m2med():
     for s in (-1, 1): Q = quer(t.frame((-.14, s * .526, .32), X * -s, V(0, -s * .03, h)), s); Q.haft = True; Q.seh(0, .04, .17, .09, .035); Q.haft = False
     F = t.frame((-.26, 0, h), X, Y); F.haft = True; F.luke(-.24, .22, -.36, -.01, .02); F.luke(-.24, .22, .01, .36, .02); F.haft = False; f.meta['hatch'] = (-.26, -.18, h + .01); g = f.rohr; f.meta['gun'] = (.44, 0, .30); g.ball((.02, 0, 0), (.23, .29, .24), None, 26); rohr37(g, .20, 1.40); f.meta['muzzle'] = (1.60, 0, 0); return f
 
-def us_lee():
+def _lee():
     """M3 Lee: 75 mm im rechten Erker, 37 mm im Gussturm links oben, MG-Kuppel obenauf"""
     tc, w, hw = 1.13, .42, .86; f = _laufwerk('us_lee', [1.22, .0, -1.22], (2.20, .76, .345), (-2.28, .62, .29), tc, w, rz=.95, zp=.66, hw=hw, pitch=.152); k = f.rumpf; ya = 1.29; zk = 1.17; zd = 1.93
     k.prism([(2.05, .46), (2.42, .66), (2.52, .88), (2.42, 1.08), (2.20, zk + .02), (-2.60, zk + .02), (-2.74, .90), (-2.62, .46)], -hw, hw, None, .012); [k.rod((2.32, a, .84), (2.32, b, .84), .215, None, 26) for a, b in ((-.78, -.28), (-.22, .22), (.28, .78))]; [k.bolt((2.32 + .20 * math.cos(q), y, .84 + .20 * math.sin(q)), (0, 1, 0), .014) for y in (-.25, .25) for q in np.linspace(-1.2, 1.2, 5)]
@@ -157,7 +157,7 @@ def us_scout():
     k.box(-2.63, -2.60, -.92, .92, .66, zw, None, .008); rail = [(xb - .10, -.84), (xb - .02, 0), (xb - .10, .84), (-2.45, .84), (-2.52, 0), (-2.45, -.84)]; k.tube([(x, y, zw + .13) for x, y in rail], .032, None, 9, True); [k.rod((x, s * .84, zw - .10), (x, s * .84, zw + .13), .018, None, 7) for x in (.2, -.7, -1.6, -2.4) for s in (-1, 1)]
     for x in (-.02, -1.02, -1.78): [(k.box(x - .20, x + .22, y - .22, y + .22, .98, 1.08, LEATHER, .03), k.box(x - .28, x - .20, y - .22, y + .22, 1.08, 1.46, LEATHER, .03)) for y in (-.50, .50)]
     _brown50(f, (xb - .20, .30, zw + .40)); k.lathe((2.52, -.62, .56), Y, [(0, 0), (.14, 0), (.15, .02), (.15, 1.22), (.14, 1.24), (0, 1.24)], 24); [k.rod((2.25, s * .5, .62), (2.52, s * .5, .56), .035, DARK, 8) for s in (-1, 1)]; k.antenne((-2.50, .80, zw), 1.6); k.box(-2.78, -2.6, -.10, .10, .56, .68, STEEL, .012)
-    f.meta['seats'] = [(-.02, -.50, 1.08), (-.02, .50, 1.08), (-1.02, -.50, 1.08), (-1.02, .50, 1.08), (-1.78, -.50, 1.08), (-1.78, .50, 1.08)]; f.meta['open'] = True; f.meta['hook'] = [-2.76, .62]; return f
+    f.meta['seats'] = [(-.02, -.50, 1.08), (-.02, .50, 1.08), (-1.02, -.50, 1.08), (-1.02, .50, 1.08), (-1.78, -.50, 1.08), (-1.78, .50, 1.08)]; f.meta['open'] = True; f.meta['hook'] = [-2.76, .62]; return aufmalen(f, f.rumpf, -1.72, 1.22, 'stern', .16)
 def _halb(id, art):
     """Halbkettenwagen M2, M3 und Selbstfahrlafette M3 mit 75-mm-Kanone M1897A4"""
     f = Fahrzeug(id, US); p = f.paint; k = f.rumpf; f.meta['tracked'] = True; f.meta['w'] = w = .305; r = .44; vx = 1.98; rv = rad_reifen(r, .22, p, 6, .58); f.raeder_l(rv, vx, r, .82, r, True); tc = .82; rr = .165; wh = rr + .05; wx = [-.92, -1.16, -1.44, -1.68]; sp = (-.42, .52, .235); le = (-2.24, .44, .235)
@@ -180,9 +180,9 @@ def _halb(id, art):
         else: k.rod((-.18, 0, .90), (-.18, 0, zw + .16), .055, None, 14); mp = (-.18, 0, zw + .44)
         _brown50(f, mp)
     return f
-def us_m2ht(): return _halb('us_m2ht', 'm2')
-def us_m3ht(): return _halb('us_m3ht', 'm3')
-def us_m3gmc(): return _halb('us_m3gmc', 'gmc')
+def us_m2ht(): f = _halb('us_m2ht', 'm2'); return aufmalen(f, f.rumpf, -1.55, 1.28, 'stern', 0.2)
+def us_m3ht(): f = _halb('us_m3ht', 'm3'); return aufmalen(f, f.rumpf, -1.75, 1.28, 'stern', 0.2)
+def us_m3gmc(): f = _halb('us_m3gmc', 'gmc'); return aufmalen(f, f.rumpf, -1.75, 1.28, 'stern', 0.2)
 
 def _gmc(id, offen):
     """GMC CCKW 2½ t mit geschlossenem Fahrerhaus der ersten Serie"""
@@ -223,5 +223,7 @@ def us_dodge():
 def us_moto():
     """Harley-Davidson WLA: das V2-Gespann ohne Beiwagen, in die Mitte gerückt"""
     q = _gespann('us_moto', US, True); f = Fahrzeug('us_moto', US); f.meta.update(tracked=False, open=True, seats=[(-.16, 0, .85)]); r = .33; R = [p_ for p_ in q.parts if p_[0] == 4][0][1]; f.rad(R, (.78, 0, .34), .34, 0, True); f.rad(R, (-.64, 0, .34), .34, 0, False); P, N, C = q.rumpf.get(); T = P.reshape(-1, 3, 3); ix = np.arange(len(P)).reshape(-1, 3)[T[:, :, 1].max(1) < .24].reshape(-1); f.rumpf.add(P[ix] + V(0, .30, 0), N[ix], C[ix]); f.rumpf.box(-.98, -.60, -.13, .13, .72, .86, LEATHER, .03); f.meta['half'] = 1.12; return f
+def us_lee(): f = _lee(); return aufmalen(f, f.rumpf, -1.1, 1.56, 'stern', 0.19)
+def us_m2med(): f = _m2med(); return aufmalen(f, f.turm, -0.36, 0.3, 'stern', 0.12)
 ALLE = [us_m1cc, us_m2a2, us_m2a4, us_stuart, us_m2med, us_lee, us_scout, us_m2ht, us_m3ht, us_m3gmc, us_lkw, us_lkw_offen, us_jeep, us_dodge, us_moto]
 if __name__ == '__main__': main(ALLE, '/tmp/us.jpg')

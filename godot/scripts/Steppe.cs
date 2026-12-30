@@ -31,23 +31,32 @@ public partial class Ground
 
     // ------------------------------------------------------------ Kulturen
 
-    const float KG = 2.5f; readonly Dictionary<(int, int), (MultiMesh hi, MultiMesh lo, int i, Transform3D t)> kultur = new(); readonly HashSet<(int, int)> platt = new(); public int Kulturzahl => kultur.Count;
-    /// <summary>Weizen und Sonnenblumen in Kacheln von 2,5 m, ausgerichtet nach den Saatreihen; weiter weg übernimmt die Bodenfarbe</summary>
+    const float KG = 2.5f, KZ = 30f; readonly Dictionary<(int, int), (MultiMesh[] m, int i, Transform3D t)> kultur = new(); readonly HashSet<(int, int)> platt = new(); public int Kulturzahl => kultur.Count;
+    /// <summary>
+    /// Weizen und Sonnenblumen in Kacheln von 2,5 m, ausgerichtet nach den Saatreihen. Je Block von 30 m gibt es bis zu drei Stufen:
+    /// ganz nah jede Blüte einzeln, dann einfache Pflanzen, in der Ferne nur noch Blattwerk mit Blütentupfen; dahinter übernimmt die Bodenfarbe
+    /// </summary>
     void Kulturen()
     {
-        if (!Steppe) return; var arten = new (Field f, Mesh[] hi, Mesh lo, float nah, float fern)[] { (Field.Sonne, new[] { Sonnenblumen(3, false), Sonnenblumen(4, false) }, Sonnenblumen(3, true), 34, 215), (Field.Weizen, new[] { Weizen(5, false), Weizen(6, false) }, Weizen(5, true), 28, 135) };
-        double umax = 0.94 * W, vmax = 0.35 * W + 0.94 * D; var l = new Dictionary<(int art, int cx, int cz, int v), List<((int, int) key, Transform3D t)>>();
+        if (!Steppe) return; var arten = new (Mesh[][] stufe, float[] bis)[] { (new[] { new[] { Sonnenblumen(3, 0), Sonnenblumen(4, 0) }, new[] { Sonnenblumen(3, 1), Sonnenblumen(4, 1) }, new[] { Sonnenblumen(3, 2) } }, new[] { 22f + 21, 68f + 21, 230f }), (new[] { new[] { Weizen(5, false), Weizen(6, false) }, new[] { Weizen(5, true) } }, new[] { 20f + 21, 135f }) };
+        double umax = 0.94 * W, vmax = 0.35 * W + 0.94 * D; var l = new Dictionary<(int art, int cx, int cz), List<((int, int) key, Transform3D t, int v)>>();
         for (int i = (int)(-0.35 * D / KG) - 1; i <= umax / KG; i++) for (int j = 0; j <= vmax / KG; j++)
         {
             double u = (i + 0.5) * KG, v = (j + 0.5) * KG; float x = (float)((0.94 * u + 0.35 * v) / 1.0061), z = (float)((-0.35 * u + 0.94 * v) / 1.0061); if (x < 3 || z < 3 || x > W - 3 || z > D - 3) continue; int a = Kultur(x, z, 1.7); if (a < 0) continue;
-            var n = Normal(x, z); var fw = new Vector3(0.94f, 0, -0.35f).Normalized(); fw = (fw - n * n.Dot(fw)).Normalized(); int q = (int)(Hash(i, j) * 4); var b = new Basis(fw, n, fw.Cross(n)); if (a == 1 && (q & 1) == 1) b = b * new Basis(Vector3.Up, Mathf.Pi); float s = 0.90f + 0.20f * Hash(i / 5 + 31, j / 5); b = b * Basis.FromScale(new Vector3(1, s, 1)); var key = (a, (int)(x / 40), (int)(z / 40), q >> 1); if (!l.TryGetValue(key, out var g)) l[key] = g = new(); g.Add(((i, j), new Transform3D(b, new Vector3(x, H(x, z), z))));
+            var n = Normal(x, z); var fw = new Vector3(0.94f, 0, -0.35f).Normalized(); fw = (fw - n * n.Dot(fw)).Normalized(); int q = (int)(Hash(i, j) * 4); var b = new Basis(fw, n, fw.Cross(n)); if (a == 1 && (q & 1) == 1) b = b * new Basis(Vector3.Up, Mathf.Pi); float s = 0.90f + 0.20f * Hash(i / 5 + 31, j / 5); b = b * Basis.FromScale(new Vector3(1, s, 1)); var key = (a, (int)(x / KZ), (int)(z / KZ)); if (!l.TryGetValue(key, out var g)) l[key] = g = new(); g.Add(((i, j), new Transform3D(b, new Vector3(x, H(x, z), z)), q >> 1));
         }
-        foreach (var ((a, cx, cz, v), g) in l)
+        foreach (var ((a, cx, cz), g) in l)
         {
-            var (_, hi, lo, nah, fern) = arten[a]; var c = g.Aggregate(Vector3.Zero, (s, q) => s + q.t.Origin) / g.Count; var mh = MM(hi[v], g.Select(q => q.t with { Origin = q.t.Origin - c }).ToList()); var ml = MM(lo, g.Select(q => q.t with { Origin = q.t.Origin - c }).ToList());
-            AddChild(new MultiMeshInstance3D { Multimesh = mh, Position = c, VisibilityRangeEnd = nah + 28, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }); AddChild(new MultiMeshInstance3D { Multimesh = ml, Position = c, VisibilityRangeBegin = nah + 28, VisibilityRangeEnd = fern, CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }); for (int i = 0; i < g.Count; i++) kultur[g[i].key] = (mh, ml, i, g[i].t with { Origin = g[i].t.Origin - c });
+            var (stufe, bis) = arten[a]; var c = new Vector3((cx + 0.5f) * KZ, g.Average(q => q.t.Origin.Y), (cz + 0.5f) * KZ); var mm = new MultiMesh[g.Count][]; var nr = new int[g.Count]; for (int k = 0; k < g.Count; k++) mm[k] = new MultiMesh[stufe.Length];
+            for (int st = 0; st < stufe.Length; st++) for (int v = 0; v < stufe[st].Length; v++)
+            {
+                var hier = Enumerable.Range(0, g.Count).Where(k => g[k].v % stufe[st].Length == v).ToList(); if (hier.Count == 0) continue; var m = MM(stufe[st][v], hier.Select(k => g[k].t with { Origin = g[k].t.Origin - c }).ToList());
+                AddChild(new MultiMeshInstance3D { Multimesh = m, Position = c, VisibilityRangeBegin = st == 0 ? 0 : bis[st - 1], VisibilityRangeEnd = bis[st], CastShadow = GeometryInstance3D.ShadowCastingSetting.Off }); for (int q = 0; q < hier.Count; q++) { mm[hier[q]][st] = m; stufenNr[(m, g[hier[q]].key)] = q; }
+            }
+            for (int k = 0; k < g.Count; k++) kultur[g[k].key] = (mm[k], k, g[k].t with { Origin = g[k].t.Origin - c });
         }
     }
+    readonly Dictionary<(MultiMesh, (int, int)), int> stufenNr = new();
     /// <summary>0 Sonnenblumen, 1 Weizen, sonst -1; rand = Abstand zum Feldweg</summary>
     int Kultur(double x, double z, double rand)
     {
@@ -61,27 +70,53 @@ public partial class Ground
         for (int i = (int)Math.Floor((u0 - R) / KG); i <= (u0 + R) / KG; i++) for (int j = (int)Math.Floor((v0 - R) / KG); j <= (v0 + R) / KG; j++)
         {
             if (platt.Contains((i, j)) && !weg || !kultur.TryGetValue((i, j), out var k)) continue; double u = (i + 0.5) * KG - u0, v = (j + 0.5) * KG - v0; float dx = (float)((0.94 * u + 0.35 * v) / 1.0061), dz = (float)((-0.35 * u + 0.94 * v) / 1.0061), a = dx * ch + dz * sh, q = -dx * sh + dz * ch; if (Math.Abs(a) > half + 0.6f || Math.Abs(q) > wide + 0.55f) continue;
-            platt.Add((i, j)); var t = weg ? new Transform3D(Basis.FromScale(Vector3.One * 0.0001f), Vector3.Down * 60) : k.t with { Basis = k.t.Basis * (M.FieldAt(x + dx, z + dz, out _) == Field.Sonne ? /* geknickt: Stängel liegen, Blätter hängen seitlich */ new Basis(new Vector3(0.42f, -0.22f, 0), new Vector3(0.80f, 0.20f, 0.10f), new Vector3(0, 0.10f, 0.85f)) : new Basis(new Vector3(1.05f, 0, 0), new Vector3(0.55f, 0.13f, 0), new Vector3(0, 0, 1.05f))) }; k.hi.SetInstanceTransform(k.i, t); k.lo.SetInstanceTransform(k.i, t);
+            platt.Add((i, j)); var t = weg ? new Transform3D(Basis.FromScale(Vector3.One * 0.0001f), Vector3.Down * 60) : k.t with { Basis = k.t.Basis * (M.FieldAt(x + dx, z + dz, out _) == Field.Sonne ? /* geknickt: Stängel liegen, Blätter hängen seitlich */ new Basis(new Vector3(0.42f, -0.22f, 0), new Vector3(0.80f, 0.20f, 0.10f), new Vector3(0, 0.10f, 0.85f)) : new Basis(new Vector3(1.05f, 0, 0), new Vector3(0.55f, 0.13f, 0), new Vector3(0, 0, 1.05f))) }; foreach (var m in k.m) if (m != null && stufenNr.TryGetValue((m, (i, j)), out int nr)) m.SetInstanceTransform(nr, t);
         }
     }
     /** wächst am Rand der Sichtweite sanft aus dem Boden, statt kachelweise aufzutauchen */ static ShaderMaterial Saat(float von, float bis) { var m = Plant(0.05f); m.SetShaderParameter("bunt", 0.22f); m.SetShaderParameter("fade_from", von); m.SetShaderParameter("fade_to", bis); m.SetShaderParameter("nur_hoehe", true); return m; }
     static readonly Color Blatt = new(0.072f, 0.118f, 0.030f), BlattH = new(0.150f, 0.195f, 0.052f), Gelb = new(0.62f, 0.385f, 0.020f), Korb = new(0.090f, 0.052f, 0.020f), Halmf = new(0.40f, 0.290f, 0.115f), Aehre = new(0.47f, 0.335f, 0.130f);
-    /// <summary>drei Reihen Sonnenblumen, Köpfe nach Südosten und leicht geneigt</summary>
-    static Mesh Sonnenblumen(int seed, bool lo)
+    /// <summary>
+    /// drei Reihen Sonnenblumen, Köpfe nach Südosten, manche schwer nach unten geneigt. Unten im Bestand ist es dunkel, das ersetzt den Schattenwurf.
+    /// stufe 0 = jedes Blatt und jede Zunge, 1 = einfache Pflanze mit Blütenscheibe, 2 = Blattwand mit Tupfen
+    /// </summary>
+    static Mesh Sonnenblumen(int seed, int stufe)
     {
-        var k = new MeshKit(); var r = new Random(seed); float N() => (float)r.NextDouble(); for (int reihe = 0; reihe < 3; reihe++) for (int i = 0; i < 4; i++)
+        var k = new MeshKit(); var r = new Random(seed); float N() => (float)r.NextDouble(); Color Tief(Color c, float y) => c.Darkened(0.68f * MathF.Pow(1 - Mathf.Clamp(y / 1.35f, 0, 1), 1.3f)); void Tag(float y) => k.Tag = new Vector2(0, Math.Max(0, y) * 0.55f);
+        for (int reihe = 0; reihe < 3; reihe++)
         {
-            float x = -KG / 2 + (i + 0.5f + (N() - 0.5f) * 0.55f) * KG / 4, z = (reihe - 1) * 0.833f + (N() - 0.5f) * 0.12f, H = 1.42f + 0.42f * N(), w = 0.013f; var fuss = new Vector3(x, -0.12f, z); var kopf = fuss + new Vector3((N() - 0.5f) * 0.12f, H, (N() - 0.5f) * 0.12f); var blick = new Vector3(0.70f + 0.25f * (N() - 0.5f), 0.30f + 0.3f * N(), 0.62f + 0.3f * (N() - 0.5f)).Normalized(); var ge = Blatt.Lerp(BlattH, N());
-            void Tag(float y) => k.Tag = new Vector2(0, Math.Max(0, y) * 0.55f);
-            // Stängel als schmales Kreuz
-            foreach (var s in lo ? new[] { new Vector3(0.7f, 0, 0.7f) } : new[] { Vector3.Right, Vector3.Back }) { Tag(0); k.N0 = Vector3.Up + s; var q = s * (lo ? w * 1.7f : w); k.Quad(fuss - q, fuss + q, kopf + q * 0.8f, kopf - q * 0.8f, Vector3.Up, Blatt.Darkened(0.05f)); }
-            // Blätter: gefaltete Herzen, unten grösser
-            int nb = lo ? 3 : 7; for (int b = 0; b < nb; b++) { float t = 0.18f + 0.68f * b / (nb - 1f), a = b * 2.4f + x * 9, L = (lo ? 0.40f : 0.30f) * (1.15f - 0.45f * t), br = L * 0.42f; var p = fuss.Lerp(kopf, t); var d = new Vector3(MathF.Cos(a), 0.10f, MathF.Sin(a)); var sd = new Vector3(-d.Z, 0, d.X); var m = p + d * L * 0.55f + Vector3.Up * 0.05f; var e = p + d * L * 1.15f + Vector3.Down * 0.09f; var c = Blatt.Lerp(BlattH, 0.25f + 0.6f * t + 0.2f * N()); Tag(p.Y); k.N0 = (Vector3.Up + d * 0.35f).Normalized(); if (lo) { k.Tri(p, m + sd * br, e, Vector3.Up, c); k.Tri(p, e, m - sd * br, Vector3.Up, c.Darkened(0.08f)); continue; } k.Tri(p, m + sd * br + Vector3.Up * 0.03f, m, Vector3.Up, c); k.Tri(p, m, m - sd * br + Vector3.Up * 0.03f, Vector3.Up, c.Darkened(0.08f)); k.Tri(m, m + sd * br + Vector3.Up * 0.03f, e, Vector3.Up, c); k.Tri(m, e, m - sd * br + Vector3.Up * 0.03f, Vector3.Up, c.Darkened(0.08f)); }
-            // Blüte: Korb, Kranz aus gelben Zungen, grüner Kelch dahinter
-            Tag(H); var ux = blick.Cross(Vector3.Up).Normalized(); var uy = ux.Cross(blick); float R0 = 0.062f + 0.022f * N(), R1 = R0 + 0.075f; int nk = lo ? 0 : 9; k.N0 = blick; var mi = kopf + blick * 0.035f; Vector3 Rd(float w0, float rr) => kopf + (ux * MathF.Cos(w0) + uy * MathF.Sin(w0)) * rr; for (int b = 0; b < nk; b++) { float a0 = Mathf.Tau * b / nk, a1 = Mathf.Tau * (b + 1) / nk; k.Tri(mi, Rd(a0, R0) + blick * 0.02f, Rd(a1, R0) + blick * 0.02f, blick, Korb); }
-            if (lo) { k.Quad(Rd(0.6f, R1 * 1.05f), Rd(2.17f, R1 * 1.05f), Rd(3.74f, R1 * 1.05f), Rd(5.31f, R1 * 1.05f), blick, Gelb.Darkened(0.12f)); k.Tri(Rd(0.2f, R0) + blick * 0.012f, Rd(2.29f, R0) + blick * 0.012f, Rd(4.39f, R0) + blick * 0.012f, blick, Korb); } int nz = lo ? 0 : 14; for (int b = 0; b < nz; b++) { float a0 = Mathf.Tau * b / nz + 0.1f, br = lo ? 0.52f : 0.20f; var c = Gelb.Darkened(0.18f * N()); k.N0 = (blick + Vector3.Up * 0.3f).Normalized(); k.Tri(Rd(a0 - br, R0 * 0.95f), Rd(a0 + br, R0 * 0.95f), Rd(a0, R1) - blick * 0.012f, blick, c); } if (!lo) { k.N0 = -blick; for (int b = 0; b < 6; b++) k.Tri(kopf - blick * 0.03f, Rd(Mathf.Tau * (b + 1) / 6, R0 * 1.15f), Rd(Mathf.Tau * b / 6, R0 * 1.15f), -blick, ge); }
+            float zr = (reihe - 1) * 0.833f; if (stufe == 2)
+            {
+                // Ferne: gezackte Blattwand je Reihe, dazu die Blüten als Tupfen
+                for (int i = 0; i < 4; i++) { float x0 = -KG / 2 + i * KG / 4, x1 = x0 + KG / 4, h = 1.15f + 0.20f * N(), vz = 0.24f; Color Erd(Color c) => c.Lerp(new Color(0.098f, 0.066f, 0.036f), 0.34f); k.N0 = new Vector3(0.2f, 1, 0.3f).Normalized(); Tag(0.6f); var m = new Vector3((x0 + x1) / 2, h, zr); k.Tri(new(x0 - 0.12f, 0.05f, zr + vz), new(x1 + 0.12f, 0.05f, zr + vz), m, Vector3.Up, Erd(Tief(Blatt, 0.80f))); k.Tri(new(x0 - 0.12f, 0.05f, zr - vz), m, new(x1 + 0.12f, 0.05f, zr - vz), Vector3.Up, Erd(Tief(Blatt, 0.70f))); k.Tri(new(x0, h * 0.62f, zr - vz), new(x1, h * 0.62f, zr + vz), m, Vector3.Up, Erd(BlattH.Darkened(0.20f))); }
+            }
+            for (int i = 0; i < 4; i++)
+            {
+                float x = -KG / 2 + (i + 0.5f + (N() - 0.5f) * 0.55f) * KG / 4, z = zr + (N() - 0.5f) * 0.14f, H = 1.40f + 0.46f * N(); var fuss = new Vector3(x, -0.12f, z); var neig = new Vector3((N() - 0.5f) * 0.14f, 0, (N() - 0.5f) * 0.14f); var hals = fuss + neig + Vector3.Up * (H + 0.05f); float dreh = 0.72f + 0.9f * (N() - 0.5f), tief = N() < 0.35f ? -0.25f - 0.35f * N() : 0.12f + 0.40f * N(); var blick = new Vector3(MathF.Cos(dreh), tief, MathF.Sin(dreh)).Normalized(); var kopf = hals + new Vector3(blick.X, 0, blick.Z) * 0.07f + Vector3.Up * (tief < 0 ? -0.02f : 0.02f); float R0 = 0.066f + 0.026f * N(), R1 = R0 + 0.070f + 0.015f * N(); var ux = blick.Cross(Vector3.Up).Normalized(); var uy = ux.Cross(blick); Vector3 Rd(float w0, float rr) => kopf + (ux * MathF.Cos(w0) + uy * MathF.Sin(w0)) * rr;
+                if (stufe == 2) { Tag(H); k.N0 = (blick + Vector3.Up * 0.4f).Normalized(); float q = R1 * 1.25f; k.Quad(Rd(0.8f, q), Rd(2.37f, q), Rd(3.94f, q), Rd(5.51f, q), blick, Gelb.Darkened(0.16f + 0.12f * N())); continue; }
+                bool hi = stufe == 0; float w = hi ? 0.0145f : 0.024f;
+                foreach (var s in hi ? new[] { Vector3.Right, Vector3.Back } : new[] { new Vector3(0.7f, 0, 0.7f) })
+                {
+                    // Stängel unten im Schatten, oben hell; der Hals biegt sich zum Kopf
+                    k.N0 = (Vector3.Up + s).Normalized(); var mi = fuss.Lerp(hals, 0.5f); Tag(0); k.Quad(fuss - s * w, fuss + s * w, mi + s * w * 0.9f, mi - s * w * 0.9f, Vector3.Up, Tief(Blatt, 0.30f)); Tag(H * 0.6f); k.Quad(mi - s * w * 0.9f, mi + s * w * 0.9f, hals + s * w * 0.7f, hals - s * w * 0.7f, Vector3.Up, Tief(BlattH.Darkened(0.1f), 1.0f)); if (hi) { Tag(H); k.Quad(hals - s * w * 0.7f, hals + s * w * 0.7f, kopf + s * w * 0.6f, kopf - s * w * 0.6f, Vector3.Up, BlattH.Darkened(0.1f)); }
+                }
+                // Herzblätter an Stielen: breit am Ansatz, spitz, zur Spitze hin hängend; oben kleiner und steiler
+                int nb = hi ? 9 : 4; for (int b = 0; b < nb; b++)
+                {
+                    float t = 0.20f + 0.70f * b / (nb - 1f), a = b * 2.4f + x * 9 + z * 5, L = (hi ? 0.31f : 0.42f) * (1.18f - 0.52f * t) * (0.9f + 0.2f * N()), br = L * 0.44f; var p = fuss.Lerp(hals, t); var d = new Vector3(MathF.Cos(a), 0, MathF.Sin(a)); var sd = new Vector3(-d.Z, 0, d.X); float auf = 0.10f + 0.10f * t; var an = p + d * L * 0.22f + Vector3.Up * auf * 0.8f; var m = p + d * L * 0.62f + Vector3.Up * auf; var e = p + d * L * 1.22f + Vector3.Up * (auf - 0.16f - 0.10f * N()); var c = Tief(Blatt.Lerp(BlattH, 0.20f + 0.65f * t + 0.25f * (N() - 0.5f)), p.Y); var c2 = c.Darkened(0.14f); Tag(p.Y); k.N0 = (Vector3.Up + d * 0.40f).Normalized();
+                    if (!hi) { k.Tri(p, m + sd * br, e, Vector3.Up, c); k.Tri(p, e, m - sd * br, Vector3.Up, c2); continue; }
+                    var l0 = an + sd * br * 0.95f + Vector3.Up * 0.02f; var r0 = an - sd * br * 0.95f + Vector3.Up * 0.02f; var l1 = m + sd * br * 0.72f + Vector3.Up * 0.015f; var r1 = m - sd * br * 0.72f + Vector3.Up * 0.015f; k.Tri(p, l0, an, Vector3.Up, c); k.Tri(p, an, r0, Vector3.Up, c2); k.Quad(an, l0, l1, m, Vector3.Up, c); k.Quad(an, m, r1, r0, Vector3.Up, c2); k.Tri(m, l1, e, Vector3.Up, c); k.Tri(m, e, r1, Vector3.Up, c2);
+                }
+                Tag(H); if (!hi)
+                {
+                    k.N0 = (blick + Vector3.Up * 0.3f).Normalized(); for (int b = 0; b < 2; b++) { float a0 = b * 0.785f; k.Quad(Rd(a0, R1), Rd(a0 + 1.571f, R1), Rd(a0 + 3.142f, R1), Rd(a0 + 4.712f, R1), blick, Gelb.Darkened(0.06f + 0.12f * b)); } k.N0 = blick; k.Quad(Rd(0.3f, R0 * 1.1f) + blick * 0.014f, Rd(1.87f, R0 * 1.1f) + blick * 0.014f, Rd(3.44f, R0 * 1.1f) + blick * 0.014f, Rd(5.01f, R0 * 1.1f) + blick * 0.014f, blick, Korb); k.Quad(Rd(0.3f, R0 * 1.1f) - blick * 0.02f, Rd(5.01f, R0 * 1.1f) - blick * 0.02f, Rd(3.44f, R0 * 1.1f) - blick * 0.02f, Rd(1.87f, R0 * 1.1f) - blick * 0.02f, -blick, BlattH); continue;
+                }
+                // Korb: dunkle Mitte, hellerer Kranz aus Röhrenblüten, leicht gewölbt; zwei Reihen spitzer Zungen, dahinter der grüne Kelch
+                k.N0 = blick; const int NK = 10; var mitte = kopf + blick * 0.030f; for (int b = 0; b < NK; b++) { float a0 = Mathf.Tau * b / NK, a1 = Mathf.Tau * (b + 1) / NK; var i0 = Rd(a0, R0 * 0.55f) + blick * 0.027f; var i1 = Rd(a1, R0 * 0.55f) + blick * 0.027f; k.Tri(mitte, i0, i1, blick, Korb.Darkened(0.30f)); k.Quad(i0, Rd(a0, R0) + blick * 0.012f, Rd(a1, R0) + blick * 0.012f, i1, blick, Korb.Lerp(Gelb, 0.16f)); }
+                const int NZ = 13; for (int ring = 0; ring < 2; ring++) for (int b = 0; b < NZ; b++) { float a0 = Mathf.Tau * (b + ring * 0.5f) / NZ + 0.12f * (N() - 0.5f), br = 0.205f, L = R1 * (ring == 0 ? 1.04f : 0.90f) * (0.93f + 0.14f * N()); var c = Gelb.Darkened(ring == 0 ? 0.16f + 0.10f * N() : 0.08f * N()); k.N0 = (blick + Vector3.Up * 0.3f).Normalized(); float hoch = ring == 0 ? 0 : 0.010f; k.Tri(Rd(a0 - br, R0 * 0.92f) + blick * hoch, Rd(a0 + br, R0 * 0.92f) + blick * hoch, Rd(a0, L) + blick * (hoch - 0.012f), blick, c); }
+                k.N0 = -blick; for (int b = 0; b < 7; b++) { float a0 = Mathf.Tau * b / 7, a1 = Mathf.Tau * (b + 1) / 7; k.Tri(kopf - blick * 0.034f, Rd(a1, R0 * 1.22f) - blick * 0.004f, Rd(a0, R0 * 1.22f) - blick * 0.004f, -blick, BlattH.Darkened(0.15f)); }
+            }
         }
-        k.N0 = null; return k.Build(Saat(140, 186));
+        k.N0 = null; return k.Build(Saat(158, 205));
     }
     /// <summary>Weizen in Saatreihen: Halme mit geneigten Ähren</summary>
     static Mesh Weizen(int seed, bool lo)

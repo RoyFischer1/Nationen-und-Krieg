@@ -36,6 +36,16 @@ def mg(k, p, L=.42, r=.022, gier=0):
     for i in range(4): q.lathe(X * L * (.18 + .13 * i), X, [(r * 1.10, 0), (r * 1.10, .012)], 10, DARK)
     if not hasattr(k, 'mgs'): k.mgs = []
     k.mgs.append((q, tuple(float(e) for e in p), float(L), float(gier)))
+def aufmalen(f, k, x, z, was, gr, seiten=(-1, 1)):
+    """Kennzeichen auf beide Seiten, genau auf die äusserste Fläche: 'stern' oder eine Nummer"""
+    for s in seiten:
+        F = k.frame((x, s * 2.2, z), X * -s, Z); F.n = V(0, s, 0); F.haft = True; o = np.array(F.o); best = None
+        for y in np.arange(1.6, .2, -.15):  # Strahl reicht nur 30 cm weit
+            F.o = V(x, s * y, z); g = F.fuss(0, 0)
+            if g[0] is not F: best = g[0]; break
+        if best is None: continue
+        best.haft = False; best.stern(0, 0, gr) if was == 'stern' else best.zahl(0, 0, gr, was)
+    return f
 DACH = 9  # Kennung statt eines Winkels: Luken-MG, vom Mann in der Luke bedient
 def dachmg(k, p, fuss, art='browning'):
     """MG auf dem Dach vor der Luke: Zapfen von fuss bis p, die Waffe schwenkt und feuert als eigenes Teil"""

@@ -148,7 +148,7 @@ public partial class UnitsView : Node3D
         if (Selected.Contains(u.Id) || Hover == u.Id) Mark(x, z, 0.5f, 0, Selected.Contains(u.Id) ? Green : Hov(u));
     }
     static readonly System.Collections.Generic.Dictionary<string, string> Ende = new() { ["sturz0"] = "dead1", ["sturz1"] = "dead0", ["sturz2"] = "dead1", ["sturz3"] = "dead2" };
-    static readonly Color Green = new(0.45f, 0.95f, 0.35f, 0.75f); Color Hov(Unit u) => w.Player != null && u.Side != w.Player ? new Color(1, 0.25f, 0.18f, 0.7f) : new Color(1, 1, 0.9f, 0.45f);
+    static readonly Color Green = new(0.45f, 0.95f, 0.35f, 0.75f); Color Hov(Unit u) => w.Player != null && u.Side != w.Player ? w.Zwei && u.Kdr == 1 ? new Color(1, 0.84f, 0.10f, 0.8f) : new Color(1, 0.25f, 0.18f, 0.7f) : new Color(1, 1, 0.9f, 0.45f);
     void Mark(float x, float z, float s, float kind, Color c, float yaw = 0, float sz = 0) { var n = g.Normal(x, z); var f = new Vector3(MathF.Cos(yaw), 0, MathF.Sin(yaw)); f = (f - n * n.Dot(f)).Normalized(); marks.Add(new Transform3D(new Basis(f * s, n, f.Cross(n) * (sz > 0 ? sz : s)), new Vector3(x, g.Stand(x, z), z)), c, kind); }
 
     /// <summary>Figuren zum Ansehen (Selbsttest): Uniform, Waffe, Haltung, Ort, Blick, Phase, Eigenart</summary>

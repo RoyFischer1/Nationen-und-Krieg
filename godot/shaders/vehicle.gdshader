@@ -40,7 +40,13 @@ vec3 anstrich(int t, vec3 c0, vec3 q, float px) {
 	if (t == 15) return vec3(0.440, 0.350, 0.200);
 	if (t == 16) return vec3(0.290, 0.190, 0.086);
 	if (t == 17) return vec3(0.122, 0.112, 0.054);
-	if (t == 21) { if (nur) return c0; float a = fleck(q * vec3(0.55, 0.95, 0.65) + 13.0), b = fleck(q * vec3(0.55, 0.95, 0.65) + 41.0); return mix(mix(c0, vec3(0.250, 0.190, 0.090), kante(a - 0.080, 0.030)), vec3(0.055, 0.040, 0.026), kante(b - 0.140, 0.030)); }
+	// Sowjetunion: 4BO mit grossen Flecken 7K (Gelbbraun) und 6K (Dunkelbraun), dazu die zweifarbige Fassung von 1941 und Bänder in 7K
+	if (t == 21) { if (nur) return c0; float a = fleck(q * vec3(0.55, 0.95, 0.65) + 13.0), b = fleck(q * vec3(0.55, 0.95, 0.65) + 41.0); return mix(mix(c0, vec3(0.262, 0.196, 0.088), kante(a - 0.050, 0.022)), vec3(0.060, 0.042, 0.027), kante(b - 0.085, 0.022)); }
+	if (t == 22) { if (nur) return c0; float s = sin(q.x * 1.55 + q.y * 0.9 + q.z * 0.45 + 2.1 * gn(q * 0.62 + 8.0) + 1.1) + 0.50 * gn(q * 1.2 + 21.0); return mix(c0, vec3(0.066, 0.045, 0.028), kante(s - 0.42, 0.028)); }
+	if (t == 24) { if (nur) return c0; float s = sin(q.x * 2.3 - q.y * 1.1 + q.z * 0.8 + 2.4 * gn(q * 0.70 + 30.0)) + 0.45 * gn(q * 1.5 + 3.0); return mix(c0, vec3(0.255, 0.190, 0.086), kante(s - 0.48, 0.030)); }
+	// USA: Olive Drab mit schwarzen Bändern, in der Wüste mit Erdrot
+	if (t == 25) { if (nur) return c0; float s = sin(q.x * 1.75 + q.y * 1.25 - q.z * 0.60 + 2.2 * gn(q * 0.66 + 12.0) + 2.4) + 0.50 * gn(q * 1.3 + 9.0); return mix(c0, vec3(0.017, 0.018, 0.016), kante(s - 0.50, 0.018)); }
+	if (t == 26) return mix(c0 * 1.15, vec3(0.245, 0.120, 0.062), nur ? 0.0 : kante(fleck(q * vec3(0.66, 0.95, 0.78) + 27.0) - 0.035, 0.030));
 	if (t == 23) return mix(c0, vec3(0.300, 0.225, 0.120), nur ? 0.0 : kante(fleck(q * vec3(0.70, 1.00, 0.80) + 19.0) - 0.020, 0.060));
 	if (t == 18) return vec3(0.085, 0.100, 0.046);
 	return c0;

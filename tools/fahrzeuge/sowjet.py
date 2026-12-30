@@ -64,7 +64,7 @@ def _t26(id, konisch=False, flamm=False, handlauf=False):
     if flamm:  # HT-133: Strahlrohr statt Kanone, DT daneben, Behälter im Kasten links
         g = f.rohr = Kit(SU); g.mgs = []; g.skin([[(.02 + .10 * math.cos(q), y, .19 * math.sin(q)) for q in np.linspace(-1.5, 1.5, 11)] for y in (-.27, .27)], None, False, True, (True, True)); g.lathe((.10, -.05, 0), X, [(.075, 0), (.075, .10), (.055, .13), (.052, .46), (.062, .47), (.062, .60), (.040, .61), (.040, .50), (0, .50)], 20); g.tube([(.10, -.05, -.10), (.30, -.05, -.095), (.56, -.05, -.06)], .013, STEEL, 7); dt(g, (.11, .175, .01), .32); f.meta['muzzle'] = (.72, -.05, 0)
     return f
-def su_t26(): return _t26('su_t26', False, handlauf=True)
+def su_t26(): f = _t26('su_t26', False, handlauf=True); return aufmalen(f, f.turm, -.36, .22, '7', .17)
 def su_t26s(): return _t26('su_t26s', True)
 def su_ot133(): return _t26('su_ot133', True, True)
 
@@ -97,7 +97,7 @@ def _bt(id, sieben):
     if not sieben: k.topf((-2.08, -.44, 1.36), (-2.08, .44, 1.36), .12); [k.rod((-2.08, y, 1.24), (-2.04, y, 1.10), .04, RUST, 8) for y in (-.25, .25)]
     f.meta['hook'] = [-2.56, .60]; turm45(f, (.12, 0, fz + .02), sieben, .66 if sieben else .655, .60, 1.06, .42, sieben, not sieben, .79); return f
 def su_bt5(): return _bt('su_bt5', False)
-def su_bt7(): return _bt('su_bt7', True)
+def su_bt7(): f = _bt('su_bt7', True); return aufmalen(f, f.turm, -.30, .30, '24', .20)
 
 def _t34(id, f34):
     """T-34 mit geschweisstem Zweimannturm: 1940 mit L-11, 1941 mit F-34"""
@@ -156,7 +156,7 @@ def _turm34(f, f34, zo):
         g.hull([(x, y, z) for x, y, z in [(-.10, s * .27, z) for s in (-1, 1) for z in (-.20, .20)] + [(.12, s * .24, z) for s in (-1, 1) for z in (-.18, .17)]], None, .02); g.skin([[(x, a * math.sin(q), c + b * math.cos(q)) for q in np.linspace(0, 2 * math.pi, 21)[:-1]] for x, a, b, c in ((.08, .165, .19, .04), (.22, .150, .175, .06), (.36, .125, .150, .09), (.50, .10, .115, .12), (.57, .06, .065, .13))], None, True, True, (True, True))
         g.lathe((.30, 0, -.025), X, [(.085, 0), (.085, .10), (.068, .12), (.060, .60), (.056, 1.16), (.056, 1.22), (.0385, 1.22), (.0385, 1.05), (0, 1.05)], 26); f.meta['muzzle'] = (1.52, 0, -.025)
     dt(g, (.12, .215, .02), .28); g.lathe((.16, -.205, .07), X, [(.036, 0), (.036, .035), (.020, .037), (0, .037)], 12, DARK)
-def su_t34(): return _t34('su_t34', True)
+def su_t34(): f = _t34('su_t34', True); return aufmalen(f, f.turm, -.42, .26, '13', .22)
 def su_t34a(): return _t34('su_t34a', False)
 
 def _kv(id, kv2):
@@ -196,7 +196,7 @@ def _kv(id, kv2):
         hx = -1.375; t.ball((hx, 0, .46), (.09, .12, .12), None, 16); mg(t, (hx - .06, 0, .46), .30, .018, math.pi); g = f.rohr; f.meta['gun'] = (.96, 0, .39); g.skin([[(-.04 + .20 * math.cos(q), y, .29 * math.sin(q)) for q in np.linspace(-1.5, 1.5, 13)] for y in (-.36, .36)], None, False, True, (True, True)); g.hull([(x, y, z) for x, y, z in [(.10, s * .125, z) for s in (-1, 1) for z in (-.20, .15)] + [(.58, s * .10, z) for s in (-1, 1) for z in (-.17, .06)]], None, .03)
         g.lathe((.45, 0, .03), X, [(.095, 0), (.095, .07), (.070, .09), (.060, .60), (.055, 1.30), (.055, 1.46), (.0385, 1.46), (.0385, 1.25), (0, 1.25)], 26); dt(g, (.12, .245, .02), .28); f.meta['muzzle'] = (1.91, 0, .03)
     return f
-def su_kv1(): return _kv('su_kv1', False)
+def su_kv1(): f = _kv('su_kv1', False); return aufmalen(f, f.turm, -.62, .42, '5', .28)
 def su_kv2(): return _kv('su_kv2', True)
 
 def su_t28():

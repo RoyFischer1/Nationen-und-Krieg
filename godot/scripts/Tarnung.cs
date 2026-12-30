@@ -9,7 +9,8 @@ namespace NationenUndKrieg;
 /// Deutschland: Dunkelgrau mit Dunkelbraun bis Mitte 1940, danach nur Dunkelgrau; Afrika Gelbbraun mit Graugrün. Polen: graues Sandgelb, Olivgrün, Dunkelbraun.
 /// Frankreich: Ocker, Grün, Braun, bei Renault und Hotchkiss mit schwarzen Trennlinien. Grossbritannien: Khakigrün mit dunkelgrünen Bändern; Afrika Caunter-Muster, Valentine Sand mit dunklen Flecken.
 /// Italien: Sandgelb mit grünen und braunen Flecken, Afrika Kaki sahariano, die frühen Panzer grün gesprenkelt.
-/// Sowjetunion: Schutzgrün 4BO, 1941 einzelne ältere Panzer mit Gelbbraun 7K und Dunkelbraun 6K. USA: Olive Drab, in der Wüste mit Erdgelb überstrichen.
+/// Sowjetunion: Schutzgrün 4BO; dazu Gelbbraun 7K und Dunkelbraun 6K, 1939/40 bei T-28, BT und BA-10, ab 1941 verbreitet, T-34 und KW zweifarbig, Lastwagen einfarbig.
+/// USA: Olive Drab, 1941 Kampffahrzeuge mit schwarzen Bändern (FM 5-20), in der Wüste mit Erdgelb oder Erdrot überstrichen; weisse Sterne.
 /// </summary>
 public static class Tarnung
 {
@@ -24,12 +25,13 @@ public static class Tarnung
             "de" => Wueste ? 3 : Jahr <= 1940 ? 1 : 2, "pl" => 4,
             "fr" => lkw ? 6 : t is "s35" or "amd" ? 7 : 5,
             "uk" => !Wueste ? 8 : t is "val" or "churchill" ? 10 : lkw ? 15 : 9,
-            "su" => Wueste ? 21 : Jahr >= 1941 && t is "bt7" or "t26s" or "ba10" ? 21 : 0, "us" => Wueste ? 23 : 0,
+            "su" => lkw || t is "gaz" or "gaz64" or "stz5" or "bm13" ? 0 : Jahr >= 1941 ? t is "t34" or "t34a" or "kv1" or "kv2" ? 22 : t is "t38" or "t40" or "t60" or "ba20" ? 24 : 21 : t == "t28" ? 21 : t is "bt5" or "bt7" or "ba10" ? 24 : 0,
+            "us" => lkw || t is "jeep" or "dodge" ? Wueste ? 23 : 0 : Wueste ? t is "scout" or "m2ht" or "m3ht" or "m3gmc" ? 26 : 23 : Jahr >= 1941 ? 25 : 0,
             "it" => Wueste ? (t is "m13" or "m11" or "l3" or "l3s" or "l3f" ? 12 : 11) : lkw || t.StartsWith("l3") ? 14 : 13, _ => 0
         };
     }
     /// <summary>Geschütze: ruhiger Anstrich in den Grundtönen</summary>
-    public static int Geschuetz(string id) => id[..2] switch { "de" => Wueste ? 16 : 2, "pl" => id.StartsWith("pl_uk") ? Wueste ? 15 : 17 : id.StartsWith("pl_fr") ? 18 : 4, "su" => 0, "us" => Wueste ? 23 : 0, "uk" => Wueste ? 15 : 17, "fr" => 18, "it" => Wueste ? 11 : 14, _ => 0 };
+    public static int Geschuetz(string id) => id[..2] switch { "de" => Wueste ? 16 : 2, "pl" => id.StartsWith("pl_uk") ? Wueste ? 15 : 17 : id.StartsWith("pl_fr") ? 18 : 4, "su" => Jahr >= 1941 ? 21 : 0, "us" => Wueste ? 23 : 0, "uk" => Wueste ? 15 : 17, "fr" => 18, "it" => Wueste ? 11 : 14, _ => 0 };
     /// <summary>gehört die Farbe zum Lack? Vergleicht den Farbton und merkt sich die Helligkeit gegenüber dem Grundton</summary>
     public static Vector2 Uv(Color c, Color lack)
     {

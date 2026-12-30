@@ -224,6 +224,20 @@ class Frame:
     def rahmen(s, u0, u1, v0, v1, w=.02, h=.012):
         for a in ((u0, u1, v0, v0 + w), (u0, u1, v1 - w, v1), (u0, u0 + w, v0, v1), (u1 - w, u1, v0, v1)): s.box(*a, 0, h, None, .003)
         return s
+    def stern(s, u, v, r=.15, col=None):
+        """fünfzackiger Stern, aufgemalt"""
+        s, u, v = s.fuss(u, v); col = col or WHITE; P = lambda i, q: (u + q * math.sin(math.pi * i / 5), v + q * math.cos(math.pi * i / 5))
+        for i in range(5): a, b, c = P(2 * i - 1, r * .382), P(2 * i, r), P(2 * i + 1, r * .382); s.k.quad(s.at(u, v, .007), s.at(*a, .007), s.at(*b, .007), s.at(*c, .007), s.n, col)
+        return s
+    def zahl(s, u, v, h, text, col=None):
+        """Turmnummer von Hand: Ziffern aus Pinselstrichen"""
+        s, u, v = s.fuss(u, v); col = col or WHITE; Z = {'0': [(0, 0, 0, 1), (0, 1, 1, 1), (1, 1, 1, 0), (1, 0, 0, 0)], '1': [(.55, 0, .55, 1), (.55, 1, .15, .72)], '2': [(0, .8, 0, 1), (0, 1, 1, 1), (1, 1, 1, .52), (1, .52, 0, 0), (0, 0, 1, 0)], '3': [(0, 1, 1, 1), (1, 1, 1, 0), (1, 0, 0, 0), (.3, .52, 1, .52)], '4': [(.75, 0, .75, 1), (.75, 1, 0, .35), (0, .35, 1, .35)], '5': [(1, 1, 0, 1), (0, 1, 0, .55), (0, .55, 1, .55), (1, .55, 1, 0), (1, 0, 0, 0)], '7': [(0, 1, 1, 1), (1, 1, .35, 0)]}
+        w = h * .52; d = h * .075; x = u - (len(text) * w + (len(text) - 1) * h * .22) / 2; n = 0
+        for c in text:
+            for a, b, e, g in Z[c]:
+                p, q = np.array([x + a * w, v + (b - .5) * h]), np.array([x + e * w, v + (g - .5) * h]); t = (q - p) / np.linalg.norm(q - p); m = np.array([-t[1], t[0]]) * d; p = p - t * d; q = q + t * d; hh = .006 + .0008 * (n % 5); n += 1; s.k.quad(*[s.at(*o, hh) for o in (p - m, q - m, q + m, p + m)], s.n, col)
+            x += w + h * .22
+        return s
     def kreuz(s, u, v, r=0.18, art=39):
         s, u, v = s.fuss(u, v); t = r * .21; R = lambda a, b, c, d, h, col: s.quad(u + a, u + b, v + c, v + d, h, col)
         if art == 39: R(-r, r, -t, t, .006, WHITE); R(-t, t, t, r, .006, WHITE); R(-t, t, -r, -t, .006, WHITE); return s
