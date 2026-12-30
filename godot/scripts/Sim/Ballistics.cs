@@ -39,7 +39,7 @@ public partial class World
     (int n, double pause, double gap) Burst(WK k, Weapon w) => k switch { WK.Mg => (Rng_(4, 10), Rng.Range(1.7, 3.6), w.Name.Contains("MG") ? 0.068 : 0.10), WK.HeavyMg => (Rng_(9, 19), Rng.Range(1.8, 3.8), w.Name.Contains("MG") ? 0.068 : 0.10), WK.Auto => (Rng_(2, 5), Rng.Range(5, 9), 0.21), WK.Smg => (Rng_(3, 8), Rng.Range(1.6, 3.4), 0.12), WK.Rifle => (1, w.Mrad > 0 ? Rng.Range(5, 9.5) : w.Self ? Rng.Range(1.9, 5.2) : Rng.Range(3.4, 7.4), 1), _ => (1, 60 / w.Rof * Rng.Range(0.85, 1.15), 1) };
     int Rng_(int a, int b) => a + (int)(Rng.Next() * (b - a + 1));
     static double PerMin(WK k, Weapon w) => k switch { WK.Mg => 7 / (2.65 + 0.5) * 60, WK.HeavyMg => 14 / (2.8 + 1.1) * 60, WK.Auto => 3.5 / (7 + 0.5) * 60, WK.Smg => 5.5 / 3.1 * 60, WK.Rifle => w.Self ? 60 / 3.55 : 60 / 5.4, _ => w.Rof };
-    static double Muzzle(WK k, Unit u, Weapon w) => k switch { WK.Smg => 390, WK.Rifle => 700, WK.Mg or WK.HeavyMg => 720, WK.AtRifle => 1100, WK.Auto => 760, _ => u.Def.Drive.V0 ?? (w.Ap > 36 ? 720 : 385) };
+    static double Muzzle(WK k, Unit u, Weapon w) => k switch { WK.Smg => 390, WK.Rifle => 700, WK.Mg or WK.HeavyMg => 720, WK.AtRifle => w.Heat ? 95 : 1100, WK.Auto => 760, _ => u.Def.Drive.V0 ?? (w.Ap > 36 ? 720 : 385) };
 
     /// <summary>Höhe des Körpers über dem Boden und Halbmesser; danach richtet sich, was trifft</summary>
     public (double h, double r) BodyOf(Soldier s)

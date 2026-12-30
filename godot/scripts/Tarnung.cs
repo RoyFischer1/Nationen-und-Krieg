@@ -7,7 +7,7 @@ namespace NationenUndKrieg;
 /// Anstriche nach Armee, Jahr und Schauplatz. Das Muster rechnet vehicle.gdshader aus der Lage am ganzen Fahrzeug, darum läuft es ohne Versatz
 /// über Kanten, Turm und Rohr; bemalt wird nur, was Lack ist (UV.x = 1, UV.y = Abdunkelung aus dem Modell), nicht Gummi, Holz, Ketten oder Planen.
 /// Deutschland: Dunkelgrau mit Dunkelbraun bis Mitte 1940, danach nur Dunkelgrau; Afrika Gelbbraun mit Graugrün. Polen: graues Sandgelb, Olivgrün, Dunkelbraun.
-/// Frankreich: Ocker, Grün, Braun, bei Renault und Hotchkiss mit schwarzen Trennlinien. Grossbritannien: Khakigrün mit dunkelgrünen Bändern; Afrika Caunter-Muster, Valentine Sand mit dunklen Flecken.
+/// Frankreich: Ocker, Grün, Braun, bei Renault und Hotchkiss mit schwarzen Trennlinien. Grossbritannien: Khakigrün mit dunkelgrünen Bändern; Afrika bis 1941 Caunter-Muster, ab 1942 und beim Valentine Sand mit dunklen Flecken.
 /// Italien: Sandgelb mit grünen und braunen Flecken, Afrika Kaki sahariano, die frühen Panzer grün gesprenkelt.
 /// Sowjetunion: Schutzgrün 4BO; dazu Gelbbraun 7K und Dunkelbraun 6K, 1939/40 bei T-28, BT und BA-10, ab 1941 verbreitet, T-34 und KW zweifarbig, Lastwagen einfarbig.
 /// USA: Olive Drab, 1941 Kampffahrzeuge mit schwarzen Bändern (FM 5-20), in der Wüste mit Erdgelb oder Erdrot überstrichen; weisse Sterne.
@@ -15,7 +15,7 @@ namespace NationenUndKrieg;
 public static class Tarnung
 {
     public static bool Wueste; public static int Jahr = 1939;
-    public static string Schluessel => (Wueste ? "w" : "e") + (Jahr <= 1940 ? "0" : "1");
+    public static string Schluessel => (Wueste ? "w" : "e") + (Jahr <= 1940 ? "0" : Jahr == 1941 ? "1" : "2");
     public const int Einfarbig = 100;
     public static int Fuer(string id)
     {
@@ -24,8 +24,8 @@ public static class Tarnung
         {
             "de" => Wueste ? 3 : Jahr <= 1940 ? 1 : 2, "pl" => 4,
             "fr" => lkw ? 6 : t is "s35" or "amd" ? 7 : 5,
-            "uk" => !Wueste ? 8 : t is "val" or "churchill" ? 10 : lkw ? 15 : 9,
-            "su" => lkw || t is "gaz" or "gaz64" or "stz5" or "bm13" ? 0 : Jahr >= 1941 ? t is "t34" or "t34a" or "kv1" or "kv2" ? 22 : t is "t38" or "t40" or "t60" or "ba20" ? 24 : 21 : t == "t28" ? 21 : t is "bt5" or "bt7" or "ba10" ? 24 : 0,
+            "uk" => !Wueste ? 8 : t is "val" or "churchill" || Jahr >= 1942 && !lkw ? 10 : lkw ? 15 : 9,
+            "su" => lkw || t is "gaz" or "gaz64" or "stz5" or "bm13" ? 0 : Jahr >= 1941 ? t is "t34" or "t34a" or "kv1" or "kv2" or "t34m42" or "kw1s" ? 22 : t is "t38" or "t40" or "t60" or "t70" or "ba20" ? 24 : t is "val" or "lee" or "stuart" ? 0 : 21 : t == "t28" ? 21 : t is "bt5" or "bt7" or "ba10" ? 24 : 0,
             "us" => lkw || t is "jeep" or "dodge" ? Wueste ? 23 : 0 : Wueste ? t is "scout" or "m2ht" or "m3ht" or "m3gmc" ? 26 : 23 : Jahr >= 1941 ? 25 : 0,
             "it" => Wueste ? (t is "m13" or "m11" or "l3" or "l3s" or "l3f" ? 12 : 11) : lkw || t.StartsWith("l3") ? 14 : 13, _ => 0
         };

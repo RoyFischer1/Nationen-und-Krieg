@@ -155,9 +155,9 @@ def it_semo():
     # Kotflügel: vorn breit und glatt bis zum Kasten, dahinter schmaler Tritt
     kotfluegel_blech(k, [(1.0, 1.11), (2.05, 1.12), (2.32, 1.06), (2.50, .94)], .745, tc + w / 2 + .055, f); kotfluegel_blech(k, [(-2.44, .84), (-2.30, .96), (-2.0, 1.08), (1.02, 1.10)], .745, tc + w / 2 + .01, f); f.meta['half'] = 2.52; return f
 # ---------------------------------------------------------------- L6/40
-def it_l6():
+def it_l6(id='it_l6', semo=None):
     """L6/40 nach dem 3D-Bild: senkrechtes Bugblech, glatte Bugplatte mit Klappe, hohe Fahrerstirn, zwei Schwingarmpaare"""
-    f = neu('it_l6'); tc = .80; w = .27; r = .222; wx = [.90, .42, -.26, -.74]; lauf(f, tc, w, [(wx, r, 'scheibe', .80)], (1.40, .62, .31), (-1.36, .41, .26), (1.02, .12, -.72), .885, .080, .088, 'zahn', 18, 'scheibe', 'loch'); k = f.rumpf; q = f.fest; hw = .635
+    f = neu(id); tc = .80; w = .27; r = .222; wx = [.90, .42, -.26, -.74]; lauf(f, tc, w, [(wx, r, 'scheibe', .80)], (1.40, .62, .31), (-1.36, .41, .26), (1.02, .12, -.72), .885, .080, .088, 'zahn', 18, 'scheibe', 'loch'); k = f.rumpf; q = f.fest; hw = .635
     for s in (-1, 1):
         y = s * (tc + w / 2 + .015)
         for c, d in ((.66, 1), (-.50, -1)):
@@ -174,24 +174,29 @@ def it_l6():
     for s in (-1, 1): p = G.at(s * .47, .70); k.box(p[0] - .055, p[0] + .055, p[1] - .055, p[1] + .055, p[2] - .015, p[2] + .012, None, .005); k.tube([p + V(-.03, 0, .0), p + V(.02, 0, .05), p + V(.03, 0, .10), p + V(-.005, 0, .135), p + V(-.05, 0, .125)], .017, None, 9); reihe(G, [(s * .60, .06), (s * .60, .74)], .11)
     B = k.frame((1.812, 0, .70), Y, Z); B.n = X; B.box(-.05, .05, -.06, .06, 0, .03, None, .006); ro = [(1.86 + .055 * math.cos(a) + .02, .0 + .012 * math.cos(a), .66 + .055 * math.sin(a)) for a in np.linspace(0, 6.283, 15)[:-1]]; k.tube([(1.85, .062 * math.cos(a), .66 + .062 * math.sin(a)) for a in np.linspace(0, 6.283, 17)[:-1]], .016, None, 8, True); [B.box(u - .15, u + .15, .0, .10, 0, .006, None, .002) for u in (-.42, .42)]; reihe(B, [(-.58, .16), (.58, .16)], .115); reihe(B, [(-.58, -.13), (.58, -.13)], .115)
     # Aufbau: schmale hohe Fahrerstirn, Seiten laufen schräg nach hinten auseinander und neigen sich nach innen
+    echt = k; kd = Kit(f.paint) if semo else k; k = kd  # der offene Kasten der Selbstfahrlafette ersetzt den Aufbau
     un = [(1.06, .56), (.50, .885), (-.74, .895), (-.80, .80)]; ob = [(.915, .50), (.42, .72), (-.62, .735), (-.68, .66)]; zu, zo = 1.045, 1.565; rg = lambda l, z: [(x, y, z) for x, y in l] + [(x, -y, z) for x, y in l[::-1]]; k.skin([rg(un, zu), rg(ob, zo - .012), [(x * .985, y * .98, zo) for x, y, z in rg(ob, zo)]], None, True, False, (True, True))
     F = platte_f(k, (1.06, -.56, zu), (1.06, .56, zu), (.915, 0, zo)); S0 = F.fuss(.20, .315)[0]; S0.box(-.225, .225, -.145, .145, -.004, .024, None, .010); S0.box(-.175, .175, -.105, .105, .022, .045, None, .010); S0.box(-.125, .125, -.034, .034, .043, .066, None, .010); S0.box(-.110, .110, -.013, .013, .064, .070, BLACK, 0); [S0.k.bolt(S0.at(a, b, .024), S0.n, .010) for a in (-.20, .20) for b in (-.12, 0, .12)]
     F.haft = False; F.box(-.02, .40, .500, .528, -.002, .030, None, .005); [reihe(F, [(u, .10), (u * .92, .47)], .10) for u in (-.50, .50)]; reihe(F, [(-.44, .075), (.44, .075)], .11)
     for s in (-1, 1):
+        k = kd
         V_ = seite(k, (.50, s * .885, zu), (1.06, s * .56, zu), (.67, s * .61, zo)); V_.haft = False; reihe(V_, [(-.26, .08), (.27, .08)], .11); reihe(V_, [(-.22, .46), (.20, .46)], .11)
         S = seite(k, (-.74, s * .895, zu), (.50, s * .885, zu), (-.1, s * .73, zo)); S.haft = False; reihe(S, [(-.57, .06), (.57, .06)], .115); reihe(S, [(-.52, .49), (.50, .49)], .115); S.haft = True; (klappe(S, -.34, .30, .07, .46, .018, 'v') if s > 0 else S.seh(.10, .32, .20, .09, .035)); S.haft = False
         k.lathe((.70, s * .665, 1.42), X, [(.055, 0), (.075, .02), (.080, .20), (.108, .235), (.112, .30), (.100, .315)], 26); k.lathe((1.005, s * .665, 1.42), X, [(.100, 0), (.085, .018), (.048, .034), (0, .040)], 22, LAMP); k.box(.74, .86, min(s * .56, s * .66), max(s * .56, s * .66), 1.375, 1.445, None, .01)
         # flache Kotflügel, vorn gerade abgeschnitten, mit schrägem Knotenblech zur Wanne
+        k = echt
         k.hull([(x, s * y, z) for x, y in ((1.60, .625), (1.70, .985), (-1.72, .985), (-1.72, .625)) for z in (1.035, 1.049)], None, .003); k.box(-1.72, 1.69, min(s * .972, s * .986), max(s * .972, s * .986), 1.005, 1.045, None, .003); k.hull([V(a, s * b, z) for a, b, z in ((1.60, .63, 1.04), (1.02, .63, 1.04), (1.60, .63, .90), (1.36, .63, .90), (1.62, .72, 1.04), (1.04, .72, 1.04))], None, .003); k.sheet((1.63, s * .64, .86), (1.70, s * .98, 1.04), (1.60, s * .64, 1.04), (1.62, s * .64, .95), .010)
         [k.box(x - .014, x + .014, min(s * .65, s * .97), max(s * .65, s * .97), 1.049, 1.060, None, .002) for x in (1.2, .75, -1.0, -1.45)]
         k.tube([(.36, s * .985, 1.02), (.36, s * 1.005, .60), (.33, s * 1.005, .565), (.09, s * 1.005, .565), (.06, s * 1.005, .60), (.06, s * .985, 1.02)], .013, None, 7)
     # Werkzeug: Winde rechts, Axt und Brechstange links
     k.box(1.18, 1.40, .72, .90, 1.05, 1.075, None, .006); k.lathe((1.30, .81, 1.075), Z, [(.075, 0), (.075, .05), (.050, .06), (.050, .15), (.060, .155), (.060, .20), (.042, .21), (.042, .235), (0, .24)], 18); k.lathe((1.36, .81, 1.13), X, [(.040, 0), (.040, .08), (.028, .09), (0, .09)], 14)
     k.lathe((.95, -.80, 1.095), X, [(0, 0), (.030, .01), (.036, .05), (.036, .32), (.028, .34), (.024, .55), (0, .55)], 14, DARK); k.lathe((1.12, -.80, 1.095), X, [(.040, 0), (.040, .13)], 14, WOOD); [k.box(x - .014, x + .014, -.86, -.74, 1.05, 1.135, None, .003) for x in (1.08, 1.29)]; k.tube([(.78, -.92, 1.08), (1.45, -.92, 1.08)], .012, STEEL, 6)
-    k.box(.60, .78, .58, .72, zo, zo + .10, None, .008) if False else None; k.box(.66, .80, .42, .56, zo - .01, zo + .10, None, .010); k.lathe((.52, .52, zo), Z, [(.050, 0), (.050, .19), (.038, .21), (.018, .24), (.012, .27)], 16); k.rod((.52, .52, zo + .26), (.52, .52, zo + 1.55), .010, None, 7, .004)
+    k.box(.60, .78, .58, .72, zo, zo + .10, None, .008) if False else None; k = kd; k.box(.66, .80, .42, .56, zo - .01, zo + .10, None, .010); k.lathe((.52, .52, zo), Z, [(.050, 0), (.050, .19), (.038, .21), (.018, .24), (.012, .27)], 16); k.rod((.52, .52, zo + .26), (.52, .52, zo + 1.55), .010, None, 7, .004)
+    k = echt
     # Heck: Motordeck mit Lamellen, Kisten, doppelte Ersatzrolle auf Bock, Auspuff
     k.hull(spiegel([(-.70, .70, 1.05), (-.72, .66, 1.36), (-1.36, .64, 1.30), (-1.66, .64, 1.18), (-1.78, .66, 1.05)]), None, .012); D = k.frame((-1.05, 0, 1.33), V(1, 0, .09), Y); D.n = norm(V(-.09, 0, 1)); D.haft = True; [D.gitter(-.26, .28, s * .32 - .25, s * .32 + .25, 9, .026) for s in (-1, 1)]; D.haft = False
     k.box(-1.10, -.80, -.95, -.70, 1.05, 1.36, None, .010); k.box(-1.12, -.78, -.96, -.69, 1.345, 1.375, None, .005); ersatzrolle(f, k, (-1.46, -.78, 1.33), r); [k.prism([(-1.60, 1.05), (-1.32, 1.05), (-1.42, 1.37), (-1.50, 1.37)], y - .010, y + .010, None, .004) for y in (-.93, -.63)]; auspuff(k, -1.66, -.86, .82, 1.16, .075); k.box(-1.87, -1.79, -.08, .08, .56, .70, None, .010); k.tube([(-1.86, -.04, .62), (-1.95, -.035, .60), (-1.97, 0, .59), (-1.95, .035, .60), (-1.86, .04, .62)], .016, STEEL, 8); f.meta['hook'] = [-1.97, .60]
+    if semo: semo(f, k, tc, w); return f
     # Turm: achteckig mit gefalteten Ecken, vorn der Blendenkasten
     f.meta['turret'] = (.10, -.06, zo + .02); t = f.turm; h = .515; t.lathe((-.08, 0, -.04), Z, [(.54, 0), (.54, .05)], 40, DARK)
     bu = [(.46, .40), (.14, .60), (-.44, .60), (-.76, .36)]; bo = [(.40, .335), (.10, .40), (-.34, .40), (-.56, .25)]; t.hull(rg(bu, .005) + rg([(x * .995, y * .995) for x, y in bu], .04) + rg(bo, h), None, .008)

@@ -471,3 +471,11 @@ Nachträge: Bäume, deren Stamm im Grundriss eines Hauses läge, fallen weg (Pol
 - **Sonnenblumen:** drei Stufen je Block von 30 m (`Steppe.cs`), dunkler Bestand unten statt Schattenwurf. Flechtzaun mit weniger Dreiecken.
 - **2 gegen 2:** zweiter Gegner gelb, Verbündeter hellgrün, Legende in der Minikarte (`Overlay.Ton2`).
 - **Prüfung:** `NUR=bediener` (`ID=`, `BLICK=`, `NAH=`), `NUR=sonne` (Bilder und Zahl der Dreiecke).
+
+## 0.46
+- **Keine Schützenlöcher mehr:** Der Befehl «Eingraben» (Taste G) ist weg, die KI gräbt nicht mehr (`World.OrderDig` kehrt im Spiel sofort zurück; nur der 2D-Vergleich nutzt es noch). Gräben, Grabensysteme und Stützpunkte der Pioniere sowie Granattrichter bleiben.
+- **Kriegsjahr 1942** (`tools/fahrzeuge/armeen46.py`, **neuer letzter Schritt der Datenkette**, beliebig wiederholbar): `RAUS` nennt alle Einheiten, die 1942 ausscheiden, alle übrigen mit `bis` 1941 laufen bis 1942 weiter. Fehlt `bis`, gilt 1942 (`Core.cs`).
+- **Neue Modelle** (`neu42.py`): Panzer III L, IV F2, StuG III F, Marder III, Tiger, T-34/42, KW-1S, T-70, Sherman, Priest, Grant, Crusader III, Churchill III, Semovente 47/32 und 90/53. Dazu dieselben Panzer der Leih-Pacht im eigenen Anstrich (`su_val`, `su_stuart`, `su_lee`, `uk_stuart`, `uk_sherman`, `uk_priest`).
+- **Neue Waffen:** 7,5 cm PaK 40, SiS-3 (direkter Schuss), Sechspfünder, Bazooka (Art `AtRifle` mit `hohl`, 95 m/s), MG 42.
+- **Aussehen 1942:** britische Panzer in der Wüste Sand mit dunklen Flecken statt Caunter, Amerikaner mit Stahlhelm M1 (Uniformschlüssel mit `!`).
+- **Erfunden oder früh:** polnische Verbände 1942 in Schottland, Tiger erst ab Ende August, Sherman und Priest ab Oktober, Semovente 90/53 nie an der Ostfront.

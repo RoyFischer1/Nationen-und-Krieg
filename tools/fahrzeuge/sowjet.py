@@ -99,7 +99,7 @@ def _bt(id, sieben):
 def su_bt5(): return _bt('su_bt5', False)
 def su_bt7(): f = _bt('su_bt7', True); return aufmalen(f, f.turm, -.30, .30, '24', .20)
 
-def _t34(id, f34):
+def _t34(id, f34, turm=None):
     """T-34 mit geschweisstem Zweimannturm: 1940 mit L-11, 1941 mit F-34"""
     f = Fahrzeug(id, SU); p = f.paint; f.meta['tracked'] = True; f.meta['w'] = w = .54; tc = 1.225; r = .415; wh = r + .045; wx = [1.92, 1.03, .02, -.86, -1.76]; le = (2.56, .70, .255); sp = (-2.58, .72, .315)
     f.raeder(laufrolle(r, w * .72, p, True, .865, 'loch', 10, .06), wx, wh, tc, r); f.raeder(laufrolle(le[2], w * .62, p, True, .995, 'loch', 6), [le[0]], le[1], tc, le[2]); sr = Kit(p); sr.merge(laufrolle(sp[2], w * .62, p, True, .995, 'loch', 6)); [sr.rod((math.cos(a) * sp[2] * .84, -w * .16, math.sin(a) * sp[2] * .84), (math.cos(a) * sp[2] * .84, w * .16, math.sin(a) * sp[2] * .84), .036, STEEL, 10) for a in np.linspace(0, 2 * math.pi, 7)[:-1]]; f.raeder(sr, [sp[0]], sp[1], tc, sp[2])
@@ -131,7 +131,7 @@ def _t34(id, f34):
     k.hull(spiegel([(-.80, .30, zo - .02), (-.84, .27, zo + .075), (-1.72, .27, zo + .075), (-1.76, .30, zo - .02)]), None, .012); D = k.frame((-1.28, 0, zo + .002), X, Y); D.haft = True; [D.gitter(-.42, .42, s * .60 - .22, s * .60 + .22, 10, .022) for s in (-1, 1)]; D.haft = False; k.hull(spiegel([(-1.80, .62, zo - .02), (-1.84, .60, zo + .05), (-2.24, .60, zo + .05), (-2.28, .62, zo - .02)]), shade(p, .55), .008); D2 = k.frame((-2.04, 0, zo + .052), X, Y); D2.haft = True; [D2.box(-.19, .19, y - .006, y + .006, 0, .010, None, 0) for y in np.linspace(-.54, .54, 13)]; D2.haft = False
     H = k.frame((-2.60, 0, 1.275), Y, V(.56, 0, .56)); H.n = norm(V(-1, 0, 1)); H.haft = True; k.lathe(H.at(0, .06, 0), H.n, [(.26, 0), (.26, .025), (.24, .03), (0, .03)], 28); [k.bolt(H.at(.225 * math.cos(q), .06 + .225 * math.sin(q), .03), H.n, .014) for q in np.linspace(0, 6.283, 13)[:-1]]; H.bolts((-.88, .33), (.88, .33), 11, .015); H.bolts((-1.0, -.31), (1.0, -.31), 13, .015); H.haft = False
     for s in (-1, 1): e = H.at(s * .48, .02, 0); k.tube([e, e + V(-.10, 0, .05), e + V(-.22, 0, -.01), e + V(-.27, 0, -.07)], .075, RUST, 14); haken(k, -2.90, s * .62, .80, -1)
-    f.meta['hook'] = [-2.95, .72]; _turm34(f, f34, zo); return f
+    f.meta['hook'] = [-2.95, .72]; (turm(f, zo) if turm else _turm34(f, f34, zo)); return f
 def _turm34(f, f34, zo):
     t = f.turm; f.meta['turret'] = (.60, 0, zo + .03); h = .74
     t.lathe((0, 0, -.045), Z, [(.76, 0), (.76, .045), (.72, .05), (0, .05)], 48)

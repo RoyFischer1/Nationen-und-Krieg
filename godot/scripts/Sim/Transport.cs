@@ -12,7 +12,7 @@ namespace NationenUndKrieg.Sim;
 public partial class World
 {
     /// <summary>Zeitraum: bestimmt, welche Fahrzeuge es gibt</summary>
-    public int Year => Map.Opt.Year; public static string PeriodName(int y) => y switch { 1940 => "Frankreich, Juni 1940", 1941 => "Herbst 1941", _ => "Polen, September 1939" };
+    public int Year => Map.Opt.Year; public static string PeriodName(int y) => y switch { 1940 => "Frankreich, Juni 1940", 1941 => "Herbst 1941", 1942 => "Sommer 1942", _ => "Polen, September 1939" };
     public static bool Carries(UnitDef d) => d.Seats > 0 || d.Hitch > 0;
     static int Able(Unit u) => u.Men.Count(Men.Able);
     public static int SeatsLeft(Unit c) => c.Def.Seats - c.Load.Where(q => q.Def.Mobility != "towed").Sum(Able);

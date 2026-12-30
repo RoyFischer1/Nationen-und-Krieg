@@ -60,13 +60,13 @@ public partial class UnitsView : Node3D
 
     readonly Dictionary<string, int> meshKey = new(); int Key_(string k) { if (!meshKey.TryGetValue(k, out int i)) meshKey[k] = i = meshKey.Count + 5000; return i; }
     /// <summary>Uniform eines Mannes: aus den Einheitendaten, sonst die der Nation im Spieljahr</summary>
-    public static string KitOf(UnitDef d, int year, int i = -1) { bool de = d.Nation == Nation.DE; if (d.Country == Country.SU && year < 1940 && d.Uniform == "su") return "su36" + Art(d, "su36", i); if (d.Country is Country.FR or Country.UK or Country.IT or Country.SU or Country.US) return d.Uniform + Art(d, d.Uniform, i); string k = d.Category == "log" && d.Look.Kind != "truck" ? de ? "de_pz" : year == 1941 ? "pl_ukpz" : "pl_pz" : d.Uniform != "" ? d.Uniform : de ? "de" : year == 1941 ? "pl_uk" : year == 1940 ? "pl_fr" : "pl"; return k + Art(d, k, i); }
+    public static string KitOf(UnitDef d, int year, int i = -1) { bool de = d.Nation == Nation.DE; if (d.Country == Country.SU && year < 1940 && d.Uniform == "su") return "su36" + Art(d, "su36", i); if (d.Country is Country.FR or Country.UK or Country.IT or Country.SU or Country.US) return d.Uniform + (d.Country == Country.US && year >= 1942 ? "!" : "") + Art(d, d.Uniform, i); string k = d.Category == "log" && d.Look.Kind != "truck" ? de ? "de_pz" : year >= 1941 ? "pl_ukpz" : "pl_pz" : d.Uniform != "" ? d.Uniform : de ? "de" : year >= 1941 ? "pl_uk" : year == 1940 ? "pl_fr" : "pl"; return k + Art(d, k, i); }
     /// <summary>Spielart des Mannes i: vorn der Gruppenführer, die übrigen bunt gemischt, aber in jeder Gruppe gleich verteilt</summary>
     static readonly int[] Mix = { 0, 4, 1, 2, 5, 0, 1, 4, 2, 0, 5, 1 };
     static string Art(UnitDef d, string k, int i) { if (i < 0) return ""; if (Outfit.Arten(k) == 1) return Outfit.Two(k) && i % 3 == 1 ? "#1" : ""; int n = i == 0 && d.Strength >= 6 && d.Category is "inf" or "sup" or "at" or "art" ? 3 : Mix[(i + d.Id.Length) % Mix.Length]; return n == 0 ? "" : "#" + n; }
     /// <summary>Bedienung: auf den italienischen Autocannoni sitzen Artilleristen in Graugrün, keine Panzerleute</summary>
-    string CrewOf(Unit u) => u.Def.Id.StartsWith("it_ac") ? "it" : u.Def.Id is "su_bm13" or "su_zis30" ? "su" : u.Def.Id is "us_m3gmc" ? "us" : CrewKit(u.Def.Country, u.Side == Nation.DE);
-    string CrewKit(bool de) => CrewKit(w.Army(de ? Nation.DE : Nation.PL), de); string CrewKit(Country land, bool de) => land switch { Country.FR => "fr_pz", Country.UK => "pl_ukpz", Country.IT => "it_pz", Country.SU => "su_pz", Country.US => "us_pz", _ => null } is { } ck ? ck : de ? "de_pz" : w.Year == 1941 ? "pl_ukpz" : "pl_pz";
+    string CrewOf(Unit u) => u.Def.Id.StartsWith("it_ac") ? "it" : u.Def.Id is "su_bm13" or "su_zis30" ? "su" : u.Def.Id is "us_m3gmc" or "us_priest" ? w.Year >= 1942 ? "us!" : "us" : u.Def.Id is "uk_priest" ? CrewKit(Country.UK, false) : CrewKit(u.Def.Country, u.Side == Nation.DE);
+    string CrewKit(bool de) => CrewKit(w.Army(de ? Nation.DE : Nation.PL), de); string CrewKit(Country land, bool de) => land switch { Country.FR => "fr_pz", Country.UK => "pl_ukpz", Country.IT => "it_pz", Country.SU => "su_pz", Country.US => "us_pz", _ => null } is { } ck ? ck : de ? "de_pz" : w.Year >= 1941 ? "pl_ukpz" : "pl_pz";
     /// <summary>Körper und Waffe sind zwei Netze mit derselben Haltung</summary>
     void Fig_(string kit, string wpn, in Transform3D t, int fa, int fb, float bl, float tint, float dreh = 0, float kopf = 0)
     {
@@ -78,7 +78,7 @@ public partial class UnitsView : Node3D
     static Transform3D Yaw(Vector3 p, float a, float s = 1) { float c = MathF.Cos(a) * s, n = MathF.Sin(a) * s; return new Transform3D(new Vector3(c, 0, n), Vector3.Up * s, new Vector3(-n, 0, c), p); }
     /// <summary>was ein Mann trägt: Waffe in der Hand, dahinter mit + Umgehängtes (S Gewehr, M MG, T Rohr, P Bodenplatte, L/D Gestell, B Kästen, W Pistole)</summary>
     public static string RifleOf(string kit) => kit.StartsWith("de") ? "Kar98k" : kit.StartsWith("su") ? "Mosin" : kit.StartsWith("us") ? "Springfield" : kit.StartsWith("it") ? "Carcano" : kit.StartsWith("pl_uk") ? "Enfield" : kit.StartsWith("pl_fr") ? "Berthier" : kit is "pl_ulan" ? "Kar98k" : "Kb";
-    public static string MeshOf(Weapon w, string rifle) => w.Mesh != "" ? w.Mesh : w.Name.StartsWith("MG 34") ? "MG34" : w.Name.StartsWith("rkm") ? "rkm" : w.Name.StartsWith("Flammen") ? "Flammen+F" : rifle;
+    public static string MeshOf(Weapon w, string rifle) => w.Mesh != "" ? w.Mesh : w.Name.StartsWith("MG 34") ? "MG34" : w.Name.StartsWith("MG 42") ? "MG42" : w.Name.StartsWith("rkm") ? "rkm" : w.Name.StartsWith("Flammen") ? "Flammen+F" : rifle;
     static string Weapon(Unit u, Soldier s, string kit, int i = 0)
     {
         if (u.Def.Category == "log") return "+W"; string rifle = RifleOf(kit); if (Men.IsCrew(u))

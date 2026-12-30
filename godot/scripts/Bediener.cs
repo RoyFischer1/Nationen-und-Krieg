@@ -20,6 +20,12 @@ public partial class UnitsView
         ["de_sdkfz25110"] = new(-1.20f, -0.20f, 0.52f, 2, new Kanonier[] { new("layS", -0.72f, -0.40f, 0.74f, 0), new("loadS", -1.05f, 0.40f, 0.70f, 0.5f) }, Array.Empty<Schuetze>()),
         ["su_zis30"] = new(-1.36f, -0.55f, 0.62f, 0, new Kanonier[] { new("lay", -0.52f, -0.46f, 1.08f, 0), new("load", -0.80f, 0.46f, 1.08f, 0.6f) }, Array.Empty<Schuetze>()),
         ["us_m3gmc"] = new(-2.85f, -0.80f, 0.74f, 2, new Kanonier[] { new("layS", -0.55f, -0.44f, 0.90f, 0), new("loadS", -1.02f, 0.46f, 0.90f, 0.6f), new("passS", -1.65f, 0.30f, 0.90f, 0.3f) }, Array.Empty<Schuetze>()),
+        ["de_marder3"] = new(-1.36f, -0.22f, 0.52f, 0, new Kanonier[] { new("layS", -0.66f, -0.40f, 1.00f, 0), new("loadS", -1.02f, 0.40f, 1.00f, 0.5f) }, Array.Empty<Schuetze>()),
+        ["us_priest"] = new(-0.86f, 1.30f, 1.0f, 1, new Kanonier[] { new("layS", -0.86f, -0.46f, 1.02f, 0), new("loadS", -1.30f, 0.44f, 1.02f, 0.6f), new("passS", -1.66f, -0.52f, 1.02f, 0.3f) }, new Schuetze[] { new("mgsteh", 0.30f, true) }),
+        ["uk_priest"] = new(-0.86f, 1.30f, 1.0f, 1, new Kanonier[] { new("layS", -0.86f, -0.46f, 1.02f, 0), new("loadS", -1.30f, 0.44f, 1.02f, 0.6f), new("passS", -1.66f, -0.52f, 1.02f, 0.3f) }, new Schuetze[] { new("mgsteh", 0.30f, true) }),
+        ["it_semo47"] = new(-0.66f, 0.40f, 0.60f, 0, new Kanonier[] { new("lay", -0.68f, -0.30f, 0.84f, 0), new("load", -0.72f, 0.46f, 0.84f, 0.7f) }, Array.Empty<Schuetze>()),
+        ["it_semo90"] = new(-2.50f, -1.0f, 0.86f, 0, new Kanonier[] { new("layS", -0.40f, -0.60f, 1.14f, 0), new("loadS", -0.80f, 0.58f, 1.14f, 0.5f) }, Array.Empty<Schuetze>()),
+        ["us_sherman"] = new(-9, 9, 9, -1, Array.Empty<Kanonier>(), new Schuetze[] { new("mgsteh", 0.30f, true) }),
         ["us_scout"] = new(-0.72f, -0.30f, 0.62f, -1, Array.Empty<Kanonier>(), new Schuetze[] { new("mgsteh", 0.31f) }),
         ["us_m2ht"] = new(-2.40f, 0.02f, 0.62f, -1, Array.Empty<Kanonier>(), new Schuetze[] { new("mgsteh", 0.22f) }),
         ["us_m3ht"] = new(-2.80f, 0.02f, 0.62f, -1, Array.Empty<Kanonier>(), new Schuetze[] { new("mgsteh", 0.31f) }),
@@ -34,6 +40,8 @@ public partial class UnitsView
         ["us_m1cc"] = new(-9, 9, 9, -1, Array.Empty<Kanonier>(), new Schuetze[] { new("mgsteh", 0.30f, true) }),
         ["us_m2a4"] = new(-9, 9, 9, -1, Array.Empty<Kanonier>(), new Schuetze[] { new("mgsteh", 0.30f, true) }),
         ["us_stuart"] = new(-9, 9, 9, -1, Array.Empty<Kanonier>(), new Schuetze[] { new("mgsteh", 0.30f, true) }),
+        ["uk_stuart"] = new(-9, 9, 9, -1, Array.Empty<Kanonier>(), new Schuetze[] { new("mgsteh", 0.30f, true) }),
+        ["su_stuart"] = new(-9, 9, 9, -1, Array.Empty<Kanonier>(), new Schuetze[] { new("mgsteh", 0.30f, true) }),
     };
     /// <summary>Griff der Haltung gegen die Füsse (vorn, hoch, rechts)</summary>
     static Vector3 GriffVon(string clip) => clip switch { "aim" => new(0.27f, 1.40f, 0.10f), "kneelaim" => new(0.29f, 0.985f, 0.10f), "gunseat" => new(0.40f, 0.34f, 0.0f), _ => new(0.42f, 1.235f, 0) };

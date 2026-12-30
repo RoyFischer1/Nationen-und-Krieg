@@ -187,7 +187,8 @@ public partial class World
     public void OrderAttack(IEnumerable<Unit> units, Unit t) { foreach (var u in units) { if (u.Dead || u.State == US.Routed) continue; ClearExtras(u); u.Order = OT.Attack; u.OrderTarget = t.Id; u.RepathAt = 0; if (Realistic) { u.CoverAt = Time + 3; if (u.Side == Player && u.Def.Mobility == "towed" && Hyp(t.X - u.X, t.Y - u.Y) > u.MaxRange) Log($"{u.Def.Short}: Ziel ausser Reichweite, bleibt in Stellung.", u.Side); } } }
     public void OrderFire(IEnumerable<Unit> units, double x, double y) { foreach (var u in units) { if (u.Dead || u.State == US.Routed || !u.Indirect) continue; u.Order = OT.Fire; u.OrderX = x; u.OrderY = y; u.Path.Clear(); u.Queue.Clear(); } }
     public void OrderStop(IEnumerable<Unit> units) { foreach (var u in units) { if (u.State == US.Routed) continue; u.FollowId = 0; u.Order = OT.None; u.Path = new(); u.Queue.Clear(); } }
-    public void OrderDig(IEnumerable<Unit> units) { foreach (var u in units) { if (u.Armored || u.State == US.Routed) continue; u.FollowId = 0; u.Path = new(); u.Queue.Clear(); u.Order = OT.None; u.Dig = new DigJob(); } }
+    /// <summary>Schützenlöcher gibt es nur noch im alten 2D-Vergleich; im Spiel graben allein Gräben und Grabensysteme den Boden um</summary>
+    public void OrderDig(IEnumerable<Unit> units) { if (Realistic) return; foreach (var u in units) { if (u.Armored || u.State == US.Routed) continue; u.FollowId = 0; u.Path = new(); u.Queue.Clear(); u.Order = OT.None; u.Dig = new DigJob(); } }
     public void OrderTrench(IEnumerable<Unit> units, double ax, double ay, double bx, double by)
     {
         var own = units.Where(u => !u.Armored && u.State != US.Routed).ToList(); if (own.Count == 0) return; double len = Math.Min(Hyp(bx - ax, by - ay), 60 * own.Count); if (len < 4) return; double ang = Math.Atan2(by - ay, bx - ax); int n = Math.Max(1, M.Round(len / 3)), per = (int)Math.Ceiling((double)n / own.Count);

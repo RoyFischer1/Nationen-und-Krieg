@@ -14,7 +14,7 @@ public partial class UnitsView
     {
         if (s.State is SS.Wounded or SS.Stable) { if (f.Tint > 0.5f) clip = "wunde2"; return; } if (s.State != SS.Ok || crewGun || s.Spade || s.Dig >= 0 || s.Climbing || u.Def.Category == "log") return;
         if (s.Rescue != 0 && clip == "crew") { clip = "verbind"; return; }
-        bool fuehrer = i == Men.Chef(u) && u.Def.Strength >= 6, frei = wpn.StartsWith("+"), gewehr = !frei && wpn.Length > 0 && wpn is not ("MG34" or "rkm" or "Bren" or "FM24" or "Breda30" or "DP27" or "BAR") && !wpn.Contains('+');
+        bool fuehrer = i == Men.Chef(u) && u.Def.Strength >= 6, frei = wpn.StartsWith("+"), gewehr = !frei && wpn.Length > 0 && wpn is not ("MG34" or "MG42" or "Bazooka" or "rkm" or "Bren" or "FM24" or "Breda30" or "DP27" or "BAR") && !wpn.Contains('+');
         // unten bleiben, solange es pfeift
         if (s.DuckUntil > T && clip is "stand" or "ease" or "aim" or "kneel" or "kneelaim" or "prone" or "proneaim" or "wand") { clip = clip.StartsWith("prone") ? "duckL" : clip.StartsWith("kneel") ? "duckK" : "duckS"; return; }
         // Magazin leer
@@ -24,7 +24,7 @@ public partial class UnitsView
         if (mv > 0.15f && s.Moving)
         {
             if (u.Alert && T - u.LastShotAt < 25) { if (clip is "run" or "jog" && gewehr && f.Tint > 0.55f) clip += "R"; return; }
-            if (clip == "walk" && !frei) { float r = Zufall(f.Tint, u.Id * 0.013f + 1); bool schwer = !gewehr && wpn is "MG34" or "rkm" or "Bren" or "FM24" or "Breda30" or "DP27" or "BAR"; clip = schwer ? r < 0.7f ? "walkU" : "walk" : r < 0.26f ? "walk" : r < 0.46f ? "walkL" : r < 0.68f ? "walkR" : r < 0.84f && gewehr ? "walkU" : gewehr ? "walkF" : "walk"; if (clip == "walkF") wpn = "+S"; }
+            if (clip == "walk" && !frei) { float r = Zufall(f.Tint, u.Id * 0.013f + 1); bool schwer = !gewehr && wpn is "MG34" or "MG42" or "Bazooka" or "rkm" or "Bren" or "FM24" or "Breda30" or "DP27" or "BAR"; clip = schwer ? r < 0.7f ? "walkU" : "walk" : r < 0.26f ? "walk" : r < 0.46f ? "walkL" : r < 0.68f ? "walkR" : r < 0.84f && gewehr ? "walkU" : gewehr ? "walkF" : "walk"; if (clip == "walkF") wpn = "+S"; }
             else if (clip is "run" or "jog" && gewehr && f.Tint > 0.45f) clip += "R"; return;
         }
         // Rast und Sicherung: alle paar Sekunden etwas anderes, nie alle gleichzeitig
