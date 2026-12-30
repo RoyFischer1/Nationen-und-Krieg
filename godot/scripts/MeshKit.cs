@@ -154,6 +154,8 @@ public class MeshKit
         int m0 = v.Count; Lathe(a, b - a, new[] { (0, 0), (r, 0), (r1, L), (0.0, L) }, seg, col); Maser(m0, a, b - a);
     }
 
+    /// <summary>wie Rod, aber ohne Deckel: für Ruten, deren Enden verdeckt sind</summary>
+    public void Rute(Vector3 a, Vector3 b, double r, Color col, int seg = 4) { int m0 = v.Count; Lathe(a, b - a, new[] { (r, 0.0), (r, (double)(b - a).Length()) }, seg, col); Maser(m0, a, b - a); }
     public void Ball(Vector3 o, Vector3 radii, int seg, Color col, float cutBelow = -1)
     {
         int rows = seg / 2;

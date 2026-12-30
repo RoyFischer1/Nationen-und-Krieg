@@ -38,7 +38,7 @@ public partial class Ground
     /// </summary>
     void Kulturen()
     {
-        if (!Steppe) return; var arten = new (Mesh[][] stufe, float[] bis)[] { (new[] { new[] { Sonnenblumen(3, 0), Sonnenblumen(4, 0) }, new[] { Sonnenblumen(3, 1), Sonnenblumen(4, 1) }, new[] { Sonnenblumen(3, 2) } }, new[] { 22f + 21, 68f + 21, 230f }), (new[] { new[] { Weizen(5, false), Weizen(6, false) }, new[] { Weizen(5, true) } }, new[] { 20f + 21, 135f }) };
+        if (!Steppe) return; var arten = new (Mesh[][] stufe, float[] bis)[] { (new[] { new[] { Sonnenblumen(3, 0), Sonnenblumen(4, 0) }, new[] { Sonnenblumen(3, 1), Sonnenblumen(4, 1) }, new[] { Sonnenblumen(3, 2) } }, new[] { 17f + 21, 72f + 21, 230f }), (new[] { new[] { Weizen(5, false), Weizen(6, false) }, new[] { Weizen(5, true) } }, new[] { 20f + 21, 135f }) };
         double umax = 0.94 * W, vmax = 0.35 * W + 0.94 * D; var l = new Dictionary<(int art, int cx, int cz), List<((int, int) key, Transform3D t, int v)>>();
         for (int i = (int)(-0.35 * D / KG) - 1; i <= umax / KG; i++) for (int j = 0; j <= vmax / KG; j++)
         {
@@ -87,7 +87,7 @@ public partial class Ground
             float zr = (reihe - 1) * 0.833f; if (stufe == 2)
             {
                 // Ferne: gezackte Blattwand je Reihe, dazu die Blüten als Tupfen
-                for (int i = 0; i < 4; i++) { float x0 = -KG / 2 + i * KG / 4, x1 = x0 + KG / 4, h = 1.15f + 0.20f * N(), vz = 0.24f; Color Erd(Color c) => c.Lerp(new Color(0.098f, 0.066f, 0.036f), 0.34f); k.N0 = new Vector3(0.2f, 1, 0.3f).Normalized(); Tag(0.6f); var m = new Vector3((x0 + x1) / 2, h, zr); k.Tri(new(x0 - 0.12f, 0.05f, zr + vz), new(x1 + 0.12f, 0.05f, zr + vz), m, Vector3.Up, Erd(Tief(Blatt, 0.80f))); k.Tri(new(x0 - 0.12f, 0.05f, zr - vz), m, new(x1 + 0.12f, 0.05f, zr - vz), Vector3.Up, Erd(Tief(Blatt, 0.70f))); k.Tri(new(x0, h * 0.62f, zr - vz), new(x1, h * 0.62f, zr + vz), m, Vector3.Up, Erd(BlattH.Darkened(0.20f))); }
+                for (int i = 0; i < 4; i++) { float x0 = -KG / 2 + i * KG / 4, x1 = x0 + KG / 4, h = 1.15f + 0.20f * N(), vz = 0.24f; Color Erd(Color c) => c.Lerp(new Color(0.098f, 0.066f, 0.036f), 0.15f); k.N0 = new Vector3(0.2f, 1, 0.3f).Normalized(); Tag(0.6f); var m = new Vector3((x0 + x1) / 2, h, zr); k.Tri(new(x0 - 0.12f, 0.05f, zr + vz), new(x1 + 0.12f, 0.05f, zr + vz), m, Vector3.Up, Erd(Tief(Blatt, 0.80f))); k.Tri(new(x0 - 0.12f, 0.05f, zr - vz), m, new(x1 + 0.12f, 0.05f, zr - vz), Vector3.Up, Erd(Tief(Blatt, 0.70f))); k.Tri(new(x0, h * 0.62f, zr - vz), new(x1, h * 0.62f, zr + vz), m, Vector3.Up, Erd(BlattH.Darkened(0.20f))); }
             }
             for (int i = 0; i < 4; i++)
             {
@@ -136,7 +136,7 @@ public partial class Ground
     static Mesh Flechtzaun()
     {
         var k = new MeshKit { Grain = true, Werk = 0.8f }; var r = new Random(6); double N() => r.NextDouble(); Color ru = new(0.185f, 0.142f, 0.095f), st = new(0.150f, 0.112f, 0.075f); int n = 5; double d = 2.5 / n; for (int i = 0; i < n; i++) k.Rod(P(i * d, 0, -0.35), P(i * d + (N() - 0.5) * 0.05, (N() - 0.5) * 0.03, 1.16 + 0.16 * N()), 0.027, st.Darkened(0.2f * (float)N()), 6, 0.020);
-        for (int row = 0; row < 10; row++) { double z = 0.06 + row * 0.102, zv = z; for (int i = 0; i < n; i++) { double y = ((i + row) % 2 == 0 ? 1 : -1) * 0.034, z1 = z + (N() - 0.5) * 0.022, dick = 0.036 + 0.010 * N(); var c = ru.Darkened(0.32f * (float)N()).Lightened(0.05f * (float)N()); k.Rod(P(i * d - 0.02, y * -0.3, zv), P(i * d + d * 0.5, y, (zv + z1) / 2), dick, c, 4); k.Rod(P(i * d + d * 0.5, y, (zv + z1) / 2), P(i * d + d + 0.02, y * -0.3, z1), dick, c, 4); zv = z1; } }
+        for (int row = 0; row < 10; row++) { double z = 0.06 + row * 0.102, zv = z; for (int i = 0; i < n; i++) { double y = ((i + row) % 2 == 0 ? 1 : -1) * 0.034, z1 = z + (N() - 0.5) * 0.022, dick = 0.036 + 0.010 * N(); var c = ru.Darkened(0.32f * (float)N()).Lightened(0.05f * (float)N()); k.Rute(P(i * d - 0.02, y * -0.3, zv), P(i * d + d * 0.5, y, (zv + z1) / 2), dick, c, 4); k.Rute(P(i * d + d * 0.5, y, (zv + z1) / 2), P(i * d + d + 0.02, y * -0.3, z1), dick, c, 4); zv = z1; } }
         for (int i = 0; i < 9; i++) { double x = N() * 2.45; k.Rod(P(x, 0, 1.0), P(x + (N() - 0.5) * 0.2, (N() - 0.5) * 0.08, 1.12 + 0.14 * N()), 0.010, ru.Darkened(0.1f), 4, 0.004); } return k.Build(ThingMeshes.Stoff());
     }
 }

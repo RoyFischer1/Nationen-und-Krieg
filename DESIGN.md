@@ -460,3 +460,14 @@ Nachträge: Bäume, deren Stamm im Grundriss eines Hauses läge, fallen weg (Pol
 - **Prüfung:** `--teil=fuss` mit `NUR=ukraine` (`TEIL=ueber,haus,kirche,muehle,sonne,weizen,balka,streifen,hof,zaun`), `NUR=salve`, `NUR=truppen` (`LAND=su,us`), `ORT=U`, `LINKS=`, `RECHTS=`; Galerie `FIG=fno` (Uniformen) und `FIG=go` (Geschütze).
 
 **Nachträge zur Darstellung.** Rauch, Erdgarben und Flammen blenden weich gegen den Boden aus. Die Tiefe dafür wurde doppelt transformiert, weil Godot `VERTEX` nach `vertex()` auch bei gesetztem `POSITION` noch umrechnet; je nach Blickrichtung fehlte Rauch oder die Garben hatten Schnittkanten. Jetzt trägt ein eigenes `varying` die Tiefe. Steilfeuer richtet höher, bis die Bahn jeden Geländekamm überfliegt (`UeberKamm`). Raketenwerfer drehen im Stand auf das Ziel, bevor sie schiessen. Nordafrika hat Tafelberge aus gerechnetem Gelände (`ferne.gdshader`). Der Prüflauf `NUR=flaechen` nutzt die echten Normalen und fand bündige Fenstersimse, Laibungen und Balken, die nun Abstand haben.
+
+## 0.45
+- **Absturz:** `ArrayMesh.AddSurfaceFromArrays` mit kurzlebigen Listen: die Speicherbereinigung konnte das Array während der Übergabe freigeben (nur im Release-Code). Alle Netze laufen jetzt über `Netz.Flaeche`, das die Daten festhält.
+- **Bediener** (`Bediener.cs`): Tabelle `bedient` je Fahrzeugmodell mit Kanonieren (Platz gegen den Drehpunkt) und MG-Schützen (Haltung und Griffabstand; der Mann folgt der Waffe). Neuer Sitz `dach`/`turmdach`: Luken-MG mit eigenem Schwenkbereich, schiesst nur bei offener Luke (`World.Bemannt`), im Modell `mgs` mit Kennung `d`. Betrifft Semovente (neu mit Breda-MG, 154 statt 144), Sd.Kfz. 253, M1 Combat Car, M2A4, Stuart, Carrier hinten.
+- **KI, Geschütze** (`Sim/AiStellung.cs`): Stellung wird einmal gründlich gewählt (`Schussfeld` als Fächer) und gehalten. Wechsel nur, wenn die Front weitergerückt ist, die Stellung nichts mehr bewirkt oder überrannt würde.
+- **KI, Angriff** (`Sim/AiSturm.cs`): Ausgangslinie mit eigenem Platz je Trupp und Flankengruppe, Feuerkampf, Sturm in zwei Staffeln, geordneter Abbruch. Angriff erst bei örtlicher Überlegenheit. Alter Stand als `Ai.V44` (`KI44=DE|PL` im simtest).
+- **Niederhalten:** `World.Moral` dämpft neuen Beschuss je Schritt (Schützen 62 %, abnehmend), Erholung schneller, kein Flackern an der Schwelle.
+- **Anstriche:** Muster 21, 22, 24 (Sowjetunion) und 25, 26 (USA), Sterne und Turmnummern über `teile.aufmalen`.
+- **Sonnenblumen:** drei Stufen je Block von 30 m (`Steppe.cs`), dunkler Bestand unten statt Schattenwurf. Flechtzaun mit weniger Dreiecken.
+- **2 gegen 2:** zweiter Gegner gelb, Verbündeter hellgrün, Legende in der Minikarte (`Overlay.Ton2`).
+- **Prüfung:** `NUR=bediener` (`ID=`, `BLICK=`, `NAH=`), `NUR=sonne` (Bilder und Zahl der Dreiecke).
