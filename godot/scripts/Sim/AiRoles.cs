@@ -57,7 +57,7 @@ public partial class Ai
     /// <summary>Stellung suchen oder behalten: hinter eigenen Orten, die bedroht sind, oder in Schussweite des nächsten Angriffsziels</summary>
     void Emplace(Unit u, List<Unit> own, List<Zone> held, Zone? target)
     {
-        var rng = w.Rng; var hq = w.Hq(Side); var e = w.Hq(En); double R = Reach(u); var foes = Seen.Select(f => new Pt(f.X, f.Y)).ToList(); foreach (var z in w.Map.Zones) if (z.Base?.Side == En) foes.Add(z.Site); u.Ai.Until = w.Time + rng.Range(80, 130); u.Reverse = false;
+        if (Fuehrt) { Beziehen(u, own, held, target); return; } var rng = w.Rng; var hq = w.Hq(Side); var e = w.Hq(En); double R = Reach(u); var foes = Seen.Select(f => new Pt(f.X, f.Y)).ToList(); foreach (var z in w.Map.Zones) if (z.Base?.Side == En) foes.Add(z.Site); u.Ai.Until = w.Time + rng.Range(80, 130); u.Reverse = false;
         var jobs = new List<(Zone z, bool attack, double k)>(); foreach (var z in held.OrderBy(z => Hyp(z.Site.X - e.X, z.Site.Y - e.Y)).Take(2)) { int there = own.Count(o => o != u && o.Ai.Task == "cover:" + z.Id), threat = foes.Count(f => Hyp(f.X - z.Site.X, f.Y - z.Site.Y) < 260); bool vorn = jobs.Count == 0; if (!vorn && threat == 0 && there > 0) continue; jobs.Add((z, false, (vorn ? 2.2 : 0.6) + Math.Min(3, threat) * 0.5 - there * 0.9)); }
         if (target != null) { int there = own.Count(o => o != u && o.Ai.Task == "support:" + target.Id); bool wave = waves.ContainsKey(target.Id) || own.Any(o => o.Ai.Task.EndsWith(":" + target.Id) && (o.Ai.Task.StartsWith("attack") || o.Ai.Task.StartsWith("escort"))); jobs.Add((target, true, (wave ? 2.4 : 1.4) + (u.Mobile() ? 0.7 : 0) - there * 0.7)); }
         if (jobs.Count == 0) { u.Ai.Task = "hold"; return; } Pt? best = null; double bs = -1e9; List<int> bo = new(), tmp = new(); (Zone z, bool attack, double k) bj = jobs[0]; double here = -1e9; bool set = u.Path.Count == 0 && (u.Ai.Task.StartsWith("cover") || u.Ai.Task.StartsWith("support")); int nk = u.Def.Mobility == "towed" ? 4 : u.Armored ? 3 : 0;
@@ -80,7 +80,7 @@ public partial class Ai
         if (soft.TryGetValue(u.Id, out double b) && w.Time < b) return true; if (!u.Armored || !Soft(u) || ne == null) return false; double R = Reach(u); bool hit = w.Time - u.LastShotAt < 4, close = en < Math.Min(120, R * 0.33), hurt = hit && (u.Ratio < 0.75 || u.Def.Deck > 0 && u.DeckLost > 0) && en < R * 0.6; if (!close && !hurt) return false;
         double a = Math.Atan2(u.Y - ne.Y, u.X - ne.X), hx = w.Hq(Side).X, hy = w.Hq(Side).Y, home = Math.Atan2(hy - u.Y, hx - u.X); a += AngleDiff(home, a) * 0.4; Pt? p = null; double ps = -1e9;
         for (int k = 0; k < 18; k++) { double aa = a + w.Rng.Range(-0.9, 0.9), d = w.Rng.Range(60, 150), x = u.X + Math.Cos(aa) * d, y = u.Y + Math.Sin(aa) * d; if (x < 15 || y < 15 || x > w.Map.Width - 15 || y > w.Map.Height - 15 || !w.Nav!.Pass(3, x, y)) continue; double s = -d / 200; if (!w.Clear(ne.X, ne.Y, x, y, -1, -1, 1.2, 1.8)) s += 1.5; s += w.Map.VegAt(x, y); if (s > ps) { ps = s; p = new(x, y); } }
-        if (p == null) return false; Go(u, p.X, p.Y); u.Reverse = Math.Abs(AngleDiff(a, u.Heading)) > 1.6; soft[u.Id] = w.Time + 12; u.Ai.Until = w.Time + 14; return true;
+        if (p == null) return false; Go(u, p.X, p.Y); u.Reverse = Math.Abs(AngleDiff(a, u.Heading)) > 1.6; soft[u.Id] = w.Time + 12; stellung.Remove(u.Id); u.Ai.Until = w.Time + 14; return true;
     }
 
     /// <summary>so viele Schützengruppen braucht ein Ort: stehen Geschütze davor und ist kein Feind in der Nähe, genügt eine; hinten gar keine</summary>
@@ -100,7 +100,7 @@ public partial class Ai
     /// <summary>Schützen im Angriff bleiben hinter dem führenden Panzer, bis der Einbruch bevorsteht</summary>
     bool Behind(Unit u, List<Unit> own, double en)
     {
-        if (!u.Ai.Task.StartsWith("attack:") || u.Path.Count == 0 || en < 95 || w.Time - u.LastShotAt < 6 || u.FollowId > 0 || resume.ContainsKey(u.Id)) return false; string zid = u.Ai.Task[7..]; var z = ZoneOf(zid); if (z == null) return false; double me = Hyp(u.X - z.Site.X, u.Y - z.Site.Y); if (me < 110) return false; double best = 1e9; foreach (var o in own) if (Lead(o) && o.Ai.Task == "escort:" + zid && o.Path.Count > 0 && w.Time >= o.ImmobUntil && Hyp(o.X - u.X, o.Y - u.Y) < 170) best = Math.Min(best, Hyp(o.X - z.Site.X, o.Y - z.Site.Y)); if (best > 1e8 || me > best + 8) return false;
+        if (SturmVon(u) != null) return false; if (!u.Ai.Task.StartsWith("attack:") || u.Path.Count == 0 || en < 95 || w.Time - u.LastShotAt < 6 || u.FollowId > 0 || resume.ContainsKey(u.Id)) return false; string zid = u.Ai.Task[7..]; var z = ZoneOf(zid); if (z == null) return false; double me = Hyp(u.X - z.Site.X, u.Y - z.Site.Y); if (me < 110) return false; double best = 1e9; foreach (var o in own) if (Lead(o) && o.Ai.Task == "escort:" + zid && o.Path.Count > 0 && w.Time >= o.ImmobUntil && Hyp(o.X - u.X, o.Y - u.Y) < 170) best = Math.Min(best, Hyp(o.X - z.Site.X, o.Y - z.Site.Y)); if (best > 1e8 || me > best + 8) return false;
         resume[u.Id] = u.Path[^1]; until[u.Id] = w.Time + 5; u.Path = new(); u.CoverAt = 0; return true;
     }
     /// <summary>Kann die Welle los? Ein Panzer an der Spitze, sobald einer verfügbar ist, und Feuerschutz in Stellung</summary>

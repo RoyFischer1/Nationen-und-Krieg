@@ -188,12 +188,18 @@ public partial class World
     {
         foreach (var u in Units) { var forced = u.Order == OT.Attack ? Get(u.OrderTarget) : null; foreach (var ws in u.Weapons) { ws.Target = -1; if (ws.W.Indirect || !Bemannt(u, ws.W)) continue; if (Realistic && forced is { Dead: false } && Hauptwaffe(u, ws.W)) { if (Befohlen(u, forced) && Hyp(forced.X - u.X, forced.Y - u.Y) <= ws.W.Range && !(ws.W.Own && !InArc(u, ws, forced.X, forced.Y)) && Los(u, forced)) { ws.Target = forced.Id; continue; } if (Men.IsCrew(u) || ws.W == u.Def.Weapons[0]) continue; } int best = -1; double bs = 0; foreach (var t in Units) { if (t.Side == u.Side || !t.Visible[(int)u.Side]) continue; double d = Hyp(t.X - u.X, t.Y - u.Y); if (d > ws.W.Range) continue; double eff = Effectiveness(ws.W, u, t, d); if (Realistic && ws.W.Own && !InArc(u, ws, t.X, t.Y)) continue; if (eff <= 0 || !Los(u, t)) continue; double sc = eff / (0.3 + d / ws.W.Range); if (forced == t) sc *= 100; if (sc > bs) { bs = sc; best = t.Id; } } ws.Target = best; } }
     }
-    void UpdateMorale(Unit u, double dt)
+    void UpdateMorale(Unit u, double dt) { Moral(u, dt); u.SuppAlt = u.Supp; }
+    void Moral(Unit u, double dt)
     {
-        u.Supp = Math.Max(0, u.Supp - (Time - u.LastShotAt > 5 ? 7 : 1.5) * (Led(u) ? 1.5 : 1) * dt); if (u.Armored) u.Supp = Math.Min(u.Supp, Rules.Routed - 1);
+        if (Realistic && !u.Armored)
+        {
+            // Truppe im Feuer gewöhnt sich: jeder weitere Schreck zählt weniger, in Deckung nochmals; erst schwere Verluste oder Dauerfeuer halten sie nieder
+            double zu = u.Supp - u.SuppAlt; if (zu > 0) u.Supp = u.SuppAlt + zu * (Men.IsCrew(u) ? 0.72 : 0.62) * (1 - 0.40 * Clamp(u.SuppAlt / Rules.Pinned, 0, 1)) * (1 - 0.15 * u.CoverRatio); u.Supp = Math.Max(0, u.Supp - (Time - u.LastShotAt > 4 ? 8 : 2.4) * (Led(u) ? 1.5 : 1) * dt);
+        }
+        else u.Supp = Math.Max(0, u.Supp - (Time - u.LastShotAt > 5 ? 7 : 1.5) * (Led(u) ? 1.5 : 1) * dt); if (u.Armored) u.Supp = Math.Min(u.Supp, Rules.Routed - 1);
         if (u.State == US.Routed) { if (u.Supp < Rules.Rallied) { u.State = US.Ok; u.Path = new(); u.Order = OT.None; if (u.Side == Player) Log($"{u.Def.Short} hat sich wieder gesammelt.", u.Side); } return; }
         if (u.Supp >= Rules.Routed) { Shout(u, "retreat"); u.State = US.Routed; u.Order = OT.None; ClearExtras(u); var home = Heim(u); double dx = home.X - u.X, dy = home.Y - u.Y, l = Or(Hyp(dx, dy), 1); SetPath(u, u.X + dx / l * Math.Min(l, 350), u.Y + dy / l * Math.Min(l, 350)); if (u.Side == Player) Log($"{u.Def.Short} weicht zurück!", u.Side); return; }
-        var ns = u.Supp >= Rules.Pinned ? US.Pinned : US.Ok; if (ns == US.Pinned && u.State == US.Ok) Shout(u, "cover"); u.State = ns;
+        var ns = u.Supp >= Rules.Pinned - (Realistic && u.State == US.Pinned ? 6 : 0) ? US.Pinned : US.Ok; if (ns == US.Pinned && u.State == US.Ok) Shout(u, "cover"); u.State = ns;
     }
     void UpdateOrder(Unit u)
     {

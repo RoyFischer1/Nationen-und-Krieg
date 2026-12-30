@@ -71,6 +71,11 @@ public partial class Ai
     bool Bereit(string zid, List<Unit> own, List<Unit> there, List<Unit> group, double waited)
     {
         if (there.Count == 0 || !ziele.TryGetValue(zid, out var g)) return false; var vorn = own.Where(u => Stuermt(u, zid)).ToList(); double soll = Math.Max(0.52, 1.40 - 0.75 * mut - waited / 110 * 0.45), da = Lage(g, there.Concat(vorn), own); if (there.Count < 2 && vorn.Count == 0 && da < 1.8) return waited > 90 && da > 1;
+        if (Fuehrt)
+        {
+            // örtliche Überlegenheit abwarten statt immer wieder mit zu wenig anzurennen; erst langes Warten senkt den Anspruch
+            soll = Math.Max(0.85, 1.55 - 0.55 * mut - 0.35 * Math.Clamp((waited - 60) / 200, 0, 1)); int alle = group.Count; if (da >= soll && (there.Count >= alle * 0.7 || waited > 40 || da > soll * 1.4)) return true; return waited > 300 && da > 0.7;
+        }
         Spur?.Invoke($"{w.Time / 60:0.0} {Side} bereit {zid} da {there.Count}/{group.Count} Lage {da:0.00} soll {soll:0.00} wartet {waited:0}"); if (da >= soll && (waited > 6 || da > soll * 1.3)) return true; var nah = group.Where(u => Hyp(u.X - there[0].X, u.Y - there[0].Y) < 190).ToList(); return waited > 20 && nah.Count > there.Count && Lage(g, nah.Concat(vorn), own) >= soll * 1.1 || waited > 150 && da > 0.45 || waited > 210;
     }
     /// <summary>Bereitstellung: gedeckt vor den bekannten Feinden, nicht immer aus derselben Richtung</summary>
@@ -100,7 +105,8 @@ public partial class Ai
     /// <summary>Angriff beginnen: Artillerie und Granatwerfer decken bekannte Stellungen ein, dann gehen die Trupps los</summary>
     void Beginnen(Zone z, List<Unit> there, List<Unit> own)
     {
-        if (!ziele.TryGetValue(z.Id, out var g)) return; if (own.All(u => !Stuermt(u, z.Id))) { g.Start = w.Time; g.Peak = 0; Attacks++; if (!there.Any(u => u.Armored)) OnFoot++; Feuerschlag(z, own); }
+        if (!ziele.TryGetValue(z.Id, out var g)) return; if (own.All(u => !Stuermt(u, z.Id))) { g.Start = w.Time; g.Peak = 0; Attacks++; if (!there.Any(u => u.Armored)) OnFoot++; if (!Fuehrt) Feuerschlag(z, own); }
+        if (Fuehrt) { Aufreihen(z, there, own); return; }
         var bahn = new int[5]; bool tanks = there.Any(Lead); foreach (var u in there.OrderByDescending(q => Lead(q) ? Dick(q) : -1)) { u.Ai.Until = w.Time + w.Rng.Range(260, 340); u.Ai.Task = (u.Armored ? "escort:" : "attack:") + z.Id; Vorgehen(u, z, bahn); if (tanks && u.Def.Category == "inf" && u.Path.Count > 0) { resume[u.Id] = u.Path[^1]; until[u.Id] = w.Time + w.Rng.Range(4, 9); u.Path = new(); } } PairUp(there);
     }
     readonly Dictionary<int, double> stoss = new();
@@ -111,7 +117,7 @@ public partial class Ai
     /// </summary>
     void Nachstossen(Unit u, List<Unit> own)
     {
-        double T = w.Time; if (u.Armored || u.Path.Count > 0 || u.State != US.Ok || u.FollowId > 0 || resume.ContainsKey(u.Id) || u.Def.Category is not ("inf" or "recon") || T < stoss.GetValueOrDefault(u.Id)) return; var z = ZoneOf(u.Ai.Task.Split(':')[1]); if (z == null) return; double sx = z.Site.X, sy = z.Site.Y, me = Hyp(u.X - sx, u.Y - sy), lok = Nahlage(u, own);
+        if (SturmVon(u) is { } sv && (sv.Phase < 2 || Hyp(u.X - sv.Z.Site.X, u.Y - sv.Z.Site.Y) > 85)) return; double T = w.Time; if (u.Armored || u.Path.Count > 0 || u.State != US.Ok || u.FollowId > 0 || resume.ContainsKey(u.Id) || u.Def.Category is not ("inf" or "recon") || T < stoss.GetValueOrDefault(u.Id)) return; var z = ZoneOf(u.Ai.Task.Split(':')[1]); if (z == null) return; double sx = z.Site.X, sy = z.Site.Y, me = Hyp(u.X - sx, u.Y - sy), lok = Nahlage(u, own);
         Unit? f = null; double fd = 1e9; foreach (var e in Seen) { double d = Hyp(e.X - sx, e.Y - sy); if (d < 78 && d + Hyp(e.X - u.X, e.Y - u.Y) * 0.5 < fd && (!e.Armored || u.Def.Charges > 0)) { fd = d + Hyp(e.X - u.X, e.Y - u.Y) * 0.5; f = e; } }
         if (me > 30 && (f == null || me > 85))
         {
@@ -130,15 +136,21 @@ public partial class Ai
     void Pruefen(Ziel g, List<Unit> own)
     {
         var at = own.Where(u => Stuermt(u, g.Z.Id) && u.State != US.Routed).ToList(); if (at.Count == 0) { g.Start = -1; g.Peak = 0; return; } double f = at.Sum(Kraft); g.Peak = Math.Max(g.Peak, f); double wehr = known.Values.Where(s => w.Time - s.T < 40 && Hyp(s.X - g.Z.Site.X, s.Y - g.Z.Site.Y) < 230).Sum(s => s.V);
-        bool fest = g.Start >= 0 && w.Time - g.Start > 140 && Lage(g, at, own) < 0.50 && at.All(u => Hyp(u.X - g.Z.Site.X, u.Y - g.Z.Site.Y) > 70);
-        if (g.Start < 0 || w.Time - g.Start < 30 || !fest && (f > g.Peak * (0.50 - 0.22 * Math.Min(1, mut)) || f > wehr * 0.8)) return; Broken++; g.Cool = w.Time + w.Rng.Range(70, 120); g.Start = -1; g.Peak = 0; var p = Sammeln(g.Z, own, 270, 380); waves[g.Z.Id] = new Wave { At = p };
+        bool fest = g.Start >= 0 && (Fuehrt && sturm.TryGetValue(g.Z.Id, out var sf) ? sf.Phase == 2 && w.Time - sf.Seit > 75 || w.Time - sf.Start > 260 && sf.Phase < 2 : w.Time - g.Start > 140) && Lage(g, at, own) < 0.50 && at.All(u => Hyp(u.X - g.Z.Site.X, u.Y - g.Z.Site.Y) > 70);
+        if (g.Start < 0 || w.Time - g.Start < 30 || !fest && (f > g.Peak * (0.50 - 0.22 * Math.Min(1, mut)) || f > wehr * 0.8)) return; Abbrechen(g, own, at, f, wehr, fest);
+    }
+    void Abbrechen(Ziel g, List<Unit> own, List<Unit> at, double f, double wehr, bool fest)
+    {
+        Broken++; Spur?.Invoke($"STURM {w.Time / 60:0.0} {Side} {g.Z.Id} ABBRUCH fest {fest} Kraft {f:0} von {g.Peak:0}, Wehr {wehr:0}, nächster {at.Min(u => Hyp(u.X - g.Z.Site.X, u.Y - g.Z.Site.Y)):0} m, Phase {(sturm.TryGetValue(g.Z.Id, out var ss) ? ss.Phase : -1)}"); sturm.Remove(g.Z.Id); g.Cool = w.Time + w.Rng.Range(70, 120); g.Start = -1; g.Peak = 0; var p = Sammeln(g.Z, own, 270, 380); waves[g.Z.Id] = new Wave { At = p };
         foreach (var u in at) { if (Hyp(u.X - g.Z.Site.X, u.Y - g.Z.Site.Y) < 42 && u.State == US.Ok) continue; resume.Remove(u.Id); u.FollowId = 0; if (u.Smoke > 0 && w.Time - u.LastShotAt < 8 && w.Rng.Next() < 0.5) w.OrderSmoke(new[] { u }); u.Ai.Task = "stage:" + g.Z.Id; u.Ai.Until = w.Time + 60; double a = w.Rng.Range(0, 6.28), d = w.Rng.Range(5, 32); u.Reverse = u.Armored && Hyp(p.X - u.X, p.Y - u.Y) < 170; Go(u, p.X + Math.Cos(a) * d, p.Y + Math.Sin(a) * d); if (u.Def.Mobility == "foot") u.Run = true; }
     }
     /// <summary>Auftrag für Schützen und Panzer: laufenden Angriff in der Nähe nähren, sonst zur Bereitstellung</summary>
     bool Einsetzen(Unit u, List<Unit> own)
     {
         var z = Wahl(u, own); if (z == null) return false; double d = Hyp(u.X - z.Site.X, u.Y - z.Site.Y); var g = ziele[z.Id]; bool laeuft = own.Any(o => o != u && Stuermt(o, z.Id)); u.Reverse = false; u.Ai.Dug = false;
-        if (laeuft && d < 430 && Lage(g, own.Where(o => Stuermt(o, z.Id)).Append(u), own) > 0.65 || d < 260 && Lage(g, new[] { u }, own) > 1.6) { if (!laeuft) { g.Start = w.Time; g.Peak = 0; Attacks++; if (!u.Armored) OnFoot++; } u.Ai.Task = (u.Armored ? "escort:" : "attack:") + z.Id; u.Ai.Until = w.Time + w.Rng.Range(220, 300); Vorgehen(u, z, new int[5]); return true; }
+        // in einen schon rollenden Sturm geht niemand einzeln nach; Verstärkung sammelt sich und kommt als zweite Welle
+        bool spaet = Fuehrt && sturm.TryGetValue(z.Id, out var ls) && ls.Phase > 1 && d > 170;
+        if (laeuft && !spaet && d < 430 && Lage(g, own.Where(o => Stuermt(o, z.Id)).Append(u), own) > 0.65 || d < 260 && Lage(g, new[] { u }, own) > 1.6) { if (!laeuft) { g.Start = w.Time; g.Peak = 0; Attacks++; if (!u.Armored) OnFoot++; } u.Ai.Task = (u.Armored ? "escort:" : "attack:") + z.Id; u.Ai.Until = w.Time + w.Rng.Range(220, 300); if (Fuehrt) Aufreihen(z, new List<Unit> { u }, own); else Vorgehen(u, z, new int[5]); return true; }
         if (!waves.TryGetValue(z.Id, out var wave)) waves[z.Id] = wave = new Wave { At = Sammeln(z, own) }; u.Ai.Task = "stage:" + z.Id; u.Ai.Until = w.Time + 200; double a1 = w.Rng.Range(0, 6.28), d1 = w.Rng.Range(5, 35); Go(u, wave.At.X + Math.Cos(a1) * d1, wave.At.Y + Math.Sin(a1) * d1); u.Ai.Until = w.Time + 90 + Rest(u) / (u.Armored ? 2 : 1.2); return true;
     }
     /// <summary>Angeschlagen heisst nicht nutzlos: Ein beschädigter Panzer schiesst aus einer Stellung weiter, ein Trupp ohne Aussicht auf Ersatz kämpft weiter</summary>
