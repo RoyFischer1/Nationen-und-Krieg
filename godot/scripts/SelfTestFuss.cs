@@ -126,6 +126,11 @@ public partial class SelfTest
             Tarnung.Jahr = int.Parse(System.Environment.GetEnvironmentVariable("JAHR") ?? "1941"); var ids = (System.Environment.GetEnvironmentVariable("ID") ?? "uk_matilda,uk_val,it_m13,de_pz3e").Split(','); float ab = float.Parse(System.Environment.GetEnvironmentVariable("AB") ?? "7"); for (int i = 0; i < ids.Length; i++) { var v = ids[i].Contains("GUN:") ? (Node3D)new GunModel(ids[i][4..]) : new VehicleModel(ids[i]); double x = cx + i % 4 * ab, y = cy + i / 4 * 8; v.Position = g.G.At(x, y); v.Rotation = new Vector3(0, float.Parse(System.Environment.GetEnvironmentVariable("GIER") ?? "-0.75"), 0); g.AddChild(v); }
             int nr = 0; for (int r = 0; r * 4 < ids.Length; r++) { View(cx + 1.5 * ab, cy + r * 8, 1.5708f, ab * 2.55f, 0.02f); await Snap("f_reihe" + nr++); } if (System.Environment.GetEnvironmentVariable("NAH") != null) for (int i = 0; i < Math.Min(4, ids.Length); i++) { View(cx + i * ab, cy, 1.5708f, float.Parse(System.Environment.GetEnvironmentVariable("NAH")!) + 0.0f, 0.0f); g.Cam.Pivot += Vector3.Up * 0.5f; g.Cam.Apply(0.0001f); await Snap("f_nah" + i); }
         }
+        if (Mit("nah"))
+        {
+            // zwei Trupps auf wenige Meter, Verwundete, Rauch dazwischen: sie müssen sofort kämpfen
+            var a = Neu("it_bers", Nation.DE, cx, cy); var b = Neu("uk_inf", Nation.PL, cx + 9, cy + 1, Math.PI); foreach (var q in new[] { a, b }) for (int i = 0; i < 2; i++) { q.Men[^(1 + i)].State = SS.Wounded; q.Men[^(1 + i)].Bleed = 200; } W.AddSmoke(cx + 5, cy - 6, "smoke", 5); int nr = 0; for (int i = 0; i < 130; i++) { g.Frame(0.05); if (i is 18 or 34 or 60 or 110) { View(cx + 4.5, cy, 1.2f, 15, 0.06f); await Snap("n_" + nr++); GD.Print($"nach {W.Time:0.0} s: im Nahkampf {a.Men.Count(W.ImNahkampf)} und {b.Men.Count(W.ImNahkampf)}, einsatzfähig {a.Men.Count(Men.Able)} und {b.Men.Count(Men.Able)}"); } } Leer();
+        }
         if (Mit("zwei"))
         {
             // Farben der vier Armeen nebeneinander, mit Oberfläche und Legende

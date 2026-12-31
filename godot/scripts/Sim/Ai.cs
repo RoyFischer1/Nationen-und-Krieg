@@ -34,7 +34,7 @@ public partial class Ai
         foreach (var u in own)
         {
             if (slot >= 0 && u.Id % 10 != slot) continue;
-            if (u.State == US.Routed) { u.Ai.Task = ""; continue; } if (Battered(u) && !u.Ai.Task.StartsWith("withdraw") && !(Klug && Trotzdem(u))) { Withdraw(u); continue; } if (w.Realistic && Tactic(u, own)) continue; if (Klug && u.Ai.Task.StartsWith("attack:")) Nachstossen(u, own); if (u.Ai.Task.StartsWith("escort") && SturmVon(u) == null) Escort(u, own); if (u.Order == OT.Attack) continue;
+            if (Klug) Hinschauen(u); if (u.State == US.Routed) { u.Ai.Task = ""; continue; } if (Battered(u) && !u.Ai.Task.StartsWith("withdraw") && !(Klug && Trotzdem(u))) { Withdraw(u); continue; } if (w.Realistic && Tactic(u, own)) continue; if (Klug && u.Ai.Task.StartsWith("attack:")) Nachstossen(u, own); if (u.Ai.Task.StartsWith("escort") && SturmVon(u) == null) Escort(u, own); if (u.Order == OT.Attack) continue;
             if (u.Path.Count == 0 && !u.Armored && u.Dig == null && !u.Ai.Dug && (u.Ai.Task.StartsWith("garrison") || u.Ai.Task.StartsWith("secure") || Neu && u.Tow is null or { Dead: true } or { State: TS.Parked } && (u.Ai.Task.StartsWith("cover") || u.Ai.Task.StartsWith("support")))) { w.OrderDig(new[] { u }); u.Ai.Dug = true; } if (u.Ai.Task == "" || w.Time > u.Ai.Until || !Valid(u)) Assign(u, own);
         }
     }

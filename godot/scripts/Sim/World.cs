@@ -14,7 +14,7 @@ public partial class World
         ["depot"] = new() { Name = "Fahrzeugpark", Cost = 140, Time = 60, W = 24, H = 14, Text = "Stellt Panzer, Spähwagen, Kräder und Geschütze nahe der Front bereit." },
         ["medic"] = new() { Name = "Sanitätszelt", Cost = 60, Time = 25, W = 10, H = 7, Text = "Verwundete im Umkreis von 150 m verbluten nicht und werden schneller versorgt." },
     };
-    static readonly Weapon GrenadeW = new() { Name = "Handgranate", Range = 30, Rof = 1, Acc = 1, He = 2.5, Supp = 20, Aoe = 5 };
+    static readonly Weapon GrenadeW = new() { Name = "Handgranate", Range = 40, Rof = 1, Acc = 1, He = 2.5, Supp = 20, Aoe = 5 };
     public static readonly Nation[] Both = { Nation.DE, Nation.PL };
 
     public readonly GameMap Map; public readonly Rng Rng; public Nation? Player; public List<Unit> Units = new(); public double Time; public string Phase = "setup"; /** "DE", "PL", "draw" */ public string? Winner; public readonly SideState[] Sides;
@@ -249,10 +249,11 @@ public partial class World
         frontTimer -= dt; if (frontTimer <= 0) { frontTimer = 2; UpdateFront(); }
         if (Realistic) NextWaypoints();
         spotTimer -= dt; if (spotTimer <= 0) { spotTimer = Rules.SpotInterval; losCache.Clear(); UpdateSpotting(); UpdateTargets(); }
+        if (Realistic) Nahkampf(dt);
         CollBodies = new(); foreach (var u in Units) { if (u.Dead) continue; var b = Collide.Of(u); if (b != null) CollBodies.Add(b); if (u.Tow is { Dead: false } tw) CollBodies.Add(tw.Body(u.Id)); }
         for (int i = 0; i < Units.Count; i++) { var u = Units[i]; if (u.Dead) continue; UpdateMorale(u, dt); UpdateOrder(u); Move(u, dt); UpdateAim(u, dt); if (Realistic) UpdateBurn(u, dt); if (u.Armored) FireVehicle(u, dt); else { UpdateThreat(u); Men.Update(this, u, dt); Men.Fire(this, u, dt); } }
         if (Realistic) UpdateShots(dt);
-        if (Realistic && Time - statAt >= 10) { statAt = Time; var sp = new StatPoint { T = Time }; foreach (var n in Both) { int i = (int)n; sp.Morale[i] = S(n).Morale; sp.Earned[i] = S(n).Earned; sp.Lost[i] = S(n).Lost; } foreach (var u in Units) if (!u.Dead && u.Def.Category != "log") { int i = (int)u.Side; sp.Field[i] += u.Def.Cost * (u.Men.Count > 0 ? u.Men.Count(Men.Able) / (double)u.Men.Count : 1); sp.Men[i] += u.Men.Count(Men.Able); } Stats.Add(sp); }
+        if (Realistic && Time - statAt >= 10) { statAt = Time; var sp = new StatPoint { T = Time }; foreach (var n in Both) { int i = (int)n; sp.Morale[i] = S(n).Morale; for (int kk = 0; kk < 2; kk++) { sp.Earned[i + 2 * kk] = S(n).Von[kk].Earned; sp.Lost[i + 2 * kk] = S(n).Von[kk].Lost; } } foreach (var u in Units) if (!u.Dead && u.Def.Category != "log") sp.Field[(int)u.Side + 2 * (Zwei ? u.Kdr : 0)] += u.Def.Cost * (u.Men.Count > 0 ? u.Men.Count(Men.Able) / (double)u.Men.Count : 1); Stats.Add(sp); }
         collAcc += dt; bool menNow = collAcc >= 0.099; if (Realistic) { Faellig(); Ausweichen(dt); } Collide.Resolve(Units, Map, dt, Cover, menNow, collAcc, Realistic, Time); if (Realistic) Angefahren(); if (Realistic) ApartTows(dt); if (menNow) collAcc = 0;
         if (Map.Flow is { } fl) foreach (var u in Units) { bool veh = u.Men.Count == 0 || Collide.IsVehicle(u); if (veh || u.Def.Mobility == "towed") fl.Keep(ref u.X, ref u.Y, 1.6); foreach (var s in u.Men) { fl.Keep(ref s.X, ref s.Y, 0.5); if (Realistic && !s.Riding) fl.RailMan(ref s.X, ref s.Y); } }
         if (Realistic) foreach (var u in Units) foreach (var s in u.Men) if (s.State == SS.Ok && !s.Riding && !s.Climbing && !s.HasFly && s.PX != 0 && (s.X != s.PX || s.Y != s.PY) && Math.Abs(s.X - s.PX) + Math.Abs(s.Y - s.PY) < 1.5 && BarrierAcross(s.PX, s.PY, s.X, s.Y, out _, out _) != null) { s.X = s.PX; s.Y = s.PY; }

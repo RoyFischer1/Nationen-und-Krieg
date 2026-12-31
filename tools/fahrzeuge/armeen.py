@@ -5,7 +5,7 @@ from daten import F, G, K, MG, BUG, KEIN, mit, kasten, rohre
 from truppen import W, gew, lmg, mp, smg, zf, pzb, pak, auto, steil, gun, posten, GEO
 SEITE = {'FR': 'PL', 'UK': 'PL', 'IT': 'DE'}
 def ladung(n='Sprengladung'): return W(n, 18, 3, .6, 1, 55, 6, 20, art='Charge')
-FLAMM = W('Flammenwerfer Mod. 35', 25, 10, .8, 2.9, 6, 2, 42, bild='Flammen+F')
+FLAMM = W('Flammenwerfer Mod. 35', 40, 10, .8, 2.9, 6, 2, 42, bild='Flammen+F')
 MAS = lambda r: gew('MAS-36', r, bild='MAS36'); BER = lambda r: gew('Berthier M16', r); FM = lambda **k: lmg('FM 24/29', 'FM24', 24, **k); LE = lambda r: gew('Lee-Enfield', r); BREN = lambda **k: lmg('Bren', 'Bren', 22, **k); CAR = lambda r: gew('Carcano M91', r, bild='Carcano'); BR = lambda **k: lmg('Breda 30', 'Breda30', 17, 5, **k)
 # id, Name, kurz, Gattung, von, bis, Preis, Mann, Vorlage, look, Waffen, Uniform, Zusätze, Text
 T = [

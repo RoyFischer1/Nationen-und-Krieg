@@ -123,7 +123,7 @@ public partial class Ai
         {
             if (lok < 0.75 && T - u.LastShotAt < 8 && me > 60) { stoss[u.Id] = T + w.Rng.Range(8, 16); if (w.Rng.Next() > mut * 0.35) return; } var p = Spot(u, sx, sy, 22, 2 * sx - u.X, 2 * sy - u.Y, false); Go(u, p.X, p.Y); u.Run = me < 110 || T - u.LastShotAt < 8; stoss[u.Id] = T + w.Rng.Range(9, 15); return;
         }
-        if (f != null && lok > 0.6 - 0.2 * mut) { double a = Math.Atan2(u.Y - f.Y, u.X - f.X) + w.Rng.Range(-0.7, 0.7), d = f.Armored ? 8 : 13; var p = Spot(u, f.X + Math.Cos(a) * d, f.Y + Math.Sin(a) * d, 9, f.X, f.Y, false); if (Hyp(p.X - u.X, p.Y - u.Y) > 6) { Go(u, p.X, p.Y); u.Run = true; } stoss[u.Id] = T + w.Rng.Range(7, 13); return; }
+        if (f != null && lok > 0.5 - 0.2 * mut) { double a = Math.Atan2(u.Y - f.Y, u.X - f.X) + w.Rng.Range(-0.7, 0.7), d = f.Armored ? 8 : 13; var p = Spot(u, f.X + Math.Cos(a) * d, f.Y + Math.Sin(a) * d, 9, f.X, f.Y, false); if (Hyp(p.X - u.X, p.Y - u.Y) > 6) { Go(u, p.X, p.Y); u.Run = true; } stoss[u.Id] = T + w.Rng.Range(5, 9); return; }
         // niemand zu sehen, der Ort fällt aber nicht: ein Trupp sucht die Umgebung ab, die anderen bleiben am Stützpunkt
         if (me <= 30 && T - scouted.GetValueOrDefault("such" + z.Id) > 9 && z.Base is { Capture: 0 } && own.Count(o => Stuermt(o, z.Id) && Hyp(o.X - sx, o.Y - sy) < 30) > 1) { scouted["such" + z.Id] = T; var k = known.Values.Where(s => T - s.T < 60 && Hyp(s.X - sx, s.Y - sy) < 78).OrderBy(s => Hyp(s.X - u.X, s.Y - u.Y)).FirstOrDefault(); double a = w.Rng.Range(0, 6.28), d = w.Rng.Range(35, 52); Go(u, k?.X ?? sx + Math.Cos(a) * d, k?.Y ?? sy + Math.Sin(a) * d); stoss[u.Id] = T + 12; }
     }

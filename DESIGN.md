@@ -485,3 +485,13 @@ Nachträge: Bäume, deren Stamm im Grundriss eines Hauses läge, fallen weg (Pol
 - **Bedienung auch im Kaufbild:** `UnitsView.Ruhebild` stellt Kanoniere und MG-Schützen aus den Tabellen `bedient` und `decks` in die Bilder der Kaufleiste. Neue offene Fahrzeuge brauchen dort zwingend einen Eintrag.
 - **Uniformen:** Panzerjäger und Selbstfahrartillerie in Feldgrau bzw. Dienstuniform (`CrewOf`), nicht in der Panzerkombination. Kaufbilder im Anstrich des ersten Einsatzjahrs.
 - **Prüfung:** `NUR=parade` (`ID=`, `AB=`, `NAH=`) zeigt Fahrzeuge mit Besatzung nebeneinander.
+
+## 0.48
+- **Nahkampf je Mann** (`Nahkampf.cs`): Alle 0,2 s sucht jeder den nächsten Gegner (Halt 38 m, Gehen 18 m, Laufen 11 m, Flucht 9 m; unter 15 m auch durch Rauch und unentdeckt). Verwundetenbergung, «Feuer halten» und Ducken zählen dann nicht. Mauern, Hecken und fremde Häuser trennen weiterhin.
+- **In Deckung nicht festzunageln** (`World.InDeckung`): Unterdrückung höchstens 44, solange die Mehrheit in Deckung liegt und mehr als ein Drittel der Leute steht. Bedienungen ausgenommen.
+- **Weiter werfen:** Handgranate 40 m (`WurfHg`), geballte Ladung 22 m (`WurfLadung`). Handflammenwerfer +15 m (40 bis 42 m).
+- **Angriffslustiger:** Feuer und Bewegung auch ohne Beschuss, sobald ein Ziel näher als 150 m ist; KI stürmt früher.
+- **Bilanz je Kommandeur** (`SideState.Von[k]`): Verluste, Abschüsse, Versorgung; Statistikfenster, Schlussbild und Beobachterleiste mit vier Spalten im 2 gegen 2.
+- **KI-Stellungen** (`AiStellung.cs`): `Abseits` wertet Kartenrand und Alleinsein ab, `Hinschauen` dreht stehende Fahrzeuge und Geschütze zum erwarteten Feind; Radfahrzeuge rangieren dafür.
+- **Preise:** `PREIS` in `armeen46.py`. Nachschub 1942: DE–UK 1.26, IT–UK 1.75, IT–US 1.55 (noch nicht nachgemessen).
+- **Prüfung:** `NAHTEST=it_bers,uk_inf,8`, Zähler `NAH`, `ABSEITS`, `SCHAUT WEG` in simtest; `NUR=nah`; `ZWEI=1 SCHLUSS=1` mit Teil `statistik`.

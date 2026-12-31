@@ -52,7 +52,7 @@ public partial class Ai
         double near = 1e9; foreach (var f in foes) near = Math.Min(near, Hyp(f.X - x, f.Y - y)); double want = direct ? Math.Min(145, R * 0.34) : 200; if (near < want) s -= 5 * (1 - near / want); double dz = Hyp(z.Site.X - x, z.Site.Y - y); if (attack && dz < want + 25) s -= 4; if (!attack && Hyp(hq.X - x, hq.Y - y) > Hyp(hq.X - z.Site.X, hq.Y - z.Site.Y) + 25) s -= 2.5;
         s += w.Map.VegAt(x, y) * 1.4; int terr = w.Map.TerrainAt(x, y); if (terr == GameMap.FOREST) s += 0.8; if (terr == GameMap.ROAD) s -= 1.5; s += Math.Clamp((w.Map.ElevAt(x, y) - w.Map.ElevAt(z.Site.X, z.Site.Y)) * 0.10, -0.6, 1.0);
         if (!u.Armored) { double q = 0; foreach (int ci in w.Cover.Near(x, y, 9)) { double p = w.Cover.Protection(ci, z.Site.X + (z.Site.X - hq.X) * 0.4, z.Site.Y + (z.Site.Y - hq.Y) * 0.4); if (p < 0.75) q += 1 - p; } s += Math.Min(1.6, q * 0.35); }
-        foreach (var o in w.Units) if (o != u && o.Side == Side && o.Def.Category != "log") { double d = Hyp((o.Ai.Dest?.X ?? o.X) - x, (o.Ai.Dest?.Y ?? o.Y) - y); if (d < (Fires(o) ? 32 : 16)) s -= 1.3; } return s;
+        foreach (var o in w.Units) if (o != u && o.Side == Side && o.Def.Category != "log") { double d = Hyp((o.Ai.Dest?.X ?? o.X) - x, (o.Ai.Dest?.Y ?? o.Y) - y); if (d < (Fires(o) ? 32 : 16)) s -= 1.3; } if (Fuehrt) s -= 1.6 * Abseits(x, y, z); return s;
     }
     /// <summary>Stellung suchen oder behalten: hinter eigenen Orten, die bedroht sind, oder in Schussweite des nächsten Angriffsziels</summary>
     void Emplace(Unit u, List<Unit> own, List<Zone> held, Zone? target)
@@ -79,7 +79,7 @@ public partial class Ai
     {
         if (soft.TryGetValue(u.Id, out double b) && w.Time < b) return true; if (!u.Armored || !Soft(u) || ne == null) return false; double R = Reach(u); bool hit = w.Time - u.LastShotAt < 4, close = en < Math.Min(120, R * 0.33), hurt = hit && (u.Ratio < 0.75 || u.Def.Deck > 0 && u.DeckLost > 0) && en < R * 0.6; if (!close && !hurt) return false;
         double a = Math.Atan2(u.Y - ne.Y, u.X - ne.X), hx = w.Hq(Side).X, hy = w.Hq(Side).Y, home = Math.Atan2(hy - u.Y, hx - u.X); a += AngleDiff(home, a) * 0.4; Pt? p = null; double ps = -1e9;
-        for (int k = 0; k < 18; k++) { double aa = a + w.Rng.Range(-0.9, 0.9), d = w.Rng.Range(60, 150), x = u.X + Math.Cos(aa) * d, y = u.Y + Math.Sin(aa) * d; if (x < 15 || y < 15 || x > w.Map.Width - 15 || y > w.Map.Height - 15 || !w.Nav!.Pass(3, x, y)) continue; double s = -d / 200; if (!w.Clear(ne.X, ne.Y, x, y, -1, -1, 1.2, 1.8)) s += 1.5; s += w.Map.VegAt(x, y); if (s > ps) { ps = s; p = new(x, y); } }
+        for (int k = 0; k < 18; k++) { double aa = a + w.Rng.Range(-0.9, 0.9), d = w.Rng.Range(60, 150), x = u.X + Math.Cos(aa) * d, y = u.Y + Math.Sin(aa) * d; if (x < 15 || y < 15 || x > w.Map.Width - 15 || y > w.Map.Height - 15 || !w.Nav!.Pass(3, x, y)) continue; double s = -d / 200; if (!w.Clear(ne.X, ne.Y, x, y, -1, -1, 1.2, 1.8)) s += 1.5; s += w.Map.VegAt(x, y) - 0.5 * Abseits(x, y); if (s > ps) { ps = s; p = new(x, y); } }
         if (p == null) return false; Go(u, p.X, p.Y); u.Reverse = Math.Abs(AngleDiff(a, u.Heading)) > 1.6; soft[u.Id] = w.Time + 12; stellung.Remove(u.Id); u.Ai.Until = w.Time + 14; return true;
     }
 

@@ -13,7 +13,7 @@ def pzb(n, bild, ap, rng=240): return W(n, rng, 8, .5, .1, ap, 2, 3, bild=bild, 
 def pak(n, ap, rng=540, rof=13, he=.35, dmg=5, aoe=4, acc=.55, supp=9): return W(n, rng, rof, acc, he, ap, dmg, supp, aoe=aoe, art='Gun')
 def auto(n, ap, rng=480, he=.5, rof=24): return W(n, rng, rof, .4, he, ap, 2.5, 9, aoe=4, art='Auto')
 def steil(n, rng, mn, rof, he, aoe, supp, ammo, ap=12, dmg=2, art='Mortar'): return W(n, rng, rof, 1, he, ap, dmg, supp, aoe=aoe, minRange=mn, indirect=True, ammo=ammo, art=art)
-FMW = W('Flammenwerfer 35', 27, 10, .8, 3.0, 6, 2, 42)
+FMW = W('Flammenwerfer 35', 42, 10, .8, 3.0, 6, 2, 42)
 # id, Name, kurz, Gattung, von, bis, Preis, Mann, look, Waffen, Zusätze, Text
 T = [
  ('de_sturm', 'Stosstrupp', 'Stosstrupp', 'inf', 39, 41, 34, 8, 'inf', [mp('MP 40', 'MP40'), lmg('MG 34', 'MG34', 30, 7)], dict(uniform='de_sturm', gren=5, ladungen=3, stealth=.5, haeufig=.7), 'Ausgesuchte Männer mit Maschinenpistolen, vielen Handgranaten und geballten Ladungen. Auf kurze Entfernung überlegen, über 120 m fast wirkungslos.'),
@@ -22,7 +22,7 @@ T = [
  ('de_lmg', 'Leichter MG-Trupp', 'MG-Trupp', 'inf', 39, 41, 13, 4, 'inf', [gew('Kar98k', 5), lmg('MG 34', 'MG34', 30, 7)], dict(gren=2, ladungen=1, stealth=.45, haeufig=.6), 'Vier Mann mit einem MG 34 auf dem Zweibein. Billig, beweglich, schnell in Stellung.'),
  ('de_scharf', 'Scharfschützentrupp', 'Scharfschütze', 'recon', 39, 41, 20, 2, 'inf', [zf('Kar98k mit Zielfernrohr', 'Kar98kZF'), gew('Kar98k', 2)], dict(uniform='de_scharf', gren=1, vision=520, stealth=.28, max=2, haeufig=.4), 'Schütze und Beobachter mit Tarnumhang. Trifft Einzelne auf grosse Entfernung und sieht weit, kämpft aber nicht lange.'),
  ('de_zug', 'Zugtrupp', 'Zugtrupp', 'fuehr', 39, 41, 20, 5, 'inf', [gew('Kar98k', 6), mp('MP 40', 'MP40', 2)], dict(uniform='de_zug', gren=2, command=1, radio=1, max=3, vision=430, haeufig=.7), 'Zugführer mit Meldern und Tornisterfunk. Truppen im Umkreis von 220 m fangen sich unter Beschuss schneller.'),
- ('de_flamm', 'Flammenwerfertrupp', 'Flammenw.', 'sup', 39, 41, 26, 4, 'inf', [gew('Kar98k', 5), FMW], dict(uniform='de_pion', gren=3, ladungen=1, stealth=.5, max=3, haeufig=.4), 'Flammenwerfer 35 mit zwei Mann Bedeckung. Räumt Gräben und Häuser bis 25 m, ist schwer und auffällig.'),
+ ('de_flamm', 'Flammenwerfertrupp', 'Flammenw.', 'sup', 39, 41, 26, 4, 'inf', [gew('Kar98k', 5), FMW], dict(uniform='de_pion', gren=3, ladungen=1, stealth=.5, max=3, haeufig=.4), 'Flammenwerfer 35 mit zwei Mann Bedeckung. Räumt Gräben und Häuser bis 40 m, ist schwer und auffällig.'),
  ('de_legrw36', '5 cm leichter Granatwerfer 36', 'leGrW 36', 'sup', 39, 41, 22, 3, 'mortar', [steil('5 cm leGrW 36', 520, 45, 18, .8, 8, 16, 60, 5, 1)], dict(wie='de_grw34', stealth=.4, setup=3, speed=1.9, haeufig=.6), 'Kleiner Werfer des Schützenzuges, von zwei Mann getragen. Kurze Reichweite, geringe Wirkung, sofort feuerbereit.'),
  ('de_pzb39', 'Panzerbüchse 39', 'PzB 39', 'at', 40, 41, 17, 3, 'atrifle', [pzb('Panzerbüchse 39', 'PzB', 30)], dict(wie='pl_ur', haeufig=.5), 'Einschüssige 7,92-mm-Büchse mit Wolframkern. Reicht 1940 noch gegen die Seiten leichter Panzer.'),
  ('de_pak_t', '4,7 cm Pak(t)', 'Pak(t)', 'at', 39, 41, 62, 6, 'atgun', [pak('4,7 cm Pak(t)', 48, 560)], dict(wie='de_pak36', tons=.6, setup=10, stealth=.5, max=3, haeufig=.5), 'Tschechische Pak von Skoda, stärker als die 3,7 cm. Wenige Stücke, meist auf Selbstfahrlafette.'),

@@ -37,7 +37,7 @@ public partial class Ai
         double front = Front(); if (stellung.TryGetValue(u.Id, out var st))
         {
             double weg = Hyp(st.P.X - u.X, st.P.Y - u.Y); if (u.Path.Count > 0 && weg > 14) { u.Ai.Until = T + 20; return; }
-            if (weg < 30 && st.Da < 0) st.Da = T; bool vor = st.Front - front > 90; string? nutz = Nutzen(u, held, target);
+            if (weg < 30 && st.Da < 0) st.Da = T; bool vor = st.Front - front > 90; string? nutz = Nutzen(u, held, target); if (nutz != null && T - u.LastFired > 60 && T - Math.Max(st.Seit, st.Da) > 45 && Abseits(u.X, u.Y) > 1.2) nutz = null;
             // die Front ist weitergerückt: nachziehen, sobald hier nichts mehr zu tun ist oder der Abstand die halbe Schussweite übersteigt
             double hin = held.Count > 0 ? held.Min(z => Hyp(z.Site.X - u.X, z.Site.Y - u.Y) + Hyp(z.Site.X - w.Hq(En).X, z.Site.Y - w.Hq(En).Y) * 0.001) : 1e9; bool ruhig = T - u.LastShotAt > 15 && T - u.LastFired > 25, jung = T - Math.Max(st.Seit, st.Da) < 60;
             if (weg < 30 && !(vor && ruhig && (nutz == null || hin > R * 0.6)) && (nutz != null || !ruhig || jung)) { if (nutz != null) u.Ai.Task = nutz; else if (!Valid(u)) u.Ai.Task = "hold"; u.Ai.Until = T + rng.Range(18, 30); return; }
@@ -60,6 +60,26 @@ public partial class Ai
         }
         if (top.Count == 0) { u.Ai.Until = T + 15; return; } double bs = -1e9; var best = top[0]; foreach (var c in top.OrderByDescending(c => c.q).Take(u.Indirect ? 1 : 9)) { var ziel = c.j.attack ? c.j.z.Site : new Pt(c.j.z.Site.X + (e.X - c.j.z.Site.X) * 0.35, c.j.z.Site.Y + (e.Y - c.j.z.Site.Y) * 0.35); double q = c.q + (u.Indirect ? 0 : 3.2 * Schussfeld(u, c.x, c.y, ziel.X, ziel.Y)); if (q > bs) { bs = q; best = c; } }
         stellung[u.Id] = new Stellung { P = new(best.x, best.y), Ort = best.j.z.Id, Angriff = best.j.attack, Seit = T, Front = front }; u.Ai.Task = (best.j.attack ? "support:" : "cover:") + best.j.z.Id; blick[u.Id] = best.seen; u.Ai.Dug = false; u.Ai.Until = T + 25; Wechsel++; if (Hyp(best.x - u.X, best.y - u.Y) > 14) Go(u, best.x, best.y);
+    }
+    /// <summary>Wie sehr ein Platz im Abseits liegt: am Kartenrand, weit weg von jedem Ort oder ohne eigene Schützen und eigenen Ort in der Nähe; 0 = mitten im Geschehen</summary>
+    double Abseits(double x, double y, Zone? z = null)
+    {
+        double Rand(double a, double b) => Math.Min(Math.Min(a, b), Math.Min(w.Map.Width - a, w.Map.Height - b)); double grenze = z == null ? 120 : Math.Min(120, Rand(z.Site.X, z.Site.Y) * 0.6), s = 3 * Math.Max(0, 1 - Rand(x, y) / Math.Max(20, grenze)), ort = 1e9, wir = Hyp(w.Hq(Side).X - x, w.Hq(Side).Y - y); ort = Math.Min(ort, wir);
+        foreach (var q in w.Map.Zones) { double d = Hyp(q.Site.X - x, q.Site.Y - y); ort = Math.Min(ort, d); if (q.Owner == Side) wir = Math.Min(wir, d); } foreach (var o in w.Units) if (o.Side == Side && o.Def.Category == "inf") wir = Math.Min(wir, Hyp((o.Ai.Dest?.X ?? o.X) - x, (o.Ai.Dest?.Y ?? o.Y) - y));
+        return s + Math.Min(3, Math.Max(0, ort - 250) / 70) + Math.Min(3, Math.Max(0, wir - 190) / 70);
+    }
+    /// <summary>Wer steht und kein Ziel hat, dreht sich dorthin, woher der Feind kommt: zuletzt gemeldeter Gegner, Anmarschweg vor dem eigenen Ort, Angriffsziel, sonst der nächste gegnerische Ort</summary>
+    void Hinschauen(Unit u)
+    {
+        if (u.Path.Count > 0 || u.Order is OT.Attack or OT.Fire || u.Def.Mobility == "foot" && !Men.IsCrew(u) || u.State == US.Routed) return; foreach (var q in u.Weapons) if (q.Target >= 0) return;
+        double T = w.Time, bd = 700, tx = 0, ty = 0; bool da = false; foreach (var k in known.Values) if (T - k.T < 100 && Hyp(k.X - u.X, k.Y - u.Y) is var d && d < bd) { bd = d; tx = k.X; ty = k.Y; da = true; }
+        if (!da && u.Ai.Task.Contains(':') && ZoneOf(u.Ai.Task[(u.Ai.Task.IndexOf(':') + 1)..]) is { } z)
+        {
+            if (z.Owner != Side) { if (Hyp(z.Site.X - u.X, z.Site.Y - u.Y) > 45) { tx = z.Site.X; ty = z.Site.Y; da = true; } }
+            else { double n = 0; foreach (var p in Approach(z)) if (Hyp(p.X - z.Site.X, p.Y - z.Site.Y) > 100 && Hyp(p.X - u.X, p.Y - u.Y) > 60) { double g = w.Clear(u.X, u.Y, p.X, p.Y, -1, -1, 1.6, 1.4) ? 3 : 1; tx += p.X * g; ty += p.Y * g; n += g; } if (n > 0) { tx /= n; ty /= n; da = Hyp(tx - u.X, ty - u.Y) > 40; } }
+        }
+        if (!da) { bd = Hyp(w.Hq(En).X - u.X, w.Hq(En).Y - u.Y); tx = w.Hq(En).X; ty = w.Hq(En).Y; foreach (var q in w.Map.Zones) if (q.Owner == En && Hyp(q.Site.X - u.X, q.Site.Y - u.Y) is var d && d < bd && d > 40) { bd = d; tx = q.Site.X; ty = q.Site.Y; } }
+        double a = Math.Atan2(ty - u.Y, tx - u.X); if (Math.Abs(AngleDiff(a, u.Face ?? (u.Def.Mobility == "foot" ? u.Threat : u.Heading))) > 0.4) u.Face = a;
     }
     /// <summary>Zähler für die Auswertung: bezogene Stellungen</summary>
     public int Wechsel;

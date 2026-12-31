@@ -19,7 +19,7 @@ public partial class World
     /// <summary>Männer auf der offenen Pritsche getroffen</summary>
     void DeckHit(Unit t, int n)
     {
-        n = Math.Min(n, t.DeckOk); if (n <= 0) return; t.DeckLost += n; t.DeckAt = Time; S(t.Side).LostMen += n; if (By != null && By.Side != t.Side) { By.KillMen += n; S(By.Side).KillMen += n; }
+        n = Math.Min(n, t.DeckOk); if (n <= 0) return; t.DeckLost += n; t.DeckAt = Time; S(t.Side).Von[t.Kdr].LostMen += n; if (By != null && By.Side != t.Side) { By.KillMen += n; S(By.Side).Von[By.Kdr].KillMen += n; }
         if (t.DeckOk == 0 && t.Side == Player) Log($"{t.Def.Short}: Bedienung ausgefallen.", t.Side);
     }
     /// <summary>beim Hauptquartier oder in einem eigenen Ort steigen neue Männer auf</summary>

@@ -52,10 +52,10 @@ public partial class Ai
             if (s.Phase == 1)
             {
                 // Feuer überlegen? Dann stürmen: die Verteidiger liegen, es ist keiner zu sehen, oder langes Warten bringt nichts mehr
-                double warte = T - s.Seit, stark = feind.Sum(e => e.Def.Cost + 1.0), liegt = feind.Where(e => e.State != US.Ok || e.Supp > 16).Sum(e => e.Def.Cost + 1.0); bool los = feind.Count == 0 ? warte > 5 : liegt > stark * 0.5 && warte > 8; if (!ziele.TryGetValue(zid, out var g)) continue; double lage = Lage(g, at, own), genug = 0.80 - 0.18 * Math.Min(1, mut);
+                double warte = T - s.Seit, stark = feind.Sum(e => e.Def.Cost + 1.0), liegt = feind.Where(e => e.State != US.Ok || e.Supp > 16).Sum(e => e.Def.Cost + 1.0); bool los = feind.Count == 0 ? warte > 5 : liegt > stark * 0.4 && warte > 6; if (!ziele.TryGetValue(zid, out var g)) continue; double lage = Lage(g, at, own), genug = 0.72 - 0.18 * Math.Min(1, mut);
                 // zu schwach für den Sturm: aus der Linie weiterfeuern, auf Verstärkung warten, sonst geordnet zurück
                 if (lage < genug && !(liegt > stark * 0.7 && stark > 0)) { if (warte > 85) Abbrechen(g, own, at, at.Sum(Kraft), stark, true); continue; }
-                if (!los && warte < 26 + 10 * (1 - Math.Min(1, mut))) continue; Spur?.Invoke($"STURM {T / 60:0.0} {Side} {zid} los nach {warte:0} s, liegt {liegt:0}/{stark:0}, Kraft {at.Sum(Kraft):0}"); s.Phase = 2; s.Seit = T; s.Sprung = 0; s.Zug = 0;
+                if (!los && warte < 19 + 8 * (1 - Math.Min(1, mut))) continue; Spur?.Invoke($"STURM {T / 60:0.0} {Side} {zid} los nach {warte:0} s, liegt {liegt:0}/{stark:0}, Kraft {at.Sum(Kraft):0}"); s.Phase = 2; s.Seit = T; s.Sprung = 0; s.Zug = 0;
                 var mg = feind.Where(e => IsMg(e) || UnitHoused(e)).OrderBy(e => Hyp(e.X - sx, e.Y - sy)).FirstOrDefault() ?? feind.FirstOrDefault(); int nebel = 0; if (mg != null) foreach (var u in at.Where(u => u.Smoke > 0 && T > smoked.GetValueOrDefault(u.Id) + 45).OrderBy(Dz)) { u.Threat = Math.Atan2(mg.Y - u.Y, mg.X - u.X); if (w.OrderSmoke(new[] { u }) > 0) { smoked[u.Id] = T; if (++nebel >= 2) break; } }
             }
             if (T < s.Sprung) continue; bool leer = feind.Count == 0 && !at.Any(u => T - u.LastShotAt < 8); s.Sprung = T + w.Rng.Range(8.5, 11); int dran = s.Zug++ % 2; if (!at.Any(u => s.Staffel[u.Id] == dran && Dz(u) > 60 && u.State == US.Ok)) dran = 1 - dran; bool panzer = at.Any(u => Lead(u) && Dz(u) < 260);
