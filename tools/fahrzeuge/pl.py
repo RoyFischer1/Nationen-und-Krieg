@@ -132,7 +132,7 @@ def pl_c4p():
     f = Fahrzeug('pl_c4p', PL); k = f.rumpf; _lkwfront(f, k, 1.96, .40, 2.62, 1.20, -.02, 1.02); halbkette(f, .72, .26, [-.98, -1.36, -1.74], .165, (-.48, .60, .29), (-2.22, .42, .25), .12, 'polster', rolle='scheibe', zaehne=12); k.box(-2.70, 2.4, -.36, .36, .62, .78, DARK, .02)
     for s in (-1, 1): f.fest.hull([V(x, s * (.72 + .15) + d, z) for x, z in ((-1.36, .72), (-1.20, .72), (-.90, .30), (-1.82, .30)) for d in (-.02, .02)], None, .01); k.box(-2.72, -.10, s * 1.0 - .02, s * 1.0 + .02, 1.06, 1.46, shade(f.paint, .95), .008); [k.box(x, x + .05, s * 1.02 - .012, s * 1.02 + .012, 1.04, 1.48, STEEL, 0) for x in np.linspace(-2.6, -.25, 5)]; k.box(-2.65, -.2, min(s * .58, s * .92), max(s * .58, s * .92), 1.36, 1.41, WOOD)
     k.box(-2.72, -.10, -1.02, 1.02, .98, 1.06, WOOD); k.box(-2.74, -2.70, -1.02, 1.02, 1.06, 1.46, None, .008); k.box(-.14, -.10, -1.02, 1.02, 1.06, 1.60, None, .008); k.rod((-2.7, 0, .68), (-2.88, 0, .68), .035, STEEL)
-    f.meta['seats'] = [(-.35 - .5 * i, s * .74, 1.41, -1.57 * s) for i in range(5) for s in (-1, 1)]; f.meta['open'] = True; f.meta['kabine'] = True; f.meta['hook'] = [-2.86, .68]; return f
+    f.meta['seats'] = [(-.35 - .5 * i, s * .74, 1.41, 1.57 * s) for i in range(5) for s in (-1, 1)]; f.meta['open'] = True; f.meta['kabine'] = True; f.meta['hook'] = [-2.86, .68]; return f
 
 def pl_lazik():
     f = Fahrzeug('pl_lazik', PL); k = f.rumpf; f.meta['tracked'] = False; r = .37; rad4(f, r, .15, (1.26, -1.12), 1.24, felge=.60, loch=12); hw = .70; k.box(-1.6, 1.6, -.34, .34, .40, .52, DARK, .02)

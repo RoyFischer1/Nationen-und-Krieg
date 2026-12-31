@@ -238,8 +238,9 @@ public static class Men
             if (w.Realistic && !hunt && !crew && mob != "horse" && !routed && lead == null && s.LeeId == 0 && t - s.Near < 0.35 + 1.6 * (1.2 - s.Nerve) && t - s.Near > 0.18 * s.Nerve && !(s.Moving && !s.Lay && t - s.LayT < 1.2 + 3 * s.Nerve) && !(s.Cover >= 0 && !s.Moving && (w.Cover.Points[s.Cover].Kind is "trench" or "house" or "wall" or "hauswand" or "ruin" or "wreck" || Things.Hard(w.Cover.Points[s.Cover].Kind)))) { s.Moving = false; s.Sp = 0; s.Prone = true; s.Kneel = false; if (!u.Moving && s.Cover < 0) s.Face = u.Threat; continue; }
             if (w.Realistic && !s.Riding && mob is not ("horse" or "wheel")) { if (w.DoorWay(u, s, ref tx, ref ty) || !(pinned && s.Lay) && w.TrenchWay(u, s, ref tx, ref ty)) continue; }
             bool amGeraet = w.Realistic && crew && !u.Moving && s.Post >= 0 && u.Def.Posts.Length > 0; if (w.Realistic && !s.Riding && mob != "horse") { if (!fp && !amGeraet && s.In < 0) w.Zielfrei(s, ref tx, ref ty); if (s.In < 0 && w.Haengt(u, s, ref tx, ref ty)) continue; }
+            bool umweg = w.Realistic && mob == "towed" && !s.Riding && !u.Limbered && w.UmWagen(u, s, ref tx, ref ty);
             double dx = tx - s.X, dy = ty - s.Y, d = Hyp(dx, dy);
-            if (d < (fp ? 0.16 : w.Realistic && !s.Moving ? 0.7 : 0.4))
+            if (d < (fp || umweg ? 0.16 : w.Realistic && !s.Moving ? 0.7 : 0.4))
             {
                 s.Moving = false; s.Sp = 0; s.Stam = Math.Min(1, s.Stam + 0.05 * dt); string? ck = s.Cover >= 0 ? w.Cover.Points[s.Cover].Kind : null; if (fp) { s.Prone = s.Stance == 0; s.Kneel = s.Stance == 1; s.Face = Math.Atan2(s.TgY - s.Y, s.TgX - s.X); continue; } bool hard = ck is "house" or "wall" or "corner" or "rubble" || w.Realistic && (ck is "trench" or "stack" or "hauswand" or "ruin" or "wreck" || ck != null && Things.Hard(ck) || s.LeeId > 0 || lead != null);
                 if (crew)

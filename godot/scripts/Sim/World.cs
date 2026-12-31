@@ -233,7 +233,9 @@ public partial class World
     /// <summary>Ziel beim Aufsitzen: Ladefläche, Protze, eigenes Pferd oder Krad</summary>
     public bool MountGoal(Unit u, Soldier s, int i, out double x, out double y)
     {
-        x = y = 0; if (u.Def.Mobility == "towed" && u.Limbering && u.Tow is { State: TS.Ready, Dead: false } t) { double sd = i % 2 == 0 ? 1.5 : -1.5, b = t.Truck ? -t.Rear + 0.4 : 0; if (i == 0 && u.LimberLeft > 1.5) return false; x = t.X + Math.Cos(t.H) * b - Math.Sin(t.H) * sd; y = t.Y + Math.Sin(t.H) * b + Math.Cos(t.H) * sd; if (Hyp(s.X - x, s.Y - y) < 1.2) s.Riding = true; return true; }
+        x = y = 0; if (u.Def.Mobility == "towed" && u.Limbering && u.Tow is { State: TS.Ready, Dead: false } t) { double sd = (t.Truck ? -(s.X - t.X) * Math.Sin(t.H) + (s.Y - t.Y) * Math.Cos(t.H) >= 0 : i % 2 == 0) ? 1.5 : -1.5, b = t.Truck ? -t.Rear + 0.4 : 0; if (i == 0 && u.LimberLeft > 1.5) { b = -t.Rear - 0.15; sd = Math.Sign(sd) * 0.85; }  x = t.X + Math.Cos(t.H) * b - Math.Sin(t.H) * sd; y = t.Y + Math.Sin(t.H) * b + Math.Cos(t.H) * sd; if (Hyp(s.X - x, s.Y - y) < 1.2 && !(i == 0 && u.LimberLeft > 1.5)) s.Riding = true; return true; }
+        // kommt das Zugmittel zurückgesetzt, macht die Bedienung hinter dem Geschütz Platz und wartet neben den Holmen
+        if (u.Def.Mobility == "towed" && u.Limbering && u.Tow is { State: TS.Coming, Dead: false } tk) { double L = ZugLaenge(u), c = Math.Cos(u.Heading), sn = Math.Sin(u.Heading); if (Hyp(tk.X - (u.X - c * (L + tk.Rear)), tk.Y - (u.Y - sn * (L + tk.Rear))) > 22) return false; double f = -L * 0.55 - i / 2 * 0.95, q = i % 2 == 0 ? 2.3 : -2.3; x = u.X + c * f - sn * q; y = u.Y + sn * f + c * q; return true; }
         if (u.Remount && s.MountI >= 0) { var m = u.Mounts[s.MountI]; x = m.X; y = m.Y; return true; } return false;
     }
 

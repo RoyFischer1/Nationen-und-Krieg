@@ -519,3 +519,11 @@ Nachträge: Bäume, deren Stamm im Grundriss eines Hauses läge, fallen weg (Pol
 ## 0.52
 - **Versorgung umgekehrt:** 50 je Minute fest, 25 je Minute und Ort (`Rules.Grundstock`, `JeOrt`, `World.Zufluss`). Wer Orte verliert, fällt weniger schnell zurück. Im 2 gegen 2 zählt ein Ort je Kommandeur weiter 55 %.
 - **Preise:** Semovente 75/18 113, Cannone 90/53 154, Autocannone 90/53 158, Semovente 90/53 174.
+
+## 0.53
+- **Zugmittel** (`Sim/Zugmittel.cs`): jede Zugmaschine hat eigene Masse für Kupplung und Bug statt eines Pauschalwerts. Neue Zugmaschinen brauchen dort einen Eintrag. Kreuzlafetten hängen an einer Deichsel (0,9 m).
+- **Bedienung am Zugmittel:** macht Platz, wenn der Schlepper ansetzt, ein Mann kuppelt neben dem Haken, `World.UmWagen` führt alle um den Wagen herum. Die Anzeige zieht niemanden mehr aus der Ferne an seinen Geschützplatz (nur noch bis 1,1 m).
+- **Sitzplätze:** Sitze unter geschlossener Plane gibt es nicht mehr (Breda 41), wer keinen offenen Platz hat, wird nicht gezeichnet. Drehung einer Längsbank nach innen: `+1.571 * s`. C4P sass verkehrt herum.
+- **Am Boden bleibt liegen, was am Boden liegt:** Munition und Hülsen (`GunModel.Ablage`), Bodenplatte der Granatwerfer und Dreibein der MG (`GunV.Fuss`) drehen sich nicht mit. Das MG setzt sein Dreibein erst ab 23 Grad Schwenk um.
+- **Kotflügel** der erzeugten Lastwagen (`Truck.cs`) enden unter dem Ladeboden.
+- **Prüfung:** `ZUGTEST=alle` in simtest misst, wie lange jemand im Zugmittel steht (Soll unter 1 s); `NUR=schlepper` und `NUR=schwenk` (`ID=`); Galerie `FIG=l` zeigt Ladeflächen von oben.

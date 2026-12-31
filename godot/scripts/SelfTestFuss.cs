@@ -180,6 +180,25 @@ public partial class SelfTest
             W.OrderMove(new[] { a1 }, a1.X, a1.Y); W.OrderMove(new[] { a2 }, a2.X, a2.Y); for (int i = 0; i < 10; i++) g.Frame(0.05); Schau(a1, 1.5708f, 9); await Snap("g_halt"); for (int i = 0; i < 100; i++) g.Frame(0.05);
             foreach (var m in a1.Men) { m.Face += 1.9; m.Stance = 2; } for (int i = 0; i < 6; i++) { a1.Threat = 1.9; g.Frame(0.05); } Schau(a1, 1.5708f, 8); await Snap("g_wende1"); for (int i = 0; i < 6; i++) g.Frame(0.05); await Snap("g_wende2");
         }
+        if (Mit("schlepper"))
+        {
+            // Aufprotzen und Marsch: Zugmaschine setzt an, Kuppeln, Fahrt mit aufgesessener Bedienung (ID=)
+            var ids = (System.Environment.GetEnvironmentVariable("ID") ?? "it_90").Split(','); foreach (var id in ids)
+            {
+                Leer(); var d0 = Sim.Data.ById(id); var u = Neu(id, Nation.DE, cx, cy, 0); for (int i = 0; i < 20; i++) g.Frame(0.05); W.OrderMove(new[] { u }, cx + 150, cy + 30); int n = 0; bool an = false, ku = false; double t0 = W.Time, tk = 0;
+                void Zugblick(float yaw, float d, float dx = 0) => View((u.X + u.Tow!.X) / 2 + dx, (u.Y + u.Tow.Y) / 2, yaw, d, 0.06f);
+                while (n++ < 6000 && !u.Limbered) { g.Frame(0.05); var t = u.Tow!; if (!an && t.State == TS.Coming && t.Path.Count <= 1 && M.Hyp(t.X - u.X, t.Y - u.Y) < 11) { an = true; Zugblick(0.9f, 15); await Snap("z_" + id + "_an"); } if (!ku && t.State == TS.Ready && u.LimberLeft < 4) { ku = true; Zugblick(0.9f, 12); await Snap("z_" + id + "_ku"); } }
+                tk = W.Time - t0; for (int i = 0; i < 160; i++) g.Frame(0.05); var tw = u.Tow!; double hx = tw.X - Math.Cos(tw.H) * tw.Rear, hy = tw.Y - Math.Sin(tw.H) * tw.Rear; GD.Print($"{id}: {Zugmittel.Name(d0, true, W.Year)} angehängt {u.Limbered} nach {tk:0} s, aufgesessen {u.Men.Count(m => m.Riding)}/{u.Men.Count}, Haken bis Geschütz {M.Hyp(hx - u.X, hy - u.Y):0.00} m"); Zugblick(0.9f, 13); await Snap("z_" + id + "_fa"); View(tw.X, tw.Y, 0.35f, 8, 0.12f); await Snap("z_" + id + "_nah");
+            }
+        }
+        if (Mit("schwenk"))
+        {
+            // Geschütz, Granatwerfer und MG drehen; was am Boden liegt, darf sich nicht mitdrehen (ID=)
+            foreach (var id in (System.Environment.GetEnvironmentVariable("ID") ?? "de_pak40,de_grw34,de_smg").Split(','))
+            {
+                Leer(); var u = Neu(id, Nation.DE, cx, cy, 0); u.HoldFire = true; for (int i = 0; i < 80; i++) g.Frame(0.05); View(cx, cy, 1.0f, id.StartsWith("de_pak") || u.Def.Mobility == "towed" ? 10 : 5, 0.25f); await Snap("w_" + id + "_0"); u.Face = 0.9; for (int i = 0; i < 900; i++) { if (u.Def.Mobility != "towed") { u.Threat = 0.9; u.Aim = Math.Min(0.9, i * 0.004); } g.Frame(0.05); if (i == 80) await Snap("w_" + id + "_1"); } GD.Print($"{id}: Richtung {u.Heading:0.00}, Rohr {u.Aim:0.00}"); await Snap("w_" + id + "_2");
+            }
+        }
         if (Mit("lkw"))
         {
             // Mannschaftslastwagen mit aufgesessener Gruppe

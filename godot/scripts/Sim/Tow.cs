@@ -11,7 +11,7 @@ public class Tow
 {
     public readonly Ram Ram = new(); public double BridgeT, BridgeSkip = -1, Jam, X, Y, H, V, Odo, Steer, PX, PY, PH, Hp = 100, BlockT, StuckT, Slip; public bool Truck, Dead; /** Begleitwagen: fährt der Spur nach; S2 = Weg entlang der Spur */ public bool Second; public double SX, SY, SH, SPX, SPY, SPH, S2 = -1; public readonly List<(double s, double x, double y)> Spur = new(); public int Pairs; public TS State; public List<Pt> Path = new();
     /// <summary>Haken hinter dem Bezugspunkt; halbe Länge und Breite für Stösse und Treffer</summary>
-    public bool Half1t; public double Rear => Half1t ? 2.6 : Truck ? 3.15 : 0.95; public double Front => Half1t ? 2.35 : Truck ? 3.0 : 2.2 + Pairs * 2.9; public double Half => (Rear + Front) / 2; public double Mid => (Front - Rear) / 2; public double Wide => Truck ? 1.1 : 0.95;
+    public double LkwHinten = 3.15, LkwVorn = 3.0; public double Rear => Truck ? LkwHinten : 0.95; public double Front => Truck ? LkwVorn : 2.2 + Pairs * 2.9; public double Half => (Rear + Front) / 2; public double Mid => (Front - Rear) / 2; public double Wide => Truck ? 1.1 : 0.95;
     public Body Body(int id) => new() { Id = World.TowId + id, X = X + Math.Cos(H) * Mid, Y = Y + Math.Sin(H) * Mid, Heading = H, A = Math.Max(0.1, Half - Wide), R = Wide, M = 3, V = V };
 }
 /// <summary>Reittier oder Krad: wird beim Absitzen abgestellt und muss wieder erreicht werden</summary>
@@ -21,9 +21,12 @@ public partial class World
 {
     static double TrailOf(Unit u) => u.Def.GunTl > 0 ? u.Def.GunTl : u.Def.Look.Kind switch { "howitzer" => 4.0, "fieldgun" => 2.9, _ => 2.3 };
 
+    /// <summary>vom Geschütz bis zur Öse am Haken</summary>
+    static double ZugLaenge(Unit u) => TrailOf(u) + Zugmittel.Deichsel(u.Def);
+
     public void InitTransport(Unit u)
     {
-        if (!Realistic) return; if (u.Def.Mobility == "towed" && u.Def.Drive.Team is { } tm) { u.Tow = new Tow { Truck = tm == "truck", Half1t = tm == "truck" && u.Side == Nation.DE, Pairs = tm == "horse6" ? 3 : tm == "horse2" ? 1 : 0 }; u.Tow.Second = u.Tow.Truck && u.Def.Strength > (u.Def.Country switch { Country.UK => 5, Country.FR => u.Def.Tons > 2 ? 10 : 7, Country.IT => u.Def.Tons > 2 ? 9 : 7, Country.SU => u.Def.Tons > 1.3 ? 10 : 6, Country.US => u.Def.Tons > 1.0 ? 12 : 6, Country.DE => u.Def.Tons > 4 ? 12 : 8, _ => 10 }); ParkTow(u); }
+        if (!Realistic) return; if (u.Def.Mobility == "towed" && u.Def.Drive.Team is { } tm) { u.Tow = new Tow { Truck = tm == "truck", Pairs = tm == "horse6" ? 3 : tm == "horse2" ? 1 : 0 }; (u.Tow.LkwHinten, u.Tow.LkwVorn) = Zugmittel.Masse(Zugmittel.Name(u.Def, u.Side == Nation.DE, Year)); u.Tow.Second = u.Tow.Truck && u.Def.Strength > (u.Def.Country switch { Country.UK => 5, Country.FR => u.Def.Tons > 2 ? 10 : 7, Country.IT => u.Def.Tons > 2 ? 9 : 7, Country.SU => u.Def.Tons > 1.3 ? 10 : 6, Country.US => u.Def.Tons > 1.0 ? 12 : 6, Country.DE => u.Def.Tons > 4 ? 12 : 8, _ => 10 }); ParkTow(u); }
         bool bike = u.Def.Look.Kind == "moto"; if (u.Def.Mobility == "horse" || bike) { int cap = bike && u.Def.Model is not ("uk_moto" or "it_moto" or "us_moto") ? 3 : 1, n = (u.Men.Count + cap - 1) / cap; for (int i = 0; i < n; i++) u.Mounts.Add(new Mount { Bike = bike, Seat = new Soldier?[cap] }); SeatAll(u); }
     }
     /// <summary>in der Aufstellung sofort hinter das Geschütz stellen</summary>
@@ -32,7 +35,7 @@ public partial class World
     public void TrailSecond(Unit u, double dt)
     {
         var t = u.Tow!; t.SPX = t.SX; t.SPY = t.SY; t.SPH = t.SH; if (t.Spur.Count == 0 || Hyp(t.Spur[^1].x - t.X, t.Spur[^1].y - t.Y) > 0.6) { t.Spur.Add((t.Odo, t.X, t.Y)); if (t.Spur.Count > 90) t.Spur.RemoveAt(0); }
-        double gap = t.Rear + 5.2 + (u.Limbered ? TrailOf(u) + 1.5 : 0), want = t.Odo - gap; if (want <= t.S2) return; double v = Math.Min(Math.Max(1.2, t.V * 1.25), (want - t.S2) / 0.5); t.S2 = Math.Min(want, t.S2 + v * dt); for (int i = t.Spur.Count - 1; i > 0; i--) { var (s0, x0, y0) = t.Spur[i - 1]; if (s0 > t.S2 && i > 1) continue; var (s1, x1, y1) = t.Spur[i]; double k = Clamp((t.S2 - s0) / Or(s1 - s0, 1), 0, 1); t.SX = x0 + (x1 - x0) * k; t.SY = y0 + (y1 - y0) * k; double a = Math.Atan2(y1 - y0, x1 - x0); t.SH += Clamp(AngleDiff(a, t.SH), -1.2 * dt, 1.2 * dt); break; }
+        double gap = t.Rear + 5.2 + (u.Limbered ? ZugLaenge(u) + 1.5 : 0), want = t.Odo - gap; if (want <= t.S2) return; double v = Math.Min(Math.Max(1.2, t.V * 1.25), (want - t.S2) / 0.5); t.S2 = Math.Min(want, t.S2 + v * dt); for (int i = t.Spur.Count - 1; i > 0; i--) { var (s0, x0, y0) = t.Spur[i - 1]; if (s0 > t.S2 && i > 1) continue; var (s1, x1, y1) = t.Spur[i]; double k = Clamp((t.S2 - s0) / Or(s1 - s0, 1), 0, 1); t.SX = x0 + (x1 - x0) * k; t.SY = y0 + (y1 - y0) * k; double a = Math.Atan2(y1 - y0, x1 - x0); t.SH += Clamp(AngleDiff(a, t.SH), -1.2 * dt, 1.2 * dt); break; }
     }
     /// <summary>Zugmittel und Geschütze sind feste Körper: wer sich zu nahe kommt, weicht seitlich aus, statt durch den anderen hindurchzufahren</summary>
     void ApartTows(double dt)
@@ -83,7 +86,7 @@ public partial class World
     /// <summary>Geschütz mit Zugmittel: heranholen, aufprotzen und aufsitzen, ziehen wie ein Anhänger, abprotzen, Zugmittel fährt in Deckung</summary>
     bool MoveTowed(Unit u, double dt)
     {
-        var t = u.Tow; if (t == null || t.Dead) { if (u.Limbered) { u.Limbered = false; Dismount(u); } return false; } var dr = u.Def.Drive; double L = TrailOf(u); double Speed(double x, double y) => (dr.TowSpeed ?? u.Def.Speed) * Math.Max(0.2, GameMap.Speed[t.Truck ? 2 : 4][Map.TerrainAt(x, y)]);
+        var t = u.Tow; if (t == null || t.Dead) { if (u.Limbered) { u.Limbered = false; Dismount(u); } return false; } var dr = u.Def.Drive; double L = ZugLaenge(u); double Speed(double x, double y) => (dr.TowSpeed ?? u.Def.Speed) * Math.Max(0.2, GameMap.Speed[t.Truck ? 2 : 4][Map.TerrainAt(x, y)]);
         if (u.Limbered)
         {
             if (u.State == US.Pinned && u.Supp > 85) t.V *= 0.98; double v0 = t.V; DriveTow(u, t, u.Path, Speed(t.X, t.Y), dt); double hx = t.X - Math.Cos(t.H) * t.Rear, hy = t.Y - Math.Sin(t.H) * t.Rear, dx = hx - u.X, dy = hy - u.Y, a = Math.Atan2(dy, dx), px = u.X, py = u.Y; u.X = hx - Math.Cos(a) * L; u.Y = hy - Math.Sin(a) * L; u.Heading = a + Math.PI; u.Aim = u.Heading; u.V = t.V; u.Odo -= Hyp(u.X - px, u.Y - py); u.Moving = u.Path.Count > 0 || t.V > 0.2; u.SetupLeft = u.Def.Setup; Arrived(u);
@@ -105,6 +108,21 @@ public partial class World
             if (t.State == TS.Hooked) t.State = TS.Ready; else { var pa = Nav!.Find(k, t.X, t.Y, via.X, via.Y, u.Id); t.Path = pa; if (Nav.Pass(k, via.X, via.Y)) t.Path.Add(via); t.Path.Add(goal); t.State = TS.Coming; } u.LimberLeft = dr.Limber ?? 10; u.LimberAt = Time;
         }
         if (t.State == TS.Ready) { u.LimberLeft = Math.Max(0, u.LimberLeft - dt); bool all = u.Men.All(m => m.State != SS.Ok || m.Riding); if (u.LimberLeft <= 0 && (all || Time - u.LimberAt > 60)) { foreach (var m in u.Men) if (m.State == SS.Ok) m.Riding = true; u.Limbered = true; u.Limbering = false; t.State = TS.Hooked; var g = u.Path[^1]; SetPath(u, g); if (u.Path.Count == 0) u.Path.Add(g); } }
+        return true;
+    }
+    /// <summary>Die Bedienung geht um ihr Zugmittel herum statt hindurch; liegt der Platz unter dem Wagen, wartet der Mann daneben, bis er weggefahren ist. true = Zwischenziel auf dem Umweg</summary>
+    public bool UmWagen(Unit u, Soldier s, ref double tx, ref double ty)
+    {
+        if (u.Tow is not { Dead: false } t || Hyp(s.X - t.X, s.Y - t.Y) > 14) return false; double c = Math.Cos(t.H), n = Math.Sin(t.H), B = t.Wide + 0.2, h = -t.Rear - 0.10, v = t.Front + 0.35, X = t.X, Y = t.Y; double F(double x, double y) => (x - X) * c + (y - Y) * n; double Q(double x, double y) => -(x - X) * n + (y - Y) * c;
+        double mf = F(s.X, s.Y), mq = Q(s.X, s.Y), zf = F(tx, ty), zq = Q(tx, ty); (double, double) Welt(double f, double q) => (X + c * f - n * q, Y + n * f + c * q); double sm = mq >= 0 ? 1 : -1; bool In(double f, double q) => f > h && f < v && Math.Abs(q) < B;
+        // vom Wagen erfasst: seitlich heraus
+        if (In(mf, mq)) { (tx, ty) = Welt(mf, sm * (B + 0.4)); return true; }
+        if (In(zf, zq)) { zq = (Math.Abs(mq) >= B ? sm : zq >= 0 ? 1 : -1) * (B + 0.3); (tx, ty) = Welt(zf, zq); }
+        // führt der gerade Weg durch den Wagen, dann über die nähere Ecke
+        double a = 0, b = 1; bool Schnitt(double p, double d, double lo, double hi) { if (Math.Abs(d) < 1e-6) return p > lo && p < hi; double k0 = (lo - p) / d, k1 = (hi - p) / d; if (k0 > k1) (k0, k1) = (k1, k0); a = Math.Max(a, k0); b = Math.Min(b, k1); return a < b - 1e-4; }
+        if (!Schnitt(mf, zf - mf, h, v) || !Schnitt(mq, zq - mq, -B, B)) return false;
+        if (Math.Abs(mq) >= B - 0.02) { double hinten = Math.Abs(mf - h) + Math.Abs(zf - h), vorn = Math.Abs(mf - v) + Math.Abs(zf - v); (tx, ty) = Welt(hinten <= vorn ? h - 0.35 : v + 0.35, sm * (B + 0.15)); }
+        else (tx, ty) = Welt(mf <= h ? Math.Min(mf, h - 0.25) : Math.Max(mf, v + 0.25), (Math.Abs(zq) >= 0.3 ? zq >= 0 ? 1 : -1 : sm) * (B + 0.15));
         return true;
     }
     void SendAway(Unit u, Tow t) { var p = ParkSpot(u); t.Path = Nav!.Find(t.Truck ? 2 : 4, t.X, t.Y, p.X, p.Y, u.Id); t.State = TS.Leaving; }

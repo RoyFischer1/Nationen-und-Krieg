@@ -321,7 +321,7 @@ def _breda_wagen():
     k.lathe((-2.40, -.30, 1.02), Y, [(.15, 0), (.15, .02), (.085, .03), (.085, .57), (.15, .58), (.15, .60)], 24, STEEL); [k.lathe((-2.40, -.25 + i * .062, 1.02), Y, [(.085, 0), (.104, .016), (.104, .046), (.085, .060)], 18, DARK) for i in range(8)]; [k.box(-2.52, -2.28, y - .02, y + .02, .86, 1.12, DARK, .006) for y in (-.34, .34)]; k.rod((-2.55, 0, .92), (-2.80, 0, .92), .050, STEEL); k.lathe((-2.80, 0, .85), Z, [(.07, 0), (.07, .13), (0, .14)], 14, STEEL); k.tube([(-2.80, -.05, .99), (-2.86, 0, 1.03), (-2.80, .05, .99)], .014, STEEL, 7); f.meta['hook'] = [-2.80, .92]
     k.box(-.80, -.12, -.96, -.62, .66, .96, None, .03); k.lathe((-.30, -.97, .86), -Y, [(.05, 0), (.05, .03), (0, .035)], 14, STEEL); [k.box(x - .02, x + .02, -.975, -.61, .65, .97, DARK, .004) for x in (-.66, -.26)]
     T = quer(k.frame((-1.86, b + .030, z + .25), X, Z), 1); T.werkzeug('spaten', -.42, 0, .95); T2 = quer(k.frame((-1.86, -b - .030, z + .25), X, Z), -1); T2.werkzeug('axt', -.42, 0, .90)
-    f.meta['open'] = True; ys_ = B * .47; zs = zu + .42; f.meta['seats'] = [[xk + .38, ys_, zs], [xk + .38, -ys_, zs]] + [[xh + .38, y, zs] for y in (.58, 0, -.58)] + [[-1.45 - .62 * i, s * .78, z + .36, 1.571 * -s] for i in range(2) for s in (-1, 1)]; f.meta['half'] = 2.9; return f
+    f.meta['open'] = True; ys_ = B * .47; zs = zu + .42; f.meta['seats'] = [[xk + .38, ys_, zs], [xk + .38, -ys_, zs]] + [[xh + .38, y, zs] for y in (.58, 0, -.58)]; f.meta['half'] = 2.9; return f
 ALLE = [it_m11, it_semo, it_l6, it_l3, it_l3s, it_l3f, it_breda]
 if __name__ == '__main__':
     import sys

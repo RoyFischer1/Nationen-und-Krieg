@@ -22,6 +22,8 @@ public partial class GunModel : Node3D
         if (p.Wheel != null) foreach (double wx in p.Cross ? new[] { -p.TrailLen * 0.72, p.TrailLen * 0.72 } : new[] { 0.0 }) foreach (int s in new[] { -1, 1 }) { var n = new MeshInstance3D { Mesh = p.Wheel, Position = P(wx, s * p.Wy, p.Wr) }; AddChild(n); wheels.Add(n); } if (p.Axle != null) AddChild(axles = new MeshInstance3D { Mesh = p.Axle }); Set(0, 0.05f, 0, 1, 0);
         Tarnung.Anlegen(this, Tarnung.Geschuetz(id), 2.2f);
     }
+    /// <summary>Beilagen fest an einen Platz der Karte legen; null = beim Geschütz</summary>
+    public void Ablage(Transform3D? welt) { if (deko == null) return; deko.TopLevel = welt != null; if (welt is { } t) deko.GlobalTransform = t; else deko.Transform = Transform3D.Identity; }
     /// <summary>yaw = Seite gegen die Lafette, el = Erhöhung, spread = Holme 0 zu, 1 gespreizt, rec = Rücklauf in m</summary>
     public void Set(float yaw, float el, float rec, float spread, float dist, float lift = 0)
     {

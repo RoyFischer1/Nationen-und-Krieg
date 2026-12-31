@@ -31,6 +31,21 @@ if (mode == "play" && Environment.GetEnvironmentVariable("PAKTEST") is { } pt)
     }
     return;
 }
+if (mode == "play" && Environment.GetEnvironmentVariable("ZUGTEST") is { } zt)
+{
+    // ZUGTEST=alle | id,id: aufprotzen, 60 m ziehen, abprotzen; wie lange steht jemand im Zugmittel oder an der Kupplung?
+    foreach (var d in Data.All.Where(d => d.Mobility == "towed" && d.Drive.Team == "truck" && (zt == "alle" || zt.Split(',').Contains(d.Id))))
+    {
+        var w2 = new World(700, null, new MapOptions { Year = System.Math.Max(1939, d.From), Ort = Schauplatz.Nordafrika, Left = Country.IT, Right = Country.UK, River = false }); w2.StartBattle(); w2.Sides[0].Ai = w2.Sides[1].Ai = false; double bx = 0, by = 0; for (int kk = 0; kk < 9000 && bx == 0; kk++) { double tx = 140 + kk % 80 * 9, ty = 140 + kk / 80 * 9; if (Enumerable.Range(-1, 6).All(z => tx + z * 30 < w2.Map.Width - 50 && w2.Map.Clearing(tx + z * 30, ty, 22))) { bx = tx; by = ty; } }
+        var u = w2.Spawn(d, Nation.DE, bx, by); u.Heading = u.Threat = u.Aim = 0; Men.Place(w2, u); w2.ParkTow(u); for (int i = 0; i < 40; i++) w2.Step(0.05); w2.OrderMove(new[] { u }, bx + 110, by); var im = new System.Collections.Generic.Dictionary<string, double>(); double t0 = w2.Time, tk = -1, ab = -1; string wer = ""; for (int i = 0; i < 5200; i++)
+        {
+            w2.Step(0.05); var t = u.Tow!; if (Environment.GetEnvironmentVariable("WER") != null && u.Limbering && i % 40 == 0) Console.WriteLine($"  {w2.Time - t0:0} {t.State} {u.LimberLeft:0.0} " + string.Join(" | ", u.Men.Select((m, mi) => m.Riding ? "-" : $"{mi}{(m.Moving ? "g" : "s")}{(m.Prone ? "L" : "")} f{(m.X - t.X) * System.Math.Cos(t.H) + (m.Y - t.Y) * System.Math.Sin(t.H):0.0} q{-(m.X - t.X) * System.Math.Sin(t.H) + (m.Y - t.Y) * System.Math.Cos(t.H):0.0}"))); if (u.Limbered && tk < 0) tk = w2.Time - t0; if (tk >= 0 && !u.Limbered && ab < 0) ab = w2.Time - t0; double c = System.Math.Cos(t.H), sn = System.Math.Sin(t.H); for (int mi = 0; mi < u.Men.Count; mi++) { var m = u.Men[mi]; if (m.Riding || m.State != SS.Ok) continue; double dx = m.X - t.X, dy = m.Y - t.Y, f = dx * c + dy * sn, q = -dx * sn + dy * c; if (System.Math.Abs(q) < 0.85 && f > -t.Rear && f < t.Front) { string ph = u.Limbering ? t.State.ToString() : tk < 0 ? "vor" : "nach"; im[ph] = (im.TryGetValue(ph, out double iv) ? iv : 0) + 0.05; if (!wer.Contains(ph + mi)) wer += " " + ph + mi; } }
+            if (ab > 0 && w2.Time - t0 > ab + 40) break;
+        }
+        Console.WriteLine($"{d.Id,-12} {Zugmittel.Name(d, true, w2.Year),-13} hängt nach {tk:0} s, abgeprotzt {ab:0} s; Mannsekunden im Wagen: {string.Join(", ", im.Select(q => $"{q.Key} {q.Value:0.0}"))}{wer}");
+    }
+    return;
+}
 if (mode == "play" && Environment.GetEnvironmentVariable("NAHTEST") is { } nt)
 {
     // NAHTEST=links,rechts,Abstand: zwei Trupps dicht beieinander, Rauch dazwischen, je zwei Verwundete, Feuer halten; Zeit bis zum ersten Schuss
