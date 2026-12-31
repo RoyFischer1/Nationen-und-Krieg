@@ -10,7 +10,7 @@ namespace NationenUndKrieg;
 /// </summary>
 public partial class UnitsView
 {
-    partial class Fig { public float Dreh, Kopf, KopfZiel, Vor, Seit, VAlt, FAlt; public double KopfNeu; public bool Tritt, Quer; }
+    partial class Fig { /** Stolpern im Lauf; Rückstoss */ public float Stolper, Stoss; public float Dreh, Kopf, KopfZiel, Vor, Seit, VAlt, FAlt; public double KopfNeu; public bool Tritt, Quer; }
     static float Wickel(float a) => Mathf.Wrap(a, -Mathf.Pi, Mathf.Pi);
     static bool Gangart(string c) => c.StartsWith("walk") || c.StartsWith("jog") || c.StartsWith("run") || c.StartsWith("sneak") || c == "aimwalk";
     /// <summary>Haltungen, deren Kopf schon in der Bewegung geführt ist</summary>
@@ -30,7 +30,7 @@ public partial class UnitsView
         }
         else if (frei)
         {
-            float d = Wickel(face - f.Face), grenze = zielt ? clip.StartsWith("kneel") ? 0.42f : 0.55f : 0.40f; bool steht = clip is "stand" or "ease" or "aim" or "beifuss" or "aimB";
+            float d = Wickel(face - f.Face), grenze = zielt ? clip.StartsWith("kneel") ? 0.42f : 0.55f : 0.40f; bool steht = clip is "stand" or "standb" or "standc" or "ease" or "aim" or "beifuss" or "aimB";
             if (Math.Abs(d) > grenze) f.Tritt = true; else if (Math.Abs(d) < 0.05f) f.Tritt = false;
             if (f.Tritt) { float v = Math.Min(Math.Abs(d), Math.Min(sim * (zielt ? 5.5f : 3.4f), Math.Abs(d) * sim * 9 + 0.004f)); f.Face += Math.Sign(d) * v; if (steht && Math.Abs(d) > 0.12f && !wpn.StartsWith("+") && Man.Clips.ContainsKey("tritt")) clip = clip.StartsWith("aim") ? "trittA" : "tritt"; f.Phase += clip.StartsWith("tritt") ? v / 1.1f + sim * 0.35f : 0; d = Wickel(face - f.Face); }
             dz = zielt ? Mathf.Clamp(d, -1.1f, 1.1f) : clip.StartsWith("prone") ? 0 : Mathf.Clamp(d, -0.6f, 0.6f) * 0.7f;
@@ -47,10 +47,12 @@ public partial class UnitsView
             kz = clip.StartsWith("run") && !wach ? f.KopfZiel * 0.45f : f.KopfZiel;
         }
         if (clip is "wounded" or "wunde2" or "dead1") dz = 0; f.Dreh += Mathf.Clamp(dz - f.Dreh, -4.5f * sim, 4.5f * sim) * (zielt ? 1 : 0.6f); f.Kopf += Mathf.Clamp((kz - f.Kopf) * Math.Min(1, sim * 9), -6 * sim, 6 * sim);
+        // Rückstoss: Schulter und Kopf gehen mit dem Schuss kurz nach hinten
+        float seitS = (float)(T - s.LastFired); f.Stoss = clip.Contains("aim") && seitS is >= 0 and < 0.30f ? (clip.StartsWith("prone") ? 0.012f : clip.StartsWith("kneel") ? 0.040f : 0.050f) * MathF.Exp(-seitS * 11) : 0;
         // Neigung aus Beschleunigung und Kurve
-        float vv = f.VAlt + (mv - f.VAlt) * Math.Min(1, sim * 10), acc = (vv - f.VAlt) / sim, gier = Wickel(f.Face - f.FAlt) / sim; f.VAlt = vv; f.FAlt = f.Face; float vor = geht || mv > 0.1f ? Mathf.Clamp(acc * 0.040f, -0.11f, 0.11f) : Mathf.Clamp(acc * 0.025f, -0.07f, 0), seit = geht ? Mathf.Clamp(gier * mv * 0.016f, -0.10f, 0.10f) : 0; if (clip.StartsWith("prone") || clip == "crawl") vor = seit = 0; f.Vor += (vor - f.Vor) * Math.Min(1, sim * 7); f.Seit += (seit - f.Seit) * Math.Min(1, sim * 6);
+        float vv = f.VAlt + (mv - f.VAlt) * Math.Min(1, sim * 10), acc = (vv - f.VAlt) / sim, gier = Wickel(f.Face - f.FAlt) / sim; f.VAlt = vv; f.FAlt = f.Face; float vor = geht || mv > 0.1f ? Mathf.Clamp(acc * 0.040f, -0.11f, 0.11f) : Mathf.Clamp(acc * 0.025f, -0.07f, 0), seit = geht ? Mathf.Clamp(gier * mv * 0.016f, -0.10f, 0.10f) : 0; if (clip.StartsWith("prone") || clip == "crawl") vor = seit = 0; if (geht && mv > 3 && f.Stolper <= 0 && Random.Shared.NextSingle() < sim * 0.03f) f.Stolper = 1; if (f.Stolper > 0) { f.Stolper -= sim * 2.2f; vor += 0.30f * MathF.Sin(Mathf.Clamp(f.Stolper, 0, 1) * Mathf.Pi); } f.Vor += (vor - f.Vor) * Math.Min(1, sim * 7); f.Seit += (seit - f.Seit) * Math.Min(1, sim * 6);
     }
-    static Transform3D Neigung(Fig f) => Math.Abs(f.Vor) + Math.Abs(f.Seit) < 0.004f ? Transform3D.Identity : new Transform3D(new Basis(Vector3.Back, -f.Vor) * new Basis(Vector3.Right, f.Seit), Vector3.Zero);
+    static Transform3D Neigung(Fig f) => Math.Abs(f.Vor) + Math.Abs(f.Seit) + f.Stoss < 0.004f ? Transform3D.Identity : new Transform3D(new Basis(Vector3.Back, f.Stoss - f.Vor) * new Basis(Vector3.Right, f.Seit), Vector3.Zero);
     static readonly bool Fein = RenderingServer.GetCurrentRenderingMethod() != "gl_compatibility";
     static float Bild(int nr, float winkel) => Fein && Math.Abs(winkel) > 0.008f ? nr + 0.5f + Mathf.Clamp(winkel, -1.25f, 1.25f) / 3 : nr;
 }

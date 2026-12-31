@@ -55,7 +55,7 @@ public partial class Ai
         var e = w.Hq(En); var bases = w.Map.Zones.Where(z => z.Owner == Side).Select(z => z.Site).ToList(); bases.Add(w.Hq(Side)); double dE = Hyp(u.X - e.X, u.Y - e.Y); var back = bases.Where(b => Hyp(b.X - e.X, b.Y - e.Y) >= dE - 50).ToList(); if (Klug) { var ruhig = bases.Where(b => !known.Values.Any(k => w.Time - k.T < 70 && Hyp(k.X - b.X, k.Y - b.Y) < 290)).ToList(); if (ruhig.Count == 0) ruhig.Add(w.Hq(Side)); back = ruhig; } var pick = (back.Count > 0 ? back : bases).OrderBy(a => Hyp(a.X - u.X, a.Y - u.Y)).First(); u.Ai.Task = "withdraw"; u.Ai.Until = w.Time + 90;
         bool near = w.Units.Any(x => x.Side == En && x.Visible[(int)Side] && Hyp(x.X - u.X, x.Y - u.Y) < 350); u.Reverse = u.Armored && near && Hyp(pick.X - u.X, pick.Y - u.Y) < 160; double rx = w.Rng.Range(-20, 20), ry = w.Rng.Range(-20, 20); Go(u, pick.X + rx, pick.Y + ry);
     }
-    void Ambush(List<Unit> own) { foreach (var u in own) { if (u.Def.Category != "at" || u.Armored) continue; double r = u.MaxRange; bool tank = w.Units.Any(e => e.Side == En && e.Armored && e.Visible[(int)Side] && Hyp(e.X - u.X, e.Y - u.Y) < r * 0.65); u.HoldFire = !tank && w.Time - u.LastShotAt > 8 && w.Time - u.LastFired > 6; } }
+    void Ambush(List<Unit> own) { foreach (var u in own) { if (u.Def.Category != "at" || u.Armored) continue; double r = u.MaxRange; bool tank = w.Units.Any(e => e.Side == En && Collide.IsVehicle(e) && e.Visible[(int)Side] && Hyp(e.X - u.X, e.Y - u.Y) < r * 0.85); u.HoldFire = !tank && w.Time - u.LastShotAt > 8 && w.Time - u.LastFired > 6; } }
     void Launch(List<Unit> own)
     {
         foreach (var (zid, wave) in waves.ToList())

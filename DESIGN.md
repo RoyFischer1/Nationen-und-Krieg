@@ -495,3 +495,11 @@ Nachträge: Bäume, deren Stamm im Grundriss eines Hauses läge, fallen weg (Pol
 - **KI-Stellungen** (`AiStellung.cs`): `Abseits` wertet Kartenrand und Alleinsein ab, `Hinschauen` dreht stehende Fahrzeuge und Geschütze zum erwarteten Feind; Radfahrzeuge rangieren dafür.
 - **Preise:** `PREIS` in `armeen46.py`. Nachschub 1942: DE–UK 1.26, IT–UK 1.75, IT–US 1.55 (noch nicht nachgemessen).
 - **Prüfung:** `NAHTEST=it_bers,uk_inf,8`, Zähler `NAH`, `ABSEITS`, `SCHAUT WEG` in simtest; `NUR=nah`; `ZWEI=1 SCHLUSS=1` mit Teil `statistik`.
+
+## 0.49
+- **Infanteristen neu** (`Figure.cs`, `Rig.cs`, `figure.gdshader`): kräftigere Glieder und weites Tuch, kürzerer Hals (`Kopfansatz`), Kragen, Taschen und Knöpfe liegen über `Snap` auf dem Stoff. `MeshKit.Verschatten` rechnet Umgebungsschatten ins Netz (Achseln, Schritt, unter Koppel und Helm). Tuch ohne Glanz, mit Falten auch auf Entfernung, Staub, Schlamm und Schweiss je Mann.
+- **Haltungen:** Im Anschlag liegt die Wange am Kolben (`Ziel`, `KnieZiel`); neue Haltungen `standb`, `standc`, geduckter Lauf unter Feuer `runG`, Luft holen nach langem Lauf `schnauf`. Rückstoss und Stolpern in `Blick.cs`. Wer den Anschlag ändert, muss `Bediener.GriffVon` nachziehen.
+- **Raketen** (`Schweif.cs`, `schweif.gdshader`): durchgehendes Rauchband vom Gestell bis zum Einschlag, 8,5 s sichtbar.
+- **Zielwahl** (`World.Lohnt`, `Vorrang`): Geschütze und Panzer schiessen auch auf Panzer, deren Front hält, solange die Seite nachgäbe. Unentdeckte gezogene Pak wartet damit bis 45 % der Reichweite. Pak und Panzerjäger ziehen Fahrzeuge vor, ausser Infanterie steht näher als 55 m.
+- **Werte:** Sherman frontal 73 mm, Semovente 75/18 Durchschlag 75 mm. Nachschub DE–UK 1942 1.36.
+- **Prüfung:** `PAKTEST=de_pak36,uk_sherman` in simtest; Teil `mannschaft` mit `CLIPS=runG:0.1:0.17,schnauf`.

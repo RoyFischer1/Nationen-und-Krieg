@@ -20,6 +20,17 @@ if (mode == "play" && Environment.GetEnvironmentVariable("WERFER") is { } wf)
     for (int i = 0; i < 1600; i++) { f.Visible[0] = f.Visible[1] = u.Visible[0] = u.Visible[1] = true; w.Step(0.05); foreach (var s in w.Shots) if (s.Kind == WK.Howitzer) weg[s] = (s.X, s.Y); foreach (var (s, p) in weg.ToList()) if (!w.Shots.Contains(s)) { weg.Remove(s); tr++; sx += System.Math.Abs(p.x - f.X); sy += System.Math.Abs(p.y - f.Y); } if (i % 100 == 0 || u.Weapons[0].Ammo != alt && alt == 48) Console.WriteLine($"{w.Time:0.0} s: Wanne {u.Heading:0.00} Rohr {u.Aim:0.00}/{u.AimEl:0.00} V {u.V:0.0} Weg {u.Path.Count} Befehl {u.Order} indirekt {u.Indirect} Munition {u.Weapons[0].Ammo} Aufbau {u.SetupLeft:0.0} Ziel {w.IndirectTarget(u, u.Weapons[0].W)?.X - u.X:0}"); alt = (double)u.Weapons[0].Ammo; }
     Console.WriteLine($"{tr} Einschläge, im Mittel {sx / System.Math.Max(1, tr):0} m in der Länge, {sy / System.Math.Max(1, tr):0} m quer daneben; Gegner {f.Men.Count(Men.Able)} von {f.Men.Count}"); return;
 }
+if (mode == "play" && Environment.GetEnvironmentVariable("PAKTEST") is { } pt)
+{
+    // PAKTEST=schütze,panzer: Panzer frontal in mehreren Abständen, dazu Infanterie; worauf wird geschossen?
+    var q = pt.Split(','); foreach (var (dp, di, sicht) in new[] { (300.0, 150.0, false), (300.0, 150.0, true), (200.0, 150.0, false), (200.0, 40.0, true) })
+    {
+        var w2 = new World(700, null, new MapOptions { Year = 1942, Ort = Schauplatz.Nordafrika, Left = Country.IT, Right = Country.UK, River = false }); w2.StartBattle(); w2.Sides[0].Ai = w2.Sides[1].Ai = false; double bx = 0, by = 0; for (int kk = 0; kk < 9000 && bx == 0; kk++) { double tx = 100 + kk % 80 * 9, ty = 100 + kk / 80 * 9; if (Enumerable.Range(0, 11).All(z => tx + z * 40 < w2.Map.Width - 50 && w2.Map.Clearing(tx + z * 40, ty, 18))) { bx = tx; by = ty; } } if (bx == 0) { Console.WriteLine("kein freies Feld"); return; }
+        var a1 = w2.Spawn(Data.ById(q[0]), Nation.DE, bx, by); var t1 = w2.Spawn(Data.ById(q[1]), Nation.PL, bx + dp, by); var i1 = w2.Spawn(Data.ById("uk_inf"), Nation.PL, bx + di, by + 12); a1.Heading = a1.Threat = a1.Aim = 0; foreach (var u in new[] { t1, i1 }) { u.Heading = u.Threat = System.Math.PI; u.HoldFire = true; } foreach (var u in new[] { a1, t1, i1 }) Men.Place(w2, u); a1.SetupLeft = 0; int pzn = 0, infn = 0, n = 0; for (int i = 0; i < 400; i++) { t1.Visible[0] = i1.Visible[0] = true; t1.NahSeen[0] = i1.NahSeen[0] = w2.Time; if (sicht) a1.NahSeen[1] = w2.Time; w2.Step(0.05); if (i < 60) continue; n++; int z = a1.Weapons[0].Target; if (z == t1.Id) pzn++; else if (z == i1.Id) infn++; }
+        Console.WriteLine($"{q[0]} gegen {q[1]} auf {dp} m, Infanterie auf {di} m, {(sicht ? "entdeckt" : "getarnt")}: Ziel Panzer {100 * pzn / n} %, Infanterie {100 * infn / n} %, Schüsse {a1.Weapons[0].Fired}, Panzer {(t1.Dead ? "zerstört" : "heil")}, Sicht {w2.Los(a1, t1)}");
+    }
+    return;
+}
 if (mode == "play" && Environment.GetEnvironmentVariable("NAHTEST") is { } nt)
 {
     // NAHTEST=links,rechts,Abstand: zwei Trupps dicht beieinander, Rauch dazwischen, je zwei Verwundete, Feuer halten; Zeit bis zum ersten Schuss

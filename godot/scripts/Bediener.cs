@@ -45,7 +45,7 @@ public partial class UnitsView
         ["su_stuart"] = new(-9, 9, 9, -1, Array.Empty<Kanonier>(), new Schuetze[] { new("mgsteh", 0.30f, true) }),
     };
     /// <summary>Griff der Haltung gegen die Füsse (vorn, hoch, rechts)</summary>
-    static Vector3 GriffVon(string clip) => clip switch { "aim" => new(0.27f, 1.40f, 0.10f), "kneelaim" => new(0.29f, 0.985f, 0.10f), "gunseat" => new(0.40f, 0.34f, 0.0f), _ => new(0.42f, 1.235f, 0) };
+    static Vector3 GriffVon(string clip) => clip switch { "aim" => new(0.35f, 1.452f, 0.085f), "kneelaim" => new(0.33f, 1.036f, 0.085f), "gunseat" => new(0.40f, 0.34f, 0.0f), _ => new(0.42f, 1.235f, 0) };
 
     static string Misch(string kit, int i) => i % 3 == 1 && Outfit.Two(kit.TrimEnd('!')) ? kit + "#1" : kit;
     /// <summary>Bedienung in Ruhe für das Bild in der Kaufleiste: Haltung, Platz am Fahrzeug, Blick</summary>

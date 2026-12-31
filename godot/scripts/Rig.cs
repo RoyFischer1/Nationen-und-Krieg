@@ -33,12 +33,14 @@ public abstract class Rig
 public partial class ManRig : Rig
 {
     class P0 { public Vector3 Pel = new(0, 0.93f, 0); public Basis PB = Basis.Identity, CB = Basis.Identity, HB = Basis.Identity; public Vector3 FL = new(0.02f, 0.07f, -0.11f), FR = new(-0.03f, 0.07f, 0.11f), KL = Vector3.Right, KR = Vector3.Right; public Vector3 W = new(0.17f, 1.10f, 0.11f), WD = new(0.55f, 0.50f, -0.62f), WU = Vector3.Up; public Vector3? HL, HR; public Vector3 EL = new(-0.45f, -1, -0.38f), ER = new(-0.8f, -1, 0.40f); public float Grip = 0.33f; }
+    /// <summary>Höhe des Halsansatzes in der Grundstellung; darüber sitzt der Kopf</summary>
+    const float Kopfansatz = 1.445f;
     const float LT = 0.43f, LS = 0.43f, LA = 0.27f, LF = 0.27f;
     static Transform3D[] Solve(P0 p)
     {
-        var r = new Transform3D[12]; var pel = new Transform3D(p.PB, p.Pel); r[0] = pel; var ch = new Transform3D(p.CB, pel * new Vector3(0, 0.07f, 0)); r[1] = ch; r[2] = new Transform3D(p.HB, ch * new Vector3(0.012f, 0.47f, 0));
+        var r = new Transform3D[12]; var pel = new Transform3D(p.PB, p.Pel); r[0] = pel; var ch = new Transform3D(p.CB, pel * new Vector3(0, 0.07f, 0)); r[1] = ch; r[2] = new Transform3D(p.HB, ch * new Vector3(0.012f, Kopfansatz - 1, 0));
         var wx = p.WD.Normalized(); var wu = (p.WU - wx * p.WU.Dot(wx)).Normalized(); var wpn = new Transform3D(new Basis(wx, wu, wx.Cross(wu)), p.W); r[11] = wpn;
-        Vector3 sl = ch * new Vector3(0, 0.40f, -0.188f), sr = ch * new Vector3(0, 0.40f, 0.188f), hl = p.HL ?? wpn * new Vector3(p.Grip, -0.03f, 0), hr = p.HR ?? wpn * new Vector3(-0.02f, -0.045f, 0); (r[3], r[4]) = Two(sl, hl, LA, LF, p.EL, ch.Basis.X, false); (r[5], r[6]) = Two(sr, hr, LA, LF, p.ER, ch.Basis.X, false);
+        Vector3 sl = ch * new Vector3(0, 0.388f, -0.192f), sr = ch * new Vector3(0, 0.388f, 0.192f), hl = p.HL ?? wpn * new Vector3(p.Grip, -0.03f, 0), hr = p.HR ?? wpn * new Vector3(-0.02f, -0.045f, 0); (r[3], r[4]) = Two(sl, hl, LA, LF, p.EL, ch.Basis.X, false); (r[5], r[6]) = Two(sr, hr, LA, LF, p.ER, ch.Basis.X, false);
         (r[7], r[8]) = Two(pel * new Vector3(0, 0, -0.095f), p.FL, LT, LS, p.KL, p.KL, true); (r[9], r[10]) = Two(pel * new Vector3(0, 0, 0.095f), p.FR, LT, LS, p.KR, p.KR, true); return r;
     }
     static Vector3 V(float x, float y, float z) => new(x, y, z);
@@ -60,13 +62,15 @@ public partial class ManRig : Rig
     static P0 Gang(float t, int art)
     {
         // 0 gehen, 1 traben, 2 rennen, 3 geduckt; Becken senkt sich in der Doppelstütze, schwingt über das Standbein und dreht mit dem Schritt
-        var p = new P0(); float c1 = MathF.Cos(t * T), s1 = MathF.Sin(t * T), c2 = MathF.Cos(t * 2 * T); (p.FL, p.FR) = art switch { 1 => Step(t, 0.32f, 0.45f, 0.40f, 0.20f, 0.17f, 0.075f), 2 => Step(t, 0.40f, 0.57f, 0.36f, 0.34f, 0.24f, 0.065f), 3 => Step(t, 0.28f, 0.34f, 0.55f, 0.13f, 0.09f, 0.10f), _ => Step(t, 0.34f, 0.44f, 0.55f, 0.10f, 0.13f, 0.075f) };
+        var p = new P0(); float c1 = MathF.Cos(t * T), s1 = MathF.Sin(t * T), c2 = MathF.Cos(t * 2 * T); (p.FL, p.FR) = art switch { 1 => Step(t, 0.32f, 0.45f, 0.40f, 0.20f, 0.17f, 0.075f), 2 => Step(t, 0.40f, 0.57f, 0.36f, 0.34f, 0.24f, 0.065f), 3 => Step(t, 0.28f, 0.34f, 0.55f, 0.13f, 0.09f, 0.10f), 4 => Step(t, 0.42f, 0.54f, 0.38f, 0.28f, 0.20f, 0.09f), _ => Step(t, 0.34f, 0.44f, 0.55f, 0.10f, 0.13f, 0.075f) };
         switch (art)
         {
             case 1: p.Pel = V(0, 0.888f - 0.030f * MathF.Cos((t - 0.20f) * 2 * T), 0.016f * s1); p.PB = RY(8 * c1) * RX(2.5f * s1) * RZ(-7); p.CB = RY(-9 * c1) * RX(-1.5f * s1) * RZ(-14 + 1.5f * c2); p.HB = RZ(7); break;
             case 2: p.Pel = V(0, 0.880f - 0.036f * MathF.Cos((t - 0.18f) * 2 * T), 0.014f * s1); p.PB = RY(11 * c1) * RX(3 * s1) * RZ(-13); p.CB = RY(-13 * c1) * RX(-2 * s1) * RZ(-23 + 2 * c2); p.HB = RZ(12); break;
             case 3: p.Pel = V(-0.10f, 0.69f - 0.012f * c2, 0.014f * s1); p.PB = RY(6 * c1) * RZ(-26); p.CB = RY(-5 * c1) * RZ(-44); p.HB = RZ(12); break;
-            default: p.Pel = V(0, 0.905f - 0.022f * c2, 0.020f * s1); p.PB = RY(7 * c1) * RX(2.5f * s1) * RZ(-2); p.CB = RY(-6 * c1) * RX(-2 * s1) * RZ(-5 + 0.8f * c2); p.HB = RY(-1.5f * c1) * RZ(2); break;
+            // geduckter Lauf unter Feuer: Kopf und Schultern tief, Blick nach vorn, lange flache Schritte
+            case 4: p.Pel = V(-0.06f, 0.785f - 0.026f * MathF.Cos((t - 0.18f) * 2 * T), 0.018f * s1); p.PB = RY(10 * c1) * RX(3 * s1) * RZ(-28); p.CB = RY(-12 * c1) * RX(-3 * s1) * RZ(-50 + 3 * c2); p.HB = RZ(16); p.KL = V(1, 0, -0.14f); p.KR = V(1, 0, 0.14f); break;
+            default: p.Pel = V(0, 0.905f - 0.022f * c2, 0.020f * s1); p.PB = RY(7 * c1) * RX(2.5f * s1) * RZ(-2); p.CB = RY(-6 * c1) * RX(-2 * s1) * RZ(-10 + 1.2f * c2); p.HB = RY(-1.5f * c1) * RZ(7 - 0.8f * c2); p.KL = V(1, 0, -0.16f); p.KR = V(1, 0, 0.16f); break;
         }
         return p;
     }
@@ -76,20 +80,26 @@ public partial class ManRig : Rig
         Bind = BindPose();
         Add("stand", 8, 4, t => Solve(Stand(t))); 
         Add("ease", 8, 5, t => { var p = Stand(t); p.W = V(0.14f, 0.98f, 0.15f); p.WD = V(0.35f, 0.1f, -0.9f); p.HB = RY(3 * MathF.Sin(t * T)); p.CB = RZ(-2); return Solve(p); });
+        // Waffe gesenkt quer vor dem Leib; Gewicht auf dem linken Bein; breitbeinig, Kolben auf der Hüfte
+        Add("standb", 8, 5, t => { var p = Stand(t); p.W = V(0.16f, 1.12f, 0.17f); p.WD = V(0.62f, -0.50f, -0.60f); p.CB = RX(3) * RY(4) * RZ(-9); p.HB = RY(-6) * RZ(5); return Solve(p); });
+        Add("standc", 8, 6, t => { float a = MathF.Sin(t * T); var p = Stand(t); p.Pel = V(-0.01f, 0.910f + 0.003f * a, -0.026f); p.PB = RX(3) * RZ(-2); p.CB = RX(-4) * RY(9) * RZ(-5 + 0.8f * a); p.FL = V(-0.04f, 0.07f, -0.14f); p.FR = V(0.11f, 0.07f, 0.17f); p.KL = V(1, 0, -0.2f); p.KR = V(1, 0, 0.40f); p.W = V(0.12f, 0.99f, 0.20f); p.WD = V(0.62f, 0.72f, -0.30f); return Solve(p); });
         Add("walk", 24, 1, t => { var p = Gang(t, 0); float c1 = MathF.Cos(t * T); p.W += V(0.015f, -0.02f + 0.012f * MathF.Cos(t * 2 * T + 0.6f), 0.02f * MathF.Sin(t * T)); p.WD += V(0, 0.04f * c1, 0.05f * c1); return Solve(p); });
         Add("jog", 24, 1, t => { var p = Gang(t, 1); float c1 = MathF.Cos(t * T); p.W = V(0.27f, 1.02f + 0.022f * MathF.Cos(t * 2 * T + 0.8f), 0.10f + 0.035f * MathF.Sin(t * T)); p.WD = V(0.66f, 0.40f + 0.05f * c1, -0.62f + 0.06f * c1); return Solve(p); });
         Add("run", 24, 1, t => { var p = Gang(t, 2); float c1 = MathF.Cos(t * T); p.W = V(0.36f, 0.98f + 0.03f * MathF.Cos(t * 2 * T + 0.8f), 0.08f + 0.05f * MathF.Sin(t * T)); p.WD = V(0.78f, 0.22f + 0.07f * c1, -0.58f + 0.08f * c1); return Solve(p); });
+        Add("runG", 24, 1, t => { var p = Gang(t, 4); float c1 = MathF.Cos(t * T); p.W = V(0.40f, 0.76f + 0.03f * MathF.Cos(t * 2 * T + 0.8f), 0.12f + 0.05f * MathF.Sin(t * T)); p.WD = V(0.80f, 0.10f + 0.08f * c1, -0.52f + 0.10f * c1); return Solve(p); });
+        // ausser Atem: vornübergebeugt, eine Hand auf dem Knie, der Rücken hebt und senkt sich
+        Add("schnauf", 16, 1.5f, t => { float a = MathF.Sin(t * T); var p = Stand(0); p.Pel = V(-0.07f, 0.868f + 0.006f * a, 0.01f); p.PB = RZ(-16); p.CB = RY(-6) * RZ(-40 + 4.5f * a); p.HB = RZ(-4 + 5 * a); p.FL = V(0.17f, 0.07f, -0.16f); p.FR = V(-0.08f, 0.07f, 0.16f); p.HL = V(0.20f, 0.60f, -0.15f); p.EL = V(-0.4f, 0.2f, -1); p.W = V(0.24f, 0.43f, 0.27f); p.WD = V(0.02f, 1, -0.05f); p.WU = V(-1, 0, 0); p.HR = V(0.25f, 0.83f + 0.004f * a, 0.26f); p.ER = V(-0.5f, -0.2f, 1); return Solve(p); });
         Add("sneak", 24, 1, t => { var p = Gang(t, 3); p.W = V(0.35f, 0.83f + 0.01f * MathF.Cos(t * 2 * T), 0.10f + 0.015f * MathF.Sin(t * T)); p.WD = V(0.85f, 0.08f, -0.38f); return Solve(p); });
-        Add("aim", 1, 1, _ => Solve(new P0 { FL = V(0.24f, 0.07f, -0.10f), FR = V(-0.20f, 0.07f, 0.14f), Pel = V(-0.02f, 0.9f, 0), CB = RY(-32) * RZ(-4), HB = RX(8), W = V(0.29f, 1.415f, 0.11f), WD = Vector3.Right, EL = V(0, -1, -0.15f), ER = V(-0.2f, -0.5f, 1) }));
+        Add("aim", 1, 1, _ => Solve(Ziel()));
         // ---- Kammerstengel: Waffe etwas senken, hoch, zurück, vor, verriegeln, wieder in den Anschlag
         P0 Bolt(P0 p, float t) { float dip = MathF.Sin(Math.Min(1, t * 1.15f) * Mathf.Pi); p.W += V(-0.015f, -0.045f * dip, 0.015f * dip); p.WD = V(1, 0.10f * dip, -0.05f * dip); p.HB = p.HB * RZ(-4 * dip); var g = V(-0.02f, -0.045f, 0); var h = Key(t, (0, g), (0.16f, V(0.05f, 0.035f, 0.055f)), (0.28f, V(0.045f, 0.075f, 0.03f)), (0.46f, V(-0.085f, 0.075f, 0.03f)), (0.62f, V(0.045f, 0.075f, 0.03f)), (0.74f, V(0.05f, 0.030f, 0.055f)), (0.92f, g), (1, g)); p.HR = p.W + h; return p; }
-        Add("aimB", 14, 1.03f, t => Solve(Bolt(new P0 { FL = V(0.24f, 0.07f, -0.10f), FR = V(-0.20f, 0.07f, 0.14f), Pel = V(-0.02f, 0.9f, 0), CB = RY(-32) * RZ(-4), HB = RX(8), W = V(0.29f, 1.415f, 0.11f), WD = Vector3.Right, EL = V(0, -1, -0.15f), ER = V(-0.2f, -0.5f, 1) }, t)));
-        Add("kneelaimB", 14, 1.03f, t => { var p = Kneel(); p.CB = RY(-25) * RZ(-6); p.HB = RX(8); p.W = V(0.31f, 1.0f, 0.10f); p.WD = Vector3.Right; p.ER = V(-0.2f, -0.5f, 1); p.EL = V(0, -1, -0.1f); return Solve(Bolt(p, t)); });
+        Add("aimB", 14, 1.03f, t => Solve(Bolt(Ziel(), t)));
+        Add("kneelaimB", 14, 1.03f, t => { return Solve(Bolt(KnieZiel(), t)); });
         Add("proneaimB", 14, 1.03f, t => Solve(Bolt(Prone(), t)));
         // Maschinenpistole im Vorgehen: Schritt wie geduckt, Waffe an der Schulter
-        Add("aimwalk", 24, 1, t => { var p = Gang(t, 3); p.Pel.Y += 0.10f; p.CB = RY(-24 - 4 * MathF.Cos(t * T)) * RZ(-22); p.HB = RX(6) * RZ(6); p.W = V(0.36f, 1.17f + 0.008f * MathF.Cos(t * 2 * T), 0.10f); p.WD = Vector3.Right; p.EL = V(0, -1, -0.2f); p.ER = V(-0.3f, -0.6f, 1); return Solve(p); });
+        Add("aimwalk", 24, 1, t => { var p = Gang(t, 3); p.Pel.Y += 0.10f; p.CB = RY(-24 - 4 * MathF.Cos(t * T)) * RZ(-20); p.HB = RX(13) * RZ(6); p.W = V(0.44f, 1.315f + 0.008f * MathF.Cos(t * 2 * T), 0.10f); p.WD = Vector3.Right; p.EL = V(0, -1, -0.2f); p.ER = V(-0.3f, -0.6f, 1); return Solve(p); });
         Add("kneel", 8, 5, t => { var p = Kneel(); p.W = V(0.24f, 0.74f, 0.10f); p.WD = V(0.8f, 0.28f, -0.35f); p.HB = RY(3 * MathF.Sin(t * T)); return Solve(p); });
-        Add("kneelaim", 1, 1, _ => { var p = Kneel(); p.CB = RY(-25) * RZ(-6); p.HB = RX(8); p.W = V(0.31f, 1.0f, 0.10f); p.WD = Vector3.Right; p.ER = V(-0.2f, -0.5f, 1); p.EL = V(0, -1, -0.1f); return Solve(p); });
+        Add("kneelaim", 1, 1, _ => { return Solve(KnieZiel()); });
         Add("prone", 6, 6, t => { var p = Prone(); p.W = V(0.46f, 0.17f, 0.05f); p.WD = V(1, 0.03f, -0.25f); p.HB = RY(4 * MathF.Sin(t * T)); return Solve(p); });
         Add("proneaim", 1, 1, _ => Solve(Prone()));
         Add("proneaimS", 1, 1, _ => { var p = Prone(); p.Pel = V(-0.38f, -0.02f, 0); p.PB = RZ(-62); p.CB = RZ(-58); p.HB = RZ(-4); p.FL = V(-1.12f, -0.42f, -0.24f); p.FR = V(-1.12f, -0.42f, 0.22f); p.W = V(0.30f, 0.34f, 0.09f); return Solve(p); });
@@ -167,9 +177,13 @@ public partial class ManRig : Rig
             p.FR = Key(t, (0, V(-0.04f, 0.07f, 0.11f)), (0.24f, V(0.05f, 0.09f, 0.12f)), (0.44f, V(0.30f, 0.52f, 0.18f)), (0.62f, V(0.26f, 0.20f, 0.20f)), (0.80f, V(0.28f, 0.07f, 0.15f)), (1, V(-0.02f, 0.07f, 0.11f))); p.FL = Key(t, (0, V(0.05f, 0.07f, -0.11f)), (0.24f, V(-0.08f, 0.10f, -0.12f)), (0.44f, V(-0.12f, 0.02f, -0.13f)), (0.62f, V(-0.42f, -0.12f, -0.15f)), (0.80f, V(-0.46f, 0.08f, -0.14f)), (1, V(0.05f, 0.07f, -0.11f))); p.KL = V(1, -0.2f, -0.3f); p.KR = V(1, 0.4f, 0.5f);
             var lip = Key(t, (0, V(0.22f, 0.98f, 0)), (0.18f, V(0.40f, 1.34f, 0)), (0.42f, V(0.36f, 0.98f, 0)), (0.62f, V(0.38f, 0.12f, 0)), (0.78f, V(0.38f, 0.10f, 0)), (0.94f, V(0.20f, 0.95f, 0))); p.HL = lip + V(0, 0, -0.24f); p.HR = lip + V(0, 0, 0.22f); p.EL = V(-0.7f, 0.1f, -1); p.ER = V(-0.7f, 0.1f, 1); var ch = p.Pel + p.CB * V(-0.24f, 0.18f, -0.10f); p.W = ch; p.WD = p.CB * V(-0.1f, 1, 0.42f); p.WU = p.CB * V(-1, 0, 0); return Solve(p); });
     }
-    static P0 Stand(float t) { var p = new P0(); p.Pel.Y += 0.004f * MathF.Sin(t * T); p.W.Y += 0.006f * MathF.Sin(t * T); return p; }
+    /// <summary>steht auf dem rechten Bein, das linke locker vorn; Schultern leicht vorgezogen, atmet</summary>
+    static P0 Stand(float t) { float a = MathF.Sin(t * T); return new P0 { Pel = V(-0.01f, 0.914f + 0.003f * a, 0.024f), PB = RX(-3) * RZ(-3), CB = RX(3.5f) * RY(-5) * RZ(-7 + 0.8f * a), HB = RY(4) * RZ(3), FL = V(0.10f, 0.07f, -0.145f), FR = V(-0.05f, 0.07f, 0.135f), KL = V(1, 0, -0.32f), KR = V(1, 0, 0.22f), W = V(0.19f, 1.075f + 0.006f * a, 0.11f) }; }
+    /// <summary>stehend im Anschlag: Oberkörper in den Schuss gelegt, Wange am Kolben, Auge hinter dem Visier</summary>
+    static P0 Ziel() => new() { FL = V(0.27f, 0.07f, -0.12f), FR = V(-0.22f, 0.07f, 0.15f), KL = V(1, 0, -0.1f), KR = V(1, 0, 0.45f), Pel = V(0.02f, 0.878f, 0), PB = RY(-14) * RZ(-5), CB = RY(-34) * RZ(-11), HB = RY(-3) * RX(15) * RZ(-9), W = V(0.37f, 1.468f, 0.085f), WD = Vector3.Right, EL = V(0, -1, -0.15f), ER = V(-0.2f, -0.75f, 1) };
+    static P0 KnieZiel() { var p = Kneel(); p.CB = RY(-27) * RZ(-12); p.HB = RY(-3) * RX(15) * RZ(-7); p.W = V(0.35f, 1.052f, 0.085f); p.WD = Vector3.Right; p.ER = V(-0.2f, -0.75f, 1); p.EL = V(0, -1, -0.1f); return p; }
     static P0 Kneel() => new() { Pel = V(-0.08f, 0.47f, 0), CB = RZ(-8), FL = V(0.32f, 0.07f, -0.13f), FR = V(-0.44f, 0.08f, 0.13f), KL = V(0.5f, 1, -0.1f), KR = V(0.8f, -0.6f, 0.1f) };
-    static P0 Prone() => new() { Pel = V(-0.40f, 0.13f, 0), PB = RZ(-86), CB = RZ(-73), HB = RZ(-6), FL = V(-1.22f, 0.07f, -0.26f), FR = V(-1.22f, 0.07f, 0.22f), KL = V(0, -0.3f, -1), KR = V(0, -0.3f, 1), W = V(0.33f, 0.30f, 0.09f), WD = Vector3.Right, EL = V(0, -1, -0.5f), ER = V(-0.2f, -1, 0.8f) };
+    static P0 Prone() => new() { Pel = V(-0.40f, 0.13f, 0), PB = RZ(-86), CB = RZ(-73), HB = RZ(-6), FL = V(-1.22f, 0.07f, -0.26f), FR = V(-1.22f, 0.07f, 0.22f), KL = V(0, -0.3f, -1), KR = V(0, -0.3f, 1), W = V(0.34f, 0.315f, 0.085f), WD = Vector3.Right, EL = V(0, -1, -0.5f), ER = V(-0.2f, -1, 0.8f) };
 
 }
 
