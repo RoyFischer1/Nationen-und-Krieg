@@ -507,3 +507,11 @@ Nachträge: Bäume, deren Stamm im Grundriss eines Hauses läge, fallen weg (Pol
 ## 0.50
 - **Preise neu** (`tools/fahrzeuge/preise.py`, **neuer letzter Schritt der Datenkette**): vollständige Liste aller Kaufpreise («preis», 3D-Fassung). Fahrzeuge, Geschütze rund 15 bis 20 Prozent, Infanterie rund 8 Prozent billiger. Gleicher Panzer kostet in jedem Land gleich viel, die bessere Ausführung mehr. «cost» gilt nur für den 2D-Prototyp: Die Senkungen aus 0.48 bei 90/53, PaK 40, SiS-3, Sechspfünder und Bazooka standen nur dort und wirkten im Spiel erst ab 0.50.
 - Nachschub DE–US 1942 1.60.
+
+## 0.51
+- **Geschütze neu** (`Geschuetzbau.cs`): Baukasten für Räder, Rohr, Wiege, Oberlafette, Schild, Holme, Kreuzlafette, Granatwerfer und MG. Masse weiter aus `vehiclegeo.json`, Bauart je Form aus der Tabelle `bau`. Das Rohr gleitet auf der Wiege, das Zweibein der Granatwerfer folgt der Erhöhung und steht immer auf dem Boden. Schilde werden an den Rädern ausgeschnitten. Munition und Hülsen (`Deko`) nur in Feuerstellung (`Beiwerk`).
+- **Rechnen im Hintergrund:** `GunModel.Bereit` baut die Netze auf einem Nebenfaden, der Hauptfaden füllt sie nur noch. `MeshKit.Lack` gilt deshalb je Faden. `dust_base` im Fahrzeugshader: Höhe des Teils, damit Rohre nicht wie Räder verstauben.
+- **Versorgung für alle gleich:** Anfang 860, 25 je Minute Grundzufluss, 50 je Minute und Ort, 23 Mann je Minute. Die Zuschläge der linken Seite (DE +24 bis +76 %, IT +45 bis +75 %, ohne Fluss etwas weniger) sind gestrichen; `Armies.Supply` und `Dry` gibt es nicht mehr. Unterschiede zwischen den Armeen nur noch über Einheiten, Preise und Zahl der Männer.
+- **Preise:** Semovente 75/18 118; Cannone da 90/53 159, Autocannone 90/53 163, Semovente 90/53 179.
+- **Katjuscha:** unbegrenzte Munition, 180 s Nachladen je Salve; Anzeige im Einheitenfeld.
+- **Prüfung:** `FIG=k` (`ID=`, `ZU=1` für Transport) zeigt Geschütze einzeln von vorn und hinten.

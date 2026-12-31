@@ -195,7 +195,7 @@ public class MeshKit
         var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max); arr[(int)Mesh.ArrayType.Vertex] = V.ToArray(); arr[(int)Mesh.ArrayType.Normal] = N.ToArray(); arr[(int)Mesh.ArrayType.Color] = C.ToArray(); arr[(int)Mesh.ArrayType.TexUV] = U.ToArray(); arr[(int)Mesh.ArrayType.Index] = ix; var m = new ArrayMesh(); m.Flaeche(arr); m.SurfaceSetMaterial(0, mat); return Zweite(m);
     }
     /// <summary>gesetzt, solange ein lackiertes Gerät gebaut wird: Flächen in diesem Ton gelten als Lack und nehmen den Tarnanstrich an</summary>
-    public static Color? Lack;
+    [ThreadStatic] public static Color? Lack;
     /// <summary>Umgebungsschatten in die Eckfarben rechnen: von jeder Ecke Strahlen in den Raum davor, geprüft gegen ein Raster der eigenen Flächen. weit = Reichweite in m, tief = dunkelster Wert</summary>
     public void Verschatten(float zelle, float weit, float tief)
     {
@@ -203,6 +203,13 @@ public class MeshKit
         for (int i = 0; i + 2 < v.Count; i += 3) { var a = v[i]; var b = v[i + 1] - a; var d = v[i + 2] - a; int m = Math.Max(1, (int)(Math.Max(b.Length(), Math.Max(d.Length(), (d - b).Length())) / (zelle * 0.8f)) + 1); for (int p = 0; p <= m; p++) for (int q = 0; q <= m - p; q++) { int j = I(a + b * ((float)p / m) + d * ((float)q / m)); if (j >= 0) g[j] = true; } }
         const int S = 18; var dir = new Vector3[S]; for (int i = 0; i < S; i++) { float r = MathF.Sqrt((i + 0.5f) / S) * 0.96f, w = i * 2.39996f; dir[i] = new Vector3(r * MathF.Cos(w), MathF.Sqrt(1 - r * r), r * MathF.Sin(w)); } var schon = new Dictionary<(Vector3, Vector3), float>(); float schritt = zelle * 0.95f; int n0 = (int)(weit / schritt);
         for (int i = 0; i < v.Count; i++) { var key = (v[i], n[i]); if (!schon.TryGetValue(key, out float f)) { var y = n[i].Normalized(); var x = Math.Abs(y.Y) < 0.9f ? y.Cross(Vector3.Up).Normalized() : y.Cross(Vector3.Right).Normalized(); var z = x.Cross(y); float zu = 0; foreach (var e in dir) { var h = x * e.X + y * e.Y + z * e.Z; var p = v[i] + y * zelle * 1.7f; for (int q = 0; q < n0; q++) { p += h * schritt; int j = I(p); if (j < 0) break; if (g[j]) { zu += 1 - 0.75f * q / n0; break; } } } schon[key] = f = Mathf.Lerp(1, tief, Mathf.Clamp(zu / S * 1.35f, 0, 1)); } var q0 = c[i]; c[i] = new Color(q0.R * f, q0.G * f, q0.B * f, q0.A); }
+    }
+    /// <summary>Rechnet alles vor, was ohne Grafikserver geht (Lackflächen, gemeinsame Ecken), und gibt zurück, was danach ein leeres Netz füllt; darf auf einem Nebenfaden laufen</summary>
+    public Action<ArrayMesh> Vorrechnen(Material mat)
+    {
+        if (Lack is Color la) for (int i = 0; i < c.Count; i++) uv[i] = Tarnung.Uv(c[i], la); var map = new Dictionary<(Vector3, Vector3, Vector2, Color), int>(v.Count / 3); var V = new List<Vector3>(); var N = new List<Vector3>(); var C = new List<Color>(); var U = new List<Vector2>(); var ix = new int[v.Count];
+        for (int i = 0; i < v.Count; i++) { var key = (v[i], n[i], uv[i], c[i]); if (!map.TryGetValue(key, out int q)) { map[key] = q = V.Count; V.Add(v[i]); N.Add(n[i]); C.Add(c[i]); U.Add(uv[i]); } ix[i] = q; } Vector3[] va = V.ToArray(), na = N.ToArray(); var ca = C.ToArray(); var ua = U.ToArray();
+        return m => { if (va.Length == 0) return; var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max); arr[(int)Mesh.ArrayType.Vertex] = va; arr[(int)Mesh.ArrayType.Normal] = na; arr[(int)Mesh.ArrayType.Color] = ca; arr[(int)Mesh.ArrayType.TexUV] = ua; arr[(int)Mesh.ArrayType.Index] = ix; m.Flaeche(arr); m.SurfaceSetMaterial(0, mat); };
     }
     public ArrayMesh Build(Material mat)
     {

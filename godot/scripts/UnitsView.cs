@@ -260,7 +260,7 @@ public partial class UnitsView : Node3D
     static float YawOf(Unit u, float a, float h) { float y = Mathf.Wrap(Lerp(u.PAim, u.Aim, a) - h, -Mathf.Pi, Mathf.Pi), arc = (float)(u.Def.Drive.Arc ?? 0.6); return arc >= 3 ? y : Mathf.Clamp(y, -arc, arc); }
     GunV Gun(Unit u, float a, float sim, float dt)
     {
-        if (!guns.TryGetValue(u.Id, out var v)) { guns[u.Id] = v = new GunV { M = new GunModel(u.Def.Id, u.Def.Model), Odo = u.Odo }; AddChild(v.M); } var m = v.M; bool towed = u.Def.Mobility == "towed"; var p = Pos(u, a); v.Rec = Math.Max(0, v.Rec - dt * (v.Rec > 0.4f ? 2.5f : 0.7f)); float dOdo = (float)(u.Odo - v.Odo); v.Odo = u.Odo;
+        if (!guns.TryGetValue(u.Id, out var v)) { guns[u.Id] = v = new GunV { M = new GunModel(u.Def.Id, u.Def.Model) { Beiwerk = true }, Odo = u.Odo }; AddChild(v.M); } var m = v.M; bool towed = u.Def.Mobility == "towed"; var p = Pos(u, a); v.Rec = Math.Max(0, v.Rec - dt * (v.Rec > 0.4f ? 2.5f : 0.7f)); float dOdo = (float)(u.Odo - v.Odo); v.Odo = u.Odo;
         if (!towed) { bool up = !u.Moving && u.Men.Any(Men.Able); m.Visible = up; if (up) { float am = Lerp(u.PAim, u.Aim, a); v.Yaw = 0; m.Transform = m.Mortar ? Yaw(p, am) : Settle(p.X, p.Z, am, 0.35f, 0.3f); float el = m.Mortar ? Mathf.Clamp((float)u.AimEl, 0.85f, 1.45f) : Mathf.Clamp((float)w.MgTilt(u), -0.15f, 0.25f); if (m.Mortar && u.AimEl < 0.5) el = 1.05f; m.Set(0, el, v.Rec * (m.Mortar ? 0 : 0.05f), 1, 0); } return v; }
         float h = Lerp(u.PH, u.Heading, a); bool lim = u.Limbered; v.Open = Mathf.MoveToward(v.Open, lim || u.Moving || u.Limbering && u.Tow is not { State: TS.Coming } ? 0 : 1, sim * 0.35f); m.Visible = true;
         if (lim) { m.Transform = Settle(p.X, p.Z, h, 0.5f, 0.6f); m.Set(0, 0.03f, 0, 0, dOdo); }

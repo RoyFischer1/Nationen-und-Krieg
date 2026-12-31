@@ -37,7 +37,7 @@ PREIS = {
     # IT art
     'it_75': 58, 'it_100': 73, 'it_149': 97,
     # IT at
-    'it_solo': 17, 'it_47': 34, 'it_ac65': 46, 'it_semo47': 50, 'it_90': 144, 'it_ac90': 148, 'it_semo90': 164,
+    'it_solo': 17, 'it_47': 34, 'it_ac65': 46, 'it_semo47': 50, 'it_90': 159, 'it_ac90': 163, 'it_semo90': 179,
     # IT fuehr
     'it_zug': 17,
     # IT inf
@@ -47,7 +47,7 @@ PREIS = {
     # IT sup
     'it_brixia': 17, 'it_mg': 21, 'it_81': 31, 'it_65': 38, 'it_20': 41, 'it_ac20': 48,
     # IT tank
-    'it_l3': 18, 'it_f3000': 28, 'it_l3s': 28, 'it_l3f': 32, 'it_m11': 52, 'it_l6': 56, 'it_m13': 84, 'it_m14': 92, 'it_semo': 102,
+    'it_l3': 18, 'it_f3000': 28, 'it_l3s': 28, 'it_l3f': 32, 'it_m11': 52, 'it_l6': 56, 'it_m13': 84, 'it_m14': 92, 'it_semo': 118,
     # IT trans
     'it_508': 13, 'it_mlkw': 20, 'it_tl37': 27, 'it_breda': 39,
     # PL art

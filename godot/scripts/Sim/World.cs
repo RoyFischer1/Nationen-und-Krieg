@@ -28,12 +28,12 @@ public partial class World
     public World(long seed, Nation? player, MapOptions map, bool realistic = true)
     {
         Realistic = realistic; Rng = new Rng(seed); Map = map is { Ort: Schauplatz.Nordafrika } && realistic ? GameMap.GenerateDry(seed, map) : map is { Ort: Schauplatz.Ukraine } && realistic ? GameMap.GenerateSteppe(seed, map) : GameMap.Generate(seed, map); if (realistic) { Map.Flow = new GameMapRiver(Map); Map.ClearBanks(); Map.Trees.RemoveAll(t => Map.ImHaus(t.X, t.Y, 1.3)); Map.CutBarriers(); Map.Ordnen(); Map.BaeumeFrei(); Map.Massive(seed); Map.MakeFine(); Map.Furnish(seed); Map.DingeOrdnen(); foreach (var h in Map.Houses) h.Split(); Nav = new Nav(this); foreach (var p in Map.Props) if (Things.Of(p.Kind).Solid && Things.Of(p.Kind).R > 0.5) Nav.AddSolid(p.X, p.Y, p.R * 0.9); } Cover = new CoverGrid(Map); if (realistic) FurnishCover(); Player = player;
-        Sides = Both.Select(n => new SideState { Points = realistic ? (n == Nation.DE ? 810 * PeriodK : 860) : Rules.StartSupply[(int)n], Men = realistic ? MenStart(n) : Rules.StartMen[(int)n], Ai = player != n }).ToArray(); if (Zwei) foreach (var n in Both) { double p0 = S(n).Points; Als(n, 1); S(n).Points = p0; S(n).Men = MenStart(n); Als(n, 0); foreach (int zi in new[] { 3, 4 }) Map.Zones[zi].Base = new Base { Side = zi == 3 ? Nation.DE : Nation.PL, Built = 1 }; }
+        Sides = Both.Select(n => new SideState { Points = realistic ? 860 * (n == Nation.DE ? PeriodK : 1) : Rules.StartSupply[(int)n], Men = realistic ? MenStart(n) : Rules.StartMen[(int)n], Ai = player != n }).ToArray(); if (Zwei) foreach (var n in Both) { double p0 = S(n).Points; Als(n, 1); S(n).Points = p0; S(n).Men = MenStart(n); Als(n, 0); foreach (int zi in new[] { 3, 4 }) Map.Zones[zi].Base = new Base { Side = zi == 3 ? Nation.DE : Nation.PL, Built = 1 }; }
         Map.Zones[0].Base = new Base { Side = Nation.DE, Built = 1 }; Map.Zones[2].Base = new Base { Side = Nation.PL, Built = 1 }; foreach (var z in Map.Zones) RefreshOwner(z); if (Nav != null) foreach (var z in Map.Zones) if (z.Base != null) Nav.AddSolid(z.Site.X, z.Site.Y, 3.8); UpdateFront();
     }
 
-    /// <summary>Nachschub der deutschen Seite: 1940 und 1941 höher, weil die gegnerischen Panzer deutlich stärker gepanzert sind</summary>
-    public double SupplyK = 0; double PeriodK => !Realistic ? 1 : SupplyK > 0 ? SupplyK : Armies.Supply(Map.Opt.Left, Map.Opt.Right, Year) * (Map.Opt.River ? 1 : Armies.Dry(Map.Opt.Left, Map.Opt.Right));
+    /// <summary>Versorgung ist für alle Armeen gleich: gleicher Anfangsbestand, gleicher Grundzufluss, derselbe Betrag je gehaltenem Ort. SupplyK ist nur ein Versuchsregler für Messungen</summary>
+    public double SupplyK = 0; double PeriodK => !Realistic ? 1 : SupplyK > 0 ? SupplyK : 1;
     double MenStart(Nation n) => Army(n).Men(); /// <summary>Armeegrenze: in der 3D-Fassung deutlich mehr Infanterie</summary>
     public double ArmyCap => Realistic ? 230 : Rules.ArmyCap;
     public SideState S(Nation n) => Sides[(int)n]; public Pt Hq(Nation n) => Map.Hq[(int)n + (Zwei ? 2 * Sides[(int)n].K : 0)];
@@ -244,7 +244,7 @@ public partial class World
     public void Step(double dt)
     { By = null;
         if (Phase != "battle") return; Snapshot(); Time += dt;
-        foreach (var s in Both) for (int kk = 0; kk < Kommandeure; kk++) { Als(s, kk); var st = S(s); int towns = Map.Zones.Count(z => z.Owner == s); double pm = (Rules.HqIncome + Rules.TownIncome * towns * (Zwei ? 0.55 : 1)) * (s == Nation.DE ? PeriodK : 1); st.Points += pm / 60 * dt; st.Earned += pm / 60 * dt; st.Income = pm; if (st.Men < (Realistic ? MenStart(s) : Rules.StartMen[(int)s])) st.Men = Math.Min(Realistic ? MenStart(s) : Rules.StartMen[(int)s], st.Men + ((Realistic ? s == Nation.DE ? 21 : 24 : Rules.MenPerMin[(int)s]) + towns) / 60 * dt); Als(s, 0); }
+        foreach (var s in Both) for (int kk = 0; kk < Kommandeure; kk++) { Als(s, kk); var st = S(s); int towns = Map.Zones.Count(z => z.Owner == s); double pm = (Rules.HqIncome + Rules.TownIncome * towns * (Zwei ? 0.55 : 1)) * (s == Nation.DE ? PeriodK : 1); st.Points += pm / 60 * dt; st.Earned += pm / 60 * dt; st.Income = pm; if (st.Men < (Realistic ? MenStart(s) : Rules.StartMen[(int)s])) st.Men = Math.Min(Realistic ? MenStart(s) : Rules.StartMen[(int)s], st.Men + ((Realistic ? 23 : Rules.MenPerMin[(int)s]) + towns) / 60 * dt); Als(s, 0); }
         UpdateTowns(dt); Logistics(dt); UpdateTraining(dt); UpdateBuildings(dt); UpdateFires(dt); UpdateGrenades(); UpdateTransport(dt);
         frontTimer -= dt; if (frontTimer <= 0) { frontTimer = 2; UpdateFront(); }
         if (Realistic) NextWaypoints();

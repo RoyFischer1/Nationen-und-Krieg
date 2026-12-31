@@ -12,6 +12,8 @@ float vn(vec3 p) {
 uniform float dust_height = 1.0;
 uniform float dust = 0.6;
 uniform float low = 1.0;
+// Höhe des Teil-Ursprungs über dem Boden, damit Rohre und Oberteile nicht wie Bodenteile verstauben
+uniform float dust_base = 0.0;
 // Anstrich (siehe Tarnung.cs) und Ruhelage des Teils am Fahrzeug, w = Massstab des Musters
 instance uniform int tarn = 0;
 instance uniform vec4 lage = vec4(0.0, 0.0, 0.0, 1.0);
@@ -59,8 +61,8 @@ void fragment() {
 	vec3 base = grund * (0.84 + 0.32 * n);
 	// senkrechte Laufspuren, ausgeblichene Oberseiten
 	float streak = vn(vec3(lp.x * 26.0, lp.y * 1.6, lp.z * 26.0)); base *= 1.0 - 0.18 * smoothstep(0.55, 0.85, streak) * (1.0 - abs(ln.y)); base = mix(base, base * 1.18 + 0.008, smoothstep(0.5, 1.0, ln.y) * 0.6);
-	float d = clamp(1.0 - lp.y / dust_height, 0.0, 1.0) * dust * low; d = clamp(d * (0.35 + 1.3 * n), 0.0, 0.85);
-	float splash = smoothstep(0.60, 0.74, vn(lp * 15.0) * 0.55 + mid * 0.45) * smoothstep(dust_height * 1.15, dust_height * 0.35, lp.y) * dust * low; d = max(d, splash * 0.8);
+	float d = clamp(1.0 - (lp.y + dust_base) / dust_height, 0.0, 1.0) * dust * low; d = clamp(d * (0.35 + 1.3 * n), 0.0, 0.85);
+	float splash = smoothstep(0.60, 0.74, vn(lp * 15.0) * 0.55 + mid * 0.45) * smoothstep(dust_height * 1.15, dust_height * 0.35, lp.y + dust_base) * dust * low; d = max(d, splash * 0.8);
 	vec3 up = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz; d = max(d, smoothstep(0.7, 1.0, up.y) * 0.26 * smoothstep(0.35, 0.7, n) * dust);
 	ALBEDO = mix(base, mix(vec3(0.165, 0.125, 0.082), vec3(0.385, 0.290, 0.180), wueste) * (0.8 + 0.4 * fine), d);
 	METALLIC = COLOR.a < 0.99 ? 0.55 * (1.0 - d) : 0.0;
