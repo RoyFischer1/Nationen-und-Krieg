@@ -7,6 +7,7 @@ namespace NationenUndKrieg.Sim;
 public static class Rules
 {
     public static readonly double[] StartSupply = { 700, 900 }, StartMen = { 120, 170 }, MenPerMin = { 4, 6 };
+    /** 3D-Fassung: Versorgung je Minute, fest und je gehaltenem Ort */ public const double Grundstock = 50, JeOrt = 25;
     public const double HqIncome = 25, TownIncome = 8, LorryEvery = 50, LorryLoad = 35, ArmyCap = 140, CaptureTime = 8, BuildTime = 60, SiteRadius = 30, BaseLoss = 12, BleedStart = 600, BleedPerBase = 2, HqLoss = 6, ManLoss = 0.06, VehicleLoss = 0.6, MaxTime = 45 * 60, SpotInterval = 0.5, Pinned = 60, Routed = 100, Rallied = 40, Lethality = 1.5;
 }
 

@@ -515,3 +515,7 @@ Nachträge: Bäume, deren Stamm im Grundriss eines Hauses läge, fallen weg (Pol
 - **Preise:** Semovente 75/18 118; Cannone da 90/53 159, Autocannone 90/53 163, Semovente 90/53 179.
 - **Katjuscha:** unbegrenzte Munition, 180 s Nachladen je Salve; Anzeige im Einheitenfeld.
 - **Prüfung:** `FIG=k` (`ID=`, `ZU=1` für Transport) zeigt Geschütze einzeln von vorn und hinten.
+
+## 0.52
+- **Versorgung umgekehrt:** 50 je Minute fest, 25 je Minute und Ort (`Rules.Grundstock`, `JeOrt`, `World.Zufluss`). Wer Orte verliert, fällt weniger schnell zurück. Im 2 gegen 2 zählt ein Ort je Kommandeur weiter 55 %.
+- **Preise:** Semovente 75/18 113, Cannone 90/53 154, Autocannone 90/53 158, Semovente 90/53 174.

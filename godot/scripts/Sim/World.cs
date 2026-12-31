@@ -244,7 +244,7 @@ public partial class World
     public void Step(double dt)
     { By = null;
         if (Phase != "battle") return; Snapshot(); Time += dt;
-        foreach (var s in Both) for (int kk = 0; kk < Kommandeure; kk++) { Als(s, kk); var st = S(s); int towns = Map.Zones.Count(z => z.Owner == s); double pm = (Rules.HqIncome + Rules.TownIncome * towns * (Zwei ? 0.55 : 1)) * (s == Nation.DE ? PeriodK : 1); st.Points += pm / 60 * dt; st.Earned += pm / 60 * dt; st.Income = pm; if (st.Men < (Realistic ? MenStart(s) : Rules.StartMen[(int)s])) st.Men = Math.Min(Realistic ? MenStart(s) : Rules.StartMen[(int)s], st.Men + ((Realistic ? 23 : Rules.MenPerMin[(int)s]) + towns) / 60 * dt); Als(s, 0); }
+        foreach (var s in Both) for (int kk = 0; kk < Kommandeure; kk++) { Als(s, kk); var st = S(s); int towns = Map.Zones.Count(z => z.Owner == s); double pm = (Realistic ? Zufluss(s) : Rules.HqIncome + Rules.TownIncome * towns * (Zwei ? 0.55 : 1)) * (s == Nation.DE ? PeriodK : 1); st.Points += pm / 60 * dt; st.Earned += pm / 60 * dt; st.Income = pm; if (st.Men < (Realistic ? MenStart(s) : Rules.StartMen[(int)s])) st.Men = Math.Min(Realistic ? MenStart(s) : Rules.StartMen[(int)s], st.Men + ((Realistic ? 23 : Rules.MenPerMin[(int)s]) + towns) / 60 * dt); Als(s, 0); }
         UpdateTowns(dt); Logistics(dt); UpdateTraining(dt); UpdateBuildings(dt); UpdateFires(dt); UpdateGrenades(); UpdateTransport(dt);
         frontTimer -= dt; if (frontTimer <= 0) { frontTimer = 2; UpdateFront(); }
         if (Realistic) NextWaypoints();
@@ -309,12 +309,14 @@ public partial class World
         }
     }
     readonly Dictionary<string, double> stocked = new();
-    /// <summary>Nachschub ohne Fahrzeuge: Jeder gehaltene Ort bringt laufend Versorgung und füllt alle 50 s Munition nach. Steht der Feind am Ort, stockt beides</summary>
+    /// <summary>Versorgung je Minute und Kommandeur: fester Grundstock, dazu ein kleinerer Betrag je Ort. Steht der Feind am Ort, stockt dessen Anteil</summary>
+    public double Zufluss(Nation n) => Rules.Grundstock + Rules.JeOrt * Map.Zones.Count(z => z.Owner == n && z.Base is not { Capture: > 0 }) * (Zwei ? 0.55 : 1);
+    /// <summary>Jeder gehaltene Ort füllt alle 50 s die Munition der Truppen in der Nähe nach, ausser der Feind steht am Ort</summary>
     void Flow(double dt)
     {
         foreach (var z in Map.Zones)
         {
-            if (z.Owner is not Nation n || z.Base is { Capture: > 0 }) continue; double p = Rules.LorryLoad / Rules.LorryEvery * dt; for (int kk = 0; kk < Kommandeure; kk++) { Als(n, kk); S(n).Points += p * (Zwei ? 0.55 : 1); S(n).Earned += p * (Zwei ? 0.55 : 1); } Als(n, 0);
+            if (z.Owner is not Nation n || z.Base is { Capture: > 0 }) continue;
             double t = stocked.GetValueOrDefault(z.Id, Rules.LorryEvery * 0.5) - dt; if (t > 0) { stocked[z.Id] = t; continue; } stocked[z.Id] = Rules.LorryEvery;
             foreach (var o in Units) { if (o.Side != n || Hyp(o.X - z.Site.X, o.Y - z.Site.Y) > 200) continue; foreach (var ws in o.Weapons) if (ws.W.Ammo is double am) ws.Ammo = Math.Min(am, ws.Ammo + Math.Ceiling(am / 3)); }
         }
@@ -334,7 +336,7 @@ public partial class World
             u.Dead = true;
         }
     }
-    public double LorryIncome(Nation side) => Map.Zones.Count(z => z.Owner == side) * Rules.LorryLoad * (60 / Rules.LorryEvery);
+    public double LorryIncome(Nation side) => Realistic ? 0 : Map.Zones.Count(z => z.Owner == side) * Rules.LorryLoad * (60 / Rules.LorryEvery);
     void Refill()
     {
         foreach (var u in Units)
