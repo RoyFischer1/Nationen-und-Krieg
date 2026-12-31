@@ -16,7 +16,7 @@ public static class Armies
     {
         (Country.DE, Country.PL, 1940) => 1.35, (Country.DE, Country.PL, 1941) => 1.45, (Country.DE, Country.PL, _) => 1.28,
         (Country.DE, Country.FR, 1941) => 1.4, (Country.DE, Country.FR, _) => 1.46, (Country.DE, Country.UK, 1942) => 1.36, (Country.DE, Country.UK, _) => 1.24, (Country.IT, Country.FR, _) => 1.55, (Country.IT, Country.UK, 1941) => 1.52, (Country.IT, Country.UK, 1942) => 1.75, (Country.IT, Country.US, 1942) => 1.55,
-        (Country.DE, Country.SU, 1941) => 1.70, (Country.DE, Country.SU, 1942) => 1.42, (Country.DE, Country.US, 1942) => 1.44, (Country.DE, Country.SU, _) => 1.76, (Country.DE, Country.US, _) => 1.74, (Country.IT, Country.US, _) => 1.45, (Country.SU, Country.PL, _) => 1.08, _ => 1.6
+        (Country.DE, Country.SU, 1941) => 1.70, (Country.DE, Country.SU, 1942) => 1.42, (Country.DE, Country.US, 1942) => 1.60, (Country.DE, Country.SU, _) => 1.76, (Country.DE, Country.US, _) => 1.74, (Country.IT, Country.US, _) => 1.45, (Country.SU, Country.PL, _) => 1.08, _ => 1.6
     };
     /// <summary>ohne Fluss fehlt der rechten Seite das Hindernis vor der Front; dann bekommt die linke entsprechend weniger</summary>
     public static double Dry(Country l, Country r) => (l, r) switch { (Country.DE, Country.PL) => 0.88, (Country.DE, Country.FR) => 0.88, (Country.DE, Country.UK) => 0.87, (Country.IT, Country.FR) => 0.74, (Country.IT, Country.UK) => 0.70, _ => 0.8 };

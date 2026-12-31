@@ -503,3 +503,7 @@ Nachträge: Bäume, deren Stamm im Grundriss eines Hauses läge, fallen weg (Pol
 - **Zielwahl** (`World.Lohnt`, `Vorrang`): Geschütze und Panzer schiessen auch auf Panzer, deren Front hält, solange die Seite nachgäbe. Unentdeckte gezogene Pak wartet damit bis 45 % der Reichweite. Pak und Panzerjäger ziehen Fahrzeuge vor, ausser Infanterie steht näher als 55 m.
 - **Werte:** Sherman frontal 73 mm, Semovente 75/18 Durchschlag 75 mm. Nachschub DE–UK 1942 1.36.
 - **Prüfung:** `PAKTEST=de_pak36,uk_sherman` in simtest; Teil `mannschaft` mit `CLIPS=runG:0.1:0.17,schnauf`.
+
+## 0.50
+- **Preise neu** (`tools/fahrzeuge/preise.py`, **neuer letzter Schritt der Datenkette**): vollständige Liste aller Kaufpreise («preis», 3D-Fassung). Fahrzeuge, Geschütze rund 15 bis 20 Prozent, Infanterie rund 8 Prozent billiger. Gleicher Panzer kostet in jedem Land gleich viel, die bessere Ausführung mehr. «cost» gilt nur für den 2D-Prototyp: Die Senkungen aus 0.48 bei 90/53, PaK 40, SiS-3, Sechspfünder und Bazooka standen nur dort und wirkten im Spiel erst ab 0.50.
+- Nachschub DE–US 1942 1.60.

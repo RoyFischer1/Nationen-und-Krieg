@@ -13,9 +13,7 @@ RAUS = {'de_pz1', 'de_bef1', 'de_pz2', 'de_pz35t', 'de_pz38t', 'de_pz3e', 'de_pz
 K5L = K('5 cm KwK 39 L/60', 71, 11, .95, 5, 7, 570, .52, 14); K75L = K('7,5 cm KwK 40 L/43', 98, 9.5, 2, 7, 10, 660, .52, 28); STL = dict(K75L, name='7,5 cm StuK 40 L/43', acc=.55); P36 = dict(K('7,62 cm Pak 36(r)', 98, 10.5, 2, 7, 10, 660, .54, 27), art='Gun'); KW36 = K('8,8 cm KwK 36 L/56', 112, 8, 3, 9, 14, 760, .60, 34)
 P6 = lambda n='57 mm Sechspfünder': K(n, 80, 12, .35, 5, 4, 580, .54, 9); M75 = lambda n='75 mm M3': K(n, 70, 9, 2.1, 7, 10, 580, .48, 28); M75E = dict(K('75 mm M2 (Erker)', 60, 8, 2.1, 7, 10, 560, .46, 28), sitz='erker', neu=True)
 BE = lambda n='Besa-MG': MG(n)
-# Preise ab 0.48: die Neuzugänge von 1942 rund 13 Prozent billiger, Semoventen und Autocannoni deutlich; ältere Gegenstücke ziehen etwas nach
-PREIS = dict(de_pgren=34, de_pak40=102, de_marder3=120, de_pz3l=142, de_pz4f2=182, de_stug3f=154, de_tiger=376, su_zis3=80, su_t34m42=196, su_kw1s=242, su_t70=80, su_val=148, su_stuart=104, su_lee=172, us_bazooka=22, us_sherman=198, us_priest=148, uk_6pfd=76, pl_uk_6pfd=76, fr_6pfd=78, uk_grant=176, uk_crusader3=142, pl_uk_crusader=142, uk_churchill3=242, uk_sherman=202, uk_stuart=108, uk_priest=150, fr_crusader=118, fr_carrier=34,
-             it_semo=116, it_semo47=58, it_semo90=190, it_ac65=56, it_ac90=172, it_90=164, su_t34=212, su_kw1=280, us_lee=186)
+# Kaufpreise stehen in preise.py (danach ausführen)
 T = [
  ('de_pgren', 'Panzergrenadiergruppe', 'Panzergren.', 'inf', 42, 42, 36, 10, 'de_schuetzen', 'inf', [gew('Kar98k', 15), dict(lmg('MG 42', 'MG42', 34, 9), mag=50), mp('MP 40', 'MP40', 2)], '', dict(gren=4, ladungen=3, haeufig=.9), 'Ab Juli 1942 heissen die motorisierten Schützen der Panzerdivisionen so. Mit dem neuen MG 42, das doppelt so schnell schiesst wie das MG 34.'),
  ('de_pak40', '7,5 cm PaK 40', 'PaK 40', 'at', 42, 42, 118, 6, 'de_pak36', 'atgun', [pak('7,5 cm PaK 40', 108, 720, 12, 2.0, 7, 10, .6, 26)], 'de_art', dict(modell='de_pak40', tons=1.43, setup=15, stealth=.52, drive=dict(shift=.16, push=.5, towSpeed=6, limber=18, v0=792), haeufig=1.1), 'Antwort auf T-34 und KW: durchschlägt beide auf übliche Entfernung. Schwer, im Schlamm kaum von Hand zu bewegen.'),
@@ -72,7 +70,6 @@ def main():
         if u['id'] in fam: u['familie'] = fam[u['id']]
         if u['id'] == 'fr_carrier': u['look']['kind'] = 'spw'
         if u['id'].endswith('_priest'): u.update(deck=0, uniform=u['id'][:2]); d['drive'][u['id']]['turret'] = 0
-    for u in d['units']: u['cost'] = PREIS.get(u['id'], u['cost'])
     open(F, 'w').write('{"units":[\n' + ',\n'.join(json.dumps(u, ensure_ascii=False) for u in d['units']) + '\n],\n"drive":{\n' + ',\n'.join(json.dumps(k) + ':' + json.dumps(w) for k, w in d['drive'].items()) + '\n}}\n')
     for l in ('DE', 'PL', 'FR', 'UK', 'IT', 'SU', 'US'): print(l, [sum(1 for u in d['units'] if u.get('land', u['nation']) == l and u.get('von', 1939) <= y <= u.get('bis', 1942) and u['category'] != 'log') for y in range(1939, 1943)])
 if __name__ == '__main__': main()
