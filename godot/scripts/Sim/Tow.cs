@@ -96,7 +96,7 @@ public partial class World
         if (t.State == TS.Leaving || t.State == TS.Coming) { DriveTow(u, t, t.Path, Math.Min(t.Truck ? 5.5 : 3, Speed(t.X, t.Y)), dt); if (t.Path.Count == 0 && t.V < 0.2) { if (t.State == TS.Leaving) t.State = TS.Parked; else { double want = u.Heading + Math.PI, d = AngleDiff(want, t.H), tx = u.X - Math.Cos(u.Heading) * (L + t.Rear), ty = u.Y - Math.Sin(u.Heading) * (L + t.Rear); t.H += Clamp(d, -0.7 * dt, 0.7 * dt); double e = Hyp(tx - t.X, ty - t.Y), k = Math.Min(1, 0.9 * dt / Math.Max(e, 1e-3)); t.X += (tx - t.X) * k; t.Y += (ty - t.Y) * k; t.Odo += Math.Min(e, 0.9 * dt); if (Math.Abs(d) < 0.04 && e < 0.1) t.State = TS.Ready; } } }
         if (u.Path.Count == 0)
         {
-            u.Moving = false; u.Pushing = false; u.V = 0; u.Limbering = false; if (t.State is TS.Hooked or TS.Ready or TS.Coming && u.LimberLeft <= (dr.Limber ?? 8) * 0.6) SendAway(u, t); if (u.LimberLeft > 0) { u.LimberLeft = Math.Max(0, u.LimberLeft - dt); return true; }
+            u.Moving = false; u.Pushing = false; u.V = 0; u.Limbering = false; if (t.State is TS.Hooked or TS.Ready or TS.Coming && u.LimberLeft <= (dr.Limber ?? 8) * 0.6 && !(Realistic && u.Men.Any(Steigt))) SendAway(u, t); if (u.LimberLeft > 0) { u.LimberLeft = Math.Max(0, u.LimberLeft - dt); return true; }
             // die Bedienung schwenkt das Geschütz in die befohlene Richtung
             double? face = AimWant(u) == null ? u.Face : null; if (face is double f && Math.Abs(AngleDiff(f, u.Heading)) > 0.03) { double r = Math.Max(dr.Shift ?? 0.1, 0.16) * dt * TrailHands(u); u.Heading += Clamp(AngleDiff(f, u.Heading), -r, r); u.Aim = u.Heading; u.SetupLeft = Math.Max(u.SetupLeft, 2); return true; } u.SetupLeft = Math.Max(0, u.SetupLeft - dt); return true;
         }
@@ -126,7 +126,7 @@ public partial class World
         return true;
     }
     void SendAway(Unit u, Tow t) { var p = ParkSpot(u); t.Path = Nav!.Find(t.Truck ? 2 : 4, t.X, t.Y, p.X, p.Y, u.Id); t.State = TS.Leaving; }
-    void Dismount(Unit u) { int i = 0; foreach (var m in u.Men) if (m.Riding) { m.Riding = false; var t = u.Tow; if (t != null) { double sd = i % 2 == 0 ? 1.7 : -1.7, b = -1.2 - i / 2 * 1.2; m.X = m.PX = t.X + Math.Cos(t.H) * b - Math.Sin(t.H) * sd; m.Y = m.PY = t.Y + Math.Sin(t.H) * b + Math.Cos(t.H) * sd; } m.Lag = 0.2 + i * 0.35; i++; } }
+    void Dismount(Unit u) { if (Realistic && u.Tow != null) { VomZug(u); return; } int i = 0; foreach (var m in u.Men) if (m.Riding) { m.Riding = false; var t = u.Tow; if (t != null) { double sd = i % 2 == 0 ? 1.7 : -1.7, b = -1.2 - i / 2 * 1.2; m.X = m.PX = t.X + Math.Cos(t.H) * b - Math.Sin(t.H) * sd; m.Y = m.PY = t.Y + Math.Sin(t.H) * b + Math.Cos(t.H) * sd; } m.Lag = 0.2 + i * 0.35; i++; } }
     /// <summary>Sitzplatz im Zug: Lastwagen Pritsche; Gespann: Reiter auf den linken Pferden, Rest auf der Protze</summary>
     public (double x, double y, double fwd, double side, bool horse) SeatOf(Tow t, int i)
     {

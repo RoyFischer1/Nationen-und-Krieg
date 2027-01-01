@@ -11,7 +11,7 @@ public enum SS { Ok, Wounded, Stable, Dead, Gone }
 public class Soldier
 {
     /// <summary>Lage im letzten Schritt (die Darstellung blendet dazwischen über) und Zustand der Figur im Bild</summary>
-    public double PX, PY; public object? View; public bool Riding; /** letzter naher Einschlag */ public double Near = -99; public int MountI = -1, Burst, BurstT; public double BurstAt, BurstM, KX, KY;
+    public double PX, PY; public object? View; public bool Riding; /** Fahrzeug, in dem er sitzt oder auf das er gerade steigt (-1 = eigenes Zugmittel), und sein Sitz */ public int Wagen, Platz = -1; /** letzter naher Einschlag */ public double Near = -99; public int MountI = -1, Burst, BurstT; public double BurstAt, BurstM, KX, KY;
     public int Id, Cover = -1, Weapon, Rescue, Dig = -1, Gren, Charge, Hunt, Post = -1; public bool Big; public double X, Y, Face; public SS State; public double Bleed, Cool, LastFired = -99, RescueT;
     /** Nahkampf: Gegner dieses Mannes */ public int NahU, NahM; public double NahD, NahBis = -99; public bool Prone, Moving, Crawl, Kneel, HasFly; public double FlyX, FlyY, FlyT, FlyDur, Daze, Dive, Reload, ThrowAt = -99; public int? Mag; public double? VCool, GCool;
     /** Zielen: Richtung der Waffe, wie weit sie im Anschlag ist (0..1), wie lange sie schon ruhig im Ziel liegt */ public double ZielX, ZielY, EckX, EckY, EckZx, EckZy, EckT, DuckUntil, AimA, Raise, Settle, AimSeen = -99, BoltAt = -99; public bool NextPick = true; public double Pace = 1, Lag, Nerve = 0.5, OffL, OffB, RushUntil, LieUntil, LookAt, Sp, Stam = 1; public double? LookDir; /** Übersteigen eines Hindernisses */ public string ClimbK = ""; public double ClimbT, ClimbDur, ClX0, ClY0, ClX1, ClY1; public bool Climbing => ClimbDur > 0; /** Platz hinter einem Fahrzeug */ public int LeeId, LeeI; /** Haus, in dem er ist; gewählte Tür; Weg im Graben; Schaufel in der Hand */ public int In = -1, Way = -1, WayH = -1; public double WayT, TrX, TrY, TrT, TrOut; public bool Spade;
@@ -183,7 +183,7 @@ public static class Men
             if (s.State == SS.Stable) { s.Prone = true; if (Hyp(s.X - u.X, s.Y - u.Y) > 60) s.State = SS.Gone; continue; }
             if (s.Daze > w.Time || s.Dive > w.Time) { s.Moving = false; s.ClimbDur = 0; continue; }
             if (w.Realistic && t - s.ThrowAt < World.WurfDauer) { s.Moving = false; s.Sp = 0; continue; }
-            if (s.Climbing) { s.ClimbT += dt; double q = Math.Min(1, s.ClimbT / s.ClimbDur); q = s.ClimbK is "jump" or "door" ? q : s.ClimbK == "raus" ? q < 0.35 ? 0 : (q - 0.35) / 0.65 * ((q - 0.35) / 0.65) * (3 - 2 * (q - 0.35) / 0.65) : q * q * (3 - 2 * q); s.X = s.ClX0 + (s.ClX1 - s.ClX0) * q; s.Y = s.ClY0 + (s.ClY1 - s.ClY0) * q; s.Moving = true; s.Prone = s.Kneel = false; if (s.ClimbT >= s.ClimbDur) { s.ClimbDur = 0; s.Sp = s.ClimbK is "jump" or "door" ? Math.Max(s.Sp, 1.2) : 0.8; } continue; }
+            if (s.Climbing) { s.ClimbT += dt; double q = Clamp(s.ClimbT / s.ClimbDur, 0, 1); q = s.ClimbK is "jump" or "door" ? q : s.ClimbK == "raus" ? q < 0.35 ? 0 : (q - 0.35) / 0.65 * ((q - 0.35) / 0.65) * (3 - 2 * (q - 0.35) / 0.65) : q * q * (3 - 2 * q); s.X = s.ClX0 + (s.ClX1 - s.ClX0) * q; s.Y = s.ClY0 + (s.ClY1 - s.ClY0) * q; s.Moving = true; s.Prone = s.Kneel = false; if (s.ClimbT >= s.ClimbDur) { s.ClimbDur = 0; s.Sp = s.ClimbK is "jump" or "door" ? Math.Max(s.Sp, 1.2) : 0.8; if (s.ClimbK == "auf") { s.Riding = true; s.Moving = false; s.Sp = 0; } else if (s.ClimbK == "ab") s.Wagen = 0; } continue; }
             if (w.Realistic && w.Weichen(s, dt)) continue;
             if (w.Realistic && w.NahHalt(u, s)) continue;
             if (s.LeeId > 0) { var lv = w.Get(s.LeeId); if (lv == null || lv.Dead || lv.V > 0.5 || u.Moving || s.Cover >= 0) s.LeeId = 0; }
@@ -241,10 +241,10 @@ public static class Men
             // beschossen: erst hinwerfen, dann weiter; wer mitten im Sprung ist, läuft ihn zu Ende
             if (w.Realistic && !hunt && !crew && mob != "horse" && !routed && lead == null && s.LeeId == 0 && t - s.Near < 0.35 + 1.6 * (1.2 - s.Nerve) && t - s.Near > 0.18 * s.Nerve && !(s.Moving && !s.Lay && t - s.LayT < 1.2 + 3 * s.Nerve) && !(s.Cover >= 0 && !s.Moving && (w.Cover.Points[s.Cover].Kind is "trench" or "house" or "wall" or "hauswand" or "ruin" or "wreck" || Things.Hard(w.Cover.Points[s.Cover].Kind)))) { s.Moving = false; s.Sp = 0; s.Prone = true; s.Kneel = false; if (!u.Moving && s.Cover < 0) s.Face = u.Threat; continue; }
             if (w.Realistic && !s.Riding && mob is not ("horse" or "wheel")) { if (w.DoorWay(u, s, ref tx, ref ty) || !(pinned && s.Lay) && w.TrenchWay(u, s, ref tx, ref ty)) continue; }
-            bool amGeraet = w.Realistic && crew && !u.Moving && s.Post >= 0 && u.Def.Posts.Length > 0; if (w.Realistic && !s.Riding && mob != "horse") { if (!fp && !amGeraet && s.In < 0) w.Zielfrei(s, ref tx, ref ty); if (s.In < 0 && w.Haengt(u, s, ref tx, ref ty)) continue; }
+            bool amGeraet = w.Realistic && crew && !u.Moving && s.Post >= 0 && u.Def.Posts.Length > 0; if (w.Realistic && !s.Riding && mob != "horse") { if (!fp && !amGeraet && s.In < 0) w.Zielfrei(s, ref tx, ref ty); if (s.In < 0 && !u.Einsteigt && w.Haengt(u, s, ref tx, ref ty)) continue; }
             bool umweg = w.Realistic && mob == "towed" && !s.Riding && !u.Limbered && w.UmWagen(u, s, ref tx, ref ty);
             double dx = tx - s.X, dy = ty - s.Y, d = Hyp(dx, dy); s.ZielX = tx; s.ZielY = ty;
-            if (d < (fp || umweg ? 0.16 : w.Realistic && !s.Moving ? 0.7 : 0.4))
+            if (d < (fp || umweg || u.Einsteigt ? 0.16 : w.Realistic && !s.Moving ? 0.7 : 0.4))
             {
                 s.Moving = false; s.Sp = 0; s.Stam = Math.Min(1, s.Stam + 0.05 * dt); string? ck = s.Cover >= 0 ? w.Cover.Points[s.Cover].Kind : null; if (fp) { s.Prone = s.Stance == 0; s.Kneel = s.Stance == 1; s.Face = Math.Atan2(s.TgY - s.Y, s.TgX - s.X); continue; } bool hard = ck is "house" or "wall" or "corner" or "rubble" || w.Realistic && (ck is "trench" or "stack" or "hauswand" or "ruin" or "wreck" || ck != null && Things.Hard(ck) || s.LeeId > 0 || lead != null);
                 if (crew)
@@ -263,7 +263,7 @@ public static class Men
             }
             s.Kneel = false; s.Moving = true; int terr = m.TerrainAt(s.X, s.Y); double spd = (w.Realistic && !s.Riding && (mob == "horse" || mob == "wheel") ? 2.3 : u.Def.Speed) * u.RunK, vv = spd * Math.Max(0.3, GameMap.Speed[0][terr]);
             if (mob is "horse" or "wheel" && (s.Riding || !w.Realistic)) vv = spd * Math.Max(0.2, GameMap.Speed[u.Def.Mob][terr]);
-            s.Crawl = pinned && !crew && mob == "foot"; if (pinned) vv *= s.Crawl ? 0.3 : 0.4; vv *= s.Pace;
+            s.Crawl = pinned && !crew && mob == "foot"; if (pinned) vv *= s.Crawl ? 0.3 : 0.4; vv *= s.Pace; if (u.Einsteigt && !pinned) vv *= 1.55;
             if (lead != null && u.Moving) vv *= d > 4 ? 1.9 : d > 1.2 ? 1.35 : 1;
             if (d > 25 && !s.Crawl) vv *= 1.5; else if (underFire && u.Moving && d > 6 && !s.Crawl) vv *= 1.3;
             s.Prone = (pinned && !u.Moving) || s.Crawl; vv *= 0.62 + 0.38 * s.Stam; bool run = vv > u.Def.Speed * 1.15 && mob == "foot"; s.Stam = Math.Max(0, Math.Min(1, s.Stam + (run ? -0.07 : 0.015) * dt));

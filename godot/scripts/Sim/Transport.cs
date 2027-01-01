@@ -35,16 +35,17 @@ public partial class World
         for (int i = Units.Count - 1; i >= 0; i--)
         {
             if (i >= Units.Count) continue; var u = Units[i]; if (u.Unloading && u.V < 0.25) { Unload(u, false); continue; } foreach (var q in u.Load) { q.X = q.PX = u.X; q.Y = q.PY = u.Y; q.Heading = q.PH = u.Heading; q.Supp = Math.Max(0, q.Supp - 5 * dt); }
-            if (u.MountId == 0) continue; var c = Get(u.MountId); if (c == null || c.Dead || u.Dead || CannotMount(u, c) != null || u.Order is OT.Move or OT.Attack or OT.Fire) { u.MountId = 0; continue; }
+            if (u.MountId == 0) { u.Einsteigt = false; continue; } var c = Get(u.MountId); if (c == null || c.Dead || u.Dead || CannotMount(u, c) != null || u.Order is OT.Move or OT.Attack or OT.Fire) { if (c is { Dead: false }) Aussteigen(u, c); u.MountId = 0; u.Einsteigt = false; continue; }
             bool gun = u.Def.Mobility == "towed"; double d = Hyp(c.X - u.X, c.Y - u.Y), reach = gun ? 13 : 8 + (c.Def.Look.Len ?? 4) / 2; if (gun ? d <= reach : d < 45) c.HaltUntil = Math.Max(c.HaltUntil, Time + 0.4);
             if (gun && c.Path.Count == 0 && c.V < 0.2 && d > reach) { if (Time - c.MountAt > 4) { c.MountAt = Time; OrderMove(new[] { c }, u.X - Math.Cos(u.Heading) * 9, u.Y - Math.Sin(u.Heading) * 9); } continue; }
-            if (d > reach) { u.MountT = 0; if (!gun && Time - u.MountAt > 1.5) { u.MountAt = Time; if (u.Path.Count == 0 || Hyp(u.Path[^1].X - c.X, u.Path[^1].Y - c.Y) > 6) { SetPath(u, c.X - Math.Cos(c.Heading) * 3.5, c.Y - Math.Sin(c.Heading) * 3.5); u.Order = OT.None; } } continue; }
-            u.Path = new(); if (c.V > 0.3) continue; u.MountT += dt; if (u.MountT < (gun ? 7 : 2.5)) continue; Stow(u, c);
+            if (d > reach && !u.Einsteigt) { u.MountT = 0; if (!gun && Time - u.MountAt > 1.5) { u.MountAt = Time; if (u.Path.Count == 0 || Hyp(u.Path[^1].X - c.X, u.Path[^1].Y - c.Y) > 6) { SetPath(u, c.X - Math.Cos(c.Heading) * 3.5, c.Y - Math.Sin(c.Heading) * 3.5); u.Order = OT.None; } } continue; }
+            u.Path = new(); if (c.V > 0.3) continue; u.MountT += dt; u.Einsteigt = u.MountT > (gun ? 3.5 : 0.2); if (u.MountT < (gun ? 7 : 0.5) || !AlleDrin(u, c)) continue; Stow(u, c);
         }
     }
     void Stow(Unit u, Unit c)
     {
-        u.MountId = 0; u.Path = new(); u.Moving = false; u.V = 0; u.FollowId = 0; u.Limbered = u.Limbering = u.Pushing = false; foreach (var s in u.Men) { Men.Free(this, s); s.Moving = false; } Units.Remove(u); byId.Remove(u.Id); c.Load.Add(u);
+        foreach (var s in u.Men) if (Men.Able(s) && s.Wagen != c.Id) { s.Platz = FreierPlatz(c); s.Wagen = c.Id; }
+        foreach (var s in u.Men) { s.Riding = Men.Able(s); s.ClimbDur = 0; } u.Einsteigt = false; u.MountId = 0; u.Path = new(); u.Moving = false; u.V = 0; u.FollowId = 0; u.Limbered = u.Limbering = u.Pushing = false; foreach (var s in u.Men) { Men.Free(this, s); s.Moving = false; } Units.Remove(u); byId.Remove(u.Id); c.Load.Add(u);
         if (c.Side == Player) Log(u.Def.Mobility == "towed" ? $"{u.Def.Short} hängt an: {c.Def.Short}" : $"{u.Def.Short} aufgesessen: {c.Def.Short}", c.Side);
     }
     /// <summary>absitzen hinter dem Fahrzeug, bei Beschuss von vorn also gedeckt</summary>
@@ -53,7 +54,7 @@ public partial class World
         c.Unloading = false; int k = 0; double len = (c.Def.Look.Len ?? 4.5) / 2; foreach (var u in c.Load.ToList())
         {
             bool gun = u.Def.Mobility == "towed"; double back = gun ? len + 5 : len + 3.5 + k * 3, x = c.X, y = c.Y; for (int t = 0; t < 8; t++) { double a = c.Heading + Math.PI + (t % 2 == 0 ? 1 : -1) * ((t + 1) / 2) * 0.7; x = c.X + Math.Cos(a) * back; y = c.Y + Math.Sin(a) * back; if (x > 4 && y > 4 && x < Map.Width - 4 && y < Map.Height - 4 && GameMap.Speed[0][Map.TerrainAt(x, y)] > 0 && Collide.HousesNear(Map, x, y, 2).All(h => Collide.HouseGap(Map.Houses[h], x, y, 1).g > 0)) break; }
-            u.X = u.PX = x; u.Y = u.PY = y; u.Heading = u.PH = u.Threat = u.Aim = u.PAim = c.Heading; u.Face = c.Heading; u.V = 0; u.Path = new(); u.Order = OT.None; u.SetupLeft = u.Def.Setup; Units.Add(u); byId[u.Id] = u; Men.Place(this, u); foreach (var s in u.Men) { s.PX = s.X; s.PY = s.Y; s.Riding = false; s.Prone = false; }
+            u.X = u.PX = x; u.Y = u.PY = y; u.Heading = u.PH = u.Threat = u.Aim = u.PAim = c.Heading; u.Face = c.Heading; u.V = 0; u.Path = new(); u.Order = OT.None; u.SetupLeft = u.Def.Setup; Units.Add(u); byId[u.Id] = u; Men.Place(this, u); foreach (var s in u.Men) { s.PX = s.X; s.PY = s.Y; s.Riding = false; s.Prone = false; if (wrecked) s.Wagen = 0; else if (s.Wagen == c.Id) s.Riding = true; } if (!wrecked) Aussteigen(u, c);
             if (u.Tow != null) { u.Limbered = false; u.LimberLeft = 0; ParkTow(u); } if (wrecked) { u.Supp = 65; foreach (var s in u.Men.ToList()) if (Men.Able(s) && Rng.Next() < (c.Def.ArmorFront > 2 ? 0.3 : 0.4)) Casualty(u, s); } k++;
         }
         if (c.Load.Count > 0 && c.Side == Player && !wrecked) Log($"{c.Def.Short}: abgesessen.", c.Side); c.Load.Clear();

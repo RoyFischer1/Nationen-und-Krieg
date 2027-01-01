@@ -527,3 +527,12 @@ Nachträge: Bäume, deren Stamm im Grundriss eines Hauses läge, fallen weg (Pol
 - **Am Boden bleibt liegen, was am Boden liegt:** Munition und Hülsen (`GunModel.Ablage`), Bodenplatte der Granatwerfer und Dreibein der MG (`GunV.Fuss`) drehen sich nicht mit. Das MG setzt sein Dreibein erst ab 23 Grad Schwenk um.
 - **Kotflügel** der erzeugten Lastwagen (`Truck.cs`) enden unter dem Ladeboden.
 - **Prüfung:** `ZUGTEST=alle` in simtest misst, wie lange jemand im Zugmittel steht (Soll unter 1 s); `NUR=schlepper` und `NUR=schwenk` (`ID=`); Galerie `FIG=l` zeigt Ladeflächen von oben.
+
+## 0.54
+- **Ein- und Aussteigen** (`Sim/Einsteigen.cs`, `Einstieg.cs`, Haltungen `aufsitz`/`absitz` in `Rig.cs`): Jeder Mann geht an die Klappe (Lastwagen, `Heckklappe`) oder an die Bordwand, wartet am Tritt (`Unit.Tritt`) und steigt auf genau den Sitz (`Soldier.Platz`), auf dem er mitfährt. Beim Absitzen springt einer nach dem anderen ab (`ClimbT` beginnt negativ = Wartezeit). `Soldier.Wagen` = Fahrzeug, -1 = eigenes Zugmittel. Solange jemand klettert, steht das Fahrzeug (`HaltUntil`). Wird der Befehl abgebrochen, steigen die Aufgesessenen wieder aus. Abschuss: weiterhin alle sofort draussen.
+- **Fusswege um Häuser:** `World.Umweg` sucht über die Hausecken den kürzesten Weg und hält ihn 2,5 s, statt an der Wand abzubiegen. `LooseSlot` rückt die Reihe schon vor dem Haus zusammen. Wandabstand der Männer fest 0,5 m (`Collide`). Entgegenkommende weichen beide nach rechts aus. Messung: `HAUSTEST=30 simtest play 1 10`.
+- **Rückwärts:** nur bis 22 m oder auf Befehl, höchstens `RueckMax` = 32 m am Stück, dann wendet der Fahrer. Messung: `FAHRTEST=25`.
+- **Haubitzen:** `takt` in den Einheitendaten (Tabelle `TAKT` in `preise.py`) = Schuss je Minute bei unbegrenzter Munition, nur 3D. `rof`/`ammo` gelten weiter für die 2D-Fassung. Messung: `HAUBTEST=id,id`.
+- **Lastwagen** (`Lastwagen.cs`): Renault, Bedford, Fiat 626, ZiS-5, GAZ-AA und GMC aus einem Baukasten, Masse in der Tabelle `Arten`; ersetzt die .mdl-Dateien. Hinterkante und Kupplung müssen zu `Zugmittel.Masse` passen. `Zubehoer.cs` schnallt Kanister, Schanzzeug, Planen und Gepäck an die Geländewagen.
+- **Glas** erkennt der Fahrzeugshader an der bläulichen Grundfarbe mit Metallanteil: glatt, ohne Blechunruhe.
+- **Waffen ohne Bedienung:** verladene Waffen hinterlassen nichts, verwaiste kippen um und verschwinden nach 25 s (gezogene Geschütze 150 s). Auswahlrahmen folgt dem Boden.

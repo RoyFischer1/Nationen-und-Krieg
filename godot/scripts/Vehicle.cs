@@ -15,7 +15,7 @@ namespace NationenUndKrieg;
 public partial class VehiclePlan
 {
     public class Part { public int Parent; /* 0 fest, 1 Aufbau, 2 Turm, 3 Kanone, 4 Rad, 5 zweiter Turm, 6 dessen Waffe */ public Mesh Mesh = null!; public Vector3 Pos; public float R; public int Side; public bool Steer; }
-    public readonly List<Part> Parts = new(); public Vector3 TurretPos, GunPos, Hatch, Turret2Pos, Gun2Pos, Muzzle; public Vector3? Muzzle2, Hook; public bool TwinFree, HasTurret, Tracked, OpenTop, Ring, Twin, Cab; public float GunHeight, MuzzleX, HalfTrack, Half = 2.9f, Wide = 1.4f, Rear = -3; public readonly List<Vector2> Loop = new(); public float LoopLen; public int Links; public Mesh? Link;
+    public readonly List<Part> Parts = new(); public Vector3 TurretPos, GunPos, Hatch, Turret2Pos, Gun2Pos, Muzzle; public Vector3? Muzzle2, Hook; public bool TwinFree, HasTurret, Tracked, OpenTop, Ring, Twin, Cab; /** Höhe der Bordwand über dem Boden der Pritsche, 0 = unbekannt */ public float Bord; public float GunHeight, MuzzleX, HalfTrack, Half = 2.9f, Wide = 1.4f, Rear = -3; public readonly List<Vector2> Loop = new(); public float LoopLen; public int Links; public Mesh? Link;
     /// <summary>Sitzplätze: Lage und Blickrichtung (0 = nach vorn); der erste gehört dem Fahrer</summary>
     public readonly List<(Vector3 p, float yaw)> Seats = new();
     /// <summary>einzelne Maschinengewehre: Träger (1 Wanne, 2 Turm, 3 Kanone), Drehpunkt, Länge, Grundrichtung; dazu Luke: Lage, Halbmesser, Art</summary>
@@ -33,7 +33,7 @@ public partial class VehiclePlan
     {
         bool v6 = id.StartsWith("v6_"); if (v6) id = id[3..]; this.id = id; german = id.StartsWith("de_"); { var (r, g, b) = Sim.Armies.Paint(id); Paint = Grey = new(r, g, b); } var file = "res://data/modelle/" + id + ".mdl";
         if (v6 && Fleet41()) return;
-        if (Godot.FileAccess.FileExists(file)) Load(file); else { MeshKit.Lack = Paint; Truck(Geo(id), Ground.Mat(1.15f, 0.6f), Ground.Mat(6f, 0.42f), id.EndsWith("_offen")); MeshKit.Lack = null; }
+        if (Lastwagen(id)) { MeshKit.Lack = Paint; Lkw(Arten[id.Replace("_offen", "")], Ground.Mat(1.15f, 0.6f), Ground.Mat(6f, 0.42f), id.EndsWith("_offen") || id == "su_gaz"); MeshKit.Lack = null; } else if (Godot.FileAccess.FileExists(file)) { Load(file); MeshKit.Lack = Paint; Zubehoer(); MeshKit.Lack = null; } else { MeshKit.Lack = Paint; Truck(Geo(id), Ground.Mat(1.15f, 0.6f), Ground.Mat(6f, 0.42f), id.EndsWith("_offen")); MeshKit.Lack = null; }
     }
 
     /// <summary>gepacktes Modell: Kopf als JSON, danach je Netz Lage (16 Bit), Normale, Farbe und Dreiecke; x vorn, y rechts, z oben</summary>

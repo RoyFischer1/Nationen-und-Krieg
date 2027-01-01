@@ -100,7 +100,7 @@ public partial class UnitsView : Node3D
     {
         var f = (Fig?)s.View; if (f == null) { var r = new Random(s.Id * 7919); s.View = f = new Fig { Tint = (float)r.NextDouble(), Phase = (float)r.NextDouble(), Face = (float)s.Face }; }
         double T = w.Time; float x = (float)(s.PX + (s.X - s.PX) * a), z = (float)(s.PY + (s.Y - s.PY) * a); if (!f.Init && s.PX == 0) { x = (float)s.X; z = (float)s.Y; } f.Init = true; float mv = sim > 0 ? (float)M.Hyp(s.X - s.PX, s.Y - s.PY) * 20 : 0; string mob = u.Def.Mobility; bool tanker = u.Def.Category == "log"; string kit = KitOf(u.Def, w.Year, i), kind = u.Def.Look.Kind;
-        float face = (float)s.Face, want0 = 0, wantO = 0; string clip; float sp = mv; int cover = s.Cover; string ck = cover >= 0 ? w.Cover.Points[cover].Kind : ""; float lower = 0; if (s.Riding && u.Tow != null) { Seat(u, s, f); return; } bool crewGun = gun != null && !u.Moving && !u.Limbered && !(u.Limbering && u.Tow is { State: TS.Ready } && (s.Post > 0 || u.LimberLeft <= 1.5)) && s.Post >= 0 && u.Def.Posts.Length > 0 && s.State == SS.Ok && s.Rescue == 0 && !(s.Daze > T || s.Dive > T) && !s.Spade && s.Dig < 0 && s.WeichBis <= T && World.AmRohr(u.Def.Posts[Math.Min(s.Post, u.Def.Posts.Length - 1)].Role);
+        float face = (float)s.Face, want0 = 0, wantO = 0; string clip; float sp = mv; int cover = s.Cover; string ck = cover >= 0 ? w.Cover.Points[cover].Kind : ""; float lower = 0; if (s.Wagen != 0 && Einsteiger(u, s, i, a)) return; if (s.Riding && u.Tow != null) { Seat(u, s, f); return; } bool crewGun = gun != null && !u.Moving && !u.Limbered && !(u.Limbering && u.Tow is { State: TS.Ready } && (s.Post > 0 || u.LimberLeft <= 1.5)) && s.Post >= 0 && u.Def.Posts.Length > 0 && s.State == SS.Ok && s.Rescue == 0 && !(s.Daze > T || s.Dive > T) && !s.Spade && s.Dig < 0 && s.WeichBis <= T && World.AmRohr(u.Def.Posts[Math.Min(s.Post, u.Def.Posts.Length - 1)].Role);
         if (s.Climbing && s.ClimbK is "rein" or "raus" && s.State == SS.Ok)
         {
             // Höhe folgt der Bewegung an der Wand, nicht dem Boden darunter
@@ -185,7 +185,7 @@ public partial class UnitsView : Node3D
     /// <summary>Aufgesessene Geschützbedienung: Bänke auf der Pritsche, Protzkasten oder Zugpferd</summary>
     void Seat(Unit u, Soldier s, Fig f)
     {
-        if (!tows.TryGetValue(u.Id, out var v)) return; int k = 0; foreach (var o in u.Men) { if (o == s) break; if (o.Riding) k++; } var t = u.Tow!; var q = w.SeatOf(t, k); string kit = KitOf(u.Def, w.Year, k), ri = RifleOf(kit); f.Ox = f.Oy = 0; f.Face = (float)t.H;
+        if (!tows.TryGetValue(u.Id, out var v)) return; int k = u.Men.IndexOf(s); var t = u.Tow!; var q = w.SeatOf(t, k); string kit = KitOf(u.Def, w.Year, k), ri = RifleOf(kit); f.Ox = f.Oy = 0; f.Face = (float)t.H;
         if (q.horse) { int hi = Math.Min(5, (int)Math.Round((q.fwd - 2.5) / 2.9) * 2 + (q.side < 0 ? 0 : 1)); Pose("ride", kit, "+S", v.Horse[hi] * new Transform3D(Basis.Identity, new Vector3(-0.1f, 1.5f, 0)), t.V > 2.4 ? (float)t.Odo : 0, f.Tint); }
         // wer keinen offenen Platz hat, sitzt im Fahrerhaus, unter der Plane oder im Begleitwagen und ist nicht zu sehen
         else if (t.Truck) { var sitze = v.Truck!.Plan.Seats; if (k >= sitze.Count) return; var st = sitze[k]; Pose("seat", kit, Math.Abs(st.yaw) > 0.1f ? "+S" : k == 0 || u.Def.Country == Country.IT && u.Def.Tons > 2 ? "" : ri, v.T * v.Truck.Body.Transform * new Transform3D(new Basis(Vector3.Up, st.yaw), st.p + Vector3.Up * 0.05f), 0, f.Tint); }
@@ -253,8 +253,8 @@ public partial class UnitsView : Node3D
     {
         var m = v.M; var pl = m.Plan; bool de = u.Side == Nation.DE; var pos = m.Position; if (pl.Seats.Count > 0 && pos.DistanceSquaredTo(cam) < 260 * 260)
         {
-            var bt = m.Body.GlobalTransform; int own = bedient.TryGetValue(u.Def.Model, out var bd) && bd.Sitze >= 0 ? bd.Sitze : u.Def.Deck > 0 ? 1 : u.Def.Category == "at" ? Math.Min(pl.Seats.Count, u.Def.Crew - 1) : pl.Cab ? 0 : 1, si = 0; void Sit(bool tk, string wpn, string clip = "seat") { if (si >= pl.Seats.Count) return; var s = pl.Seats[si++]; Pose(clip, tk ? CrewOf(u) : KitOf(u.Def, w.Year, si), wpn, bt * new Transform3D(new Basis(Vector3.Up, s.yaw), s.p + Vector3.Up * 0.05f), 0, 0.3f + 0.07f * si); }
-            for (int i = 0; i < own; i++) Sit(u.Def.Look.Kind is "spw" or "tank", "", u.Def.Id == "de_sdkfz2" ? "steer" : "seat"); foreach (var q in u.Load) foreach (var s in q.Men) if (Men.Able(s)) Sit(false, "+S");
+            var bt = m.Body.GlobalTransform; int own = Eigene(u, pl), si = 0; void Sit(bool tk, string wpn, string clip = "seat") { if (si >= pl.Seats.Count) return; var s = pl.Seats[si++]; Pose(clip, tk ? CrewOf(u) : KitOf(u.Def, w.Year, si), wpn, bt * new Transform3D(new Basis(Vector3.Up, s.yaw), s.p + Vector3.Up * 0.05f), 0, 0.3f + 0.07f * si); }
+            for (int i = 0; i < own; i++) Sit(u.Def.Look.Kind is "spw" or "tank", "", u.Def.Id == "de_sdkfz2" ? "steer" : "seat"); foreach (var q in u.Load) for (int i = 0; i < q.Men.Count; i++) if (Men.Able(q.Men[i])) Mitfahrer(q, q.Men[i], i, m, bt, own + q.Men[i].Platz);
         }
         var gun = u.Load.FirstOrDefault(q => q.Def.Mobility == "towed"); if (gun == null) { v.TrailId = 0; return; }
         if (!guns.TryGetValue(gun.Id, out var gv)) { guns[gun.Id] = gv = new GunV { M = new GunModel(gun.Def.Id, gun.Def.Model) }; AddChild(gv.M); }

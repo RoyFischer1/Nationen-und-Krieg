@@ -138,7 +138,7 @@ public static class Collide
         foreach (var u in units)
         {
             if (u.Dead || IsVehicle(u)) continue; double r = u.Def.Mobility == "horse" ? RHorse : RMan;
-            foreach (var s in u.Men) { if (s.State == SS.Gone || s.State == SS.Dead) continue; long k = Key(F(s.X), F(s.Y)); if (!grid.TryGetValue(k, out var c)) grid[k] = c = pool.Count > 0 ? pool.Pop() : new(); c.Add(new Entry { S = s, U = u, R = s.State != SS.Ok ? RMan : real && s.Moving && r == RMan && !s.Riding && !s.Climbing && s.In < 0 && s.WayH < 0 && s.LeeId == 0 && u.FollowId == 0 && u.Spread > 0.45 && !Men.IsCrew(u) && u.State != US.Routed ? 1.15 : real && !u.Moving && s.Post >= 0 && Men.IsCrew(u) ? 0.36 : r }); }
+            foreach (var s in u.Men) { if (s.State == SS.Gone || s.State == SS.Dead || real && (World.Steigt(s) || s.Riding && s.Wagen != 0)) continue; long k = Key(F(s.X), F(s.Y)); if (!grid.TryGetValue(k, out var c)) grid[k] = c = pool.Count > 0 ? pool.Pop() : new(); c.Add(new Entry { S = s, U = u, R = s.State != SS.Ok ? RMan : real && s.Moving && r == RMan && !s.Riding && !s.Climbing && s.In < 0 && s.WayH < 0 && s.LeeId == 0 && u.FollowId == 0 && !u.Einsteigt && u.Spread > 0.45 && !Men.IsCrew(u) && u.State != US.Routed ? 1.15 : real && !u.Moving && s.Post >= 0 && Men.IsCrew(u) ? 0.36 : r }); }
         }
         var foot = GameMap.Speed[0]; bool PassF(double x, double y) => foot[map.TerrainAt(x, y)] > 0;
         foreach (var (u, b) in bodies)

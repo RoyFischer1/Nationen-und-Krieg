@@ -67,5 +67,7 @@ void fragment() {
 	ALBEDO = mix(base, mix(vec3(0.165, 0.125, 0.082), vec3(0.385, 0.290, 0.180), wueste) * (0.8 + 0.4 * fine), d);
 	METALLIC = COLOR.a < 0.99 ? 0.55 * (1.0 - d) : 0.0;
 	ROUGHNESS = mix(COLOR.a < 0.99 ? 0.38 : 0.50 + 0.22 * n, 0.95, d);
-	if (near > 0.02) { float h = (big * 0.006 + fine * 0.0010 + splash * 0.004); vec3 dx = dFdx(VERTEX), dy = dFdy(VERTEX), r1 = cross(dy, NORMAL), r2 = cross(NORMAL, dx); float det = dot(dx, r1); vec3 gr = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2); NORMAL = normalize(abs(det) * NORMAL - gr * near); }
+	// Glas: dunkel und glatt, spiegelt den Himmel, ohne Blechunruhe; Schmutz nur am Rand der Wischer
+	bool glas = COLOR.a < 0.99 && COLOR.b > COLOR.r * 1.2; if (glas) { ALBEDO = mix(vec3(0.045, 0.056, 0.060), ALBEDO, clamp(0.10 + 0.55 * d, 0.0, 0.7)); METALLIC = 0.0; SPECULAR = 0.85; ROUGHNESS = mix(0.10, 0.55, clamp(d * 1.3 + 0.15 * mid, 0.0, 1.0)); }
+	if (near > 0.02 && !glas) { float h = (big * 0.006 + fine * 0.0010 + splash * 0.004); vec3 dx = dFdx(VERTEX), dy = dFdy(VERTEX), r1 = cross(dy, NORMAL), r2 = cross(NORMAL, dx); float det = dot(dx, r1); vec3 gr = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2); NORMAL = normalize(abs(det) * NORMAL - gr * near); }
 }
