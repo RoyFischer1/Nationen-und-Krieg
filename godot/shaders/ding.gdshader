@@ -1,5 +1,5 @@
 shader_type spatial;
-global uniform float wueste;
+global uniform float wueste; global uniform float winter; const vec3 SCHNEE = vec3(0.770, 0.805, 0.860);
 // COLOR.a = 0: Lehmmauer; 0,04: Flugsand (UV.x = Abstand vom Rand).
 // Feldgegenstände: Werkstoff steckt in COLOR.a (0,9 Holz, 0,8 Rinde, 0,7 Stein, 0,6 Erde, 0,5 Stroh, 0,4 Sackleinen, 0,3 Eisen, 0,2 Ziegel, 0,1 Wasser). UV = Maserung in m, lp = Lage im Gegenstand
 varying vec3 lp; varying vec3 wp; varying vec3 wn; varying float tn;
@@ -37,5 +37,6 @@ void fragment() {
 	else { c *= 0.85 + 0.3 * f3(q * 12.0); }
 	if (k > 0.0) n = beule(NORMAL, VERTEX, h, k * mix(0.25, 1.0, fern) * 1.6);
 	c = mix(c, mix(vec3(0.150, 0.112, 0.072), vec3(0.420, 0.320, 0.200), wueste), s == 6 || s <= 1 ? 0.0 : smoothstep(0.30, 0.0, lp.y) * 0.45 * smoothstep(0.25, 0.7, f3(q * 5.0) + 0.25));
+	if (winter > 0.5 && s != 1) { float sf = f3(q * 2.3), sc = smoothstep(0.50, 0.80, wn.y + 0.35 * (sf - 0.5)); sc = max(sc, smoothstep(0.26, 0.04, lp.y - 0.15 * sf) * 0.9); c = mix(c, SCHNEE * 0.96, sc); rau = mix(rau, 0.88, sc); me *= 1.0 - sc; ao = mix(ao, 1.0, sc); }
 	ALBEDO = c * (s == 0 && COLOR.a < 0.02 ? 1.0 : 0.90 + 0.20 * tn); NORMAL = n; ROUGHNESS = rau; SPECULAR = sp; METALLIC = me; AO = ao; AO_LIGHT_AFFECT = 0.35;
 }

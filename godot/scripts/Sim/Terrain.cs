@@ -72,7 +72,7 @@ public partial class GameMap
     public Field FieldAt(double x, double y, out double edge)
     {
         if (Dry) { edge = 9; return Halfa(x, y) > 0.4 ? Field.Tall : Field.Meadow; }
-        if (Steppe) return Schlag(x, y, out edge);
+        if (Steppe) return Schlag(x, y, out edge); if (Winter) return Winterfeld(x, y, out edge);
         double u = x * 0.94 - y * 0.35, v = x * 0.35 + y * 0.94; int bu = (int)Math.Floor(u / 150 + 0.25 * Math.Sin(v * 0.01)); double vv = v / 21 + FHash(bu, 7) * 5; int bv = (int)Math.Floor(vv); edge = Math.Min(vv - bv, bv + 1 - vv) * 21; if (FHash(bu / 3 + 40, bv / 6) < 0.22) return Field.Meadow; double h = FHash(bu, bv); return h < 0.22 ? Field.Plough : h < 0.46 ? Field.Stubble : h < 0.60 ? Field.Potato : h < 0.76 ? Field.Tall : Field.Meadow;
     }
     /// <summary>offene Feldflur: nicht am Waldrand, im Ort oder in der Flussaue (dort zeichnet die Ansicht Wiese)</summary>
@@ -101,7 +101,7 @@ public partial class GameMap
             if (h == 0 && t == OPEN) { var f = FieldAt(x, y, out double e); if (!Arable(x, y)) h = 0.28; else if (e > 0.8) h = f == Field.Weizen ? 0.95 : f == Field.Sonne ? 1.65 : f == Field.Tall ? 0.85 : f == Field.Potato ? 0.5 : f == Field.Meadow ? 0.12 : 0; else h = 0.4; if (Hq.Any(q => Hyp(q.X - x, q.Y - y) < 45)) h = 0; } else if (t == FOREST) h = 0.25; veg[j * vw + i] = (byte)(h * 100);
         }
         // Garben in Reihen und Schober auf Stoppelfeldern
-        for (double y = 10; y < Height - 10; y += 7) for (double x = 10; x < Width - 10; x += 7) { if (r.Next() > (Steppe ? 0.055 : 0.10)) continue; double px = x + r.Range(-1, 1), py = y + r.Range(-1, 1); if (FieldAt(px, py, out double e) != Field.Stubble || e < 3) continue; double q = r.Next(); if (!Arable(px, py) || !Clearing(px, py, 2.5)) continue; if (q < 0.10) AddProp("stack", px, py, r.Range(0, 3.1), 2.1, 3.4, 260); else for (int i = 0; i < 4; i++) { double sx = px + i * 3.6 * 0.94, sy = py - i * 3.6 * 0.35; if (FieldAt(sx, sy, out double e2) == Field.Stubble && e2 > 1.5 && Arable(sx, sy) && Clearing(sx, sy, 0.8)) AddProp("shock", sx, sy, r.Range(0, 6), 0.75, 1.45, 30); } }
+        for (double y = 10; y < Height - 10; y += 7) for (double x = 10; x < Width - 10; x += 7) { if (Winter || r.Next() > (Steppe ? 0.055 : 0.10)) continue; double px = x + r.Range(-1, 1), py = y + r.Range(-1, 1); if (FieldAt(px, py, out double e) != Field.Stubble || e < 3) continue; double q = r.Next(); if (!Arable(px, py) || !Clearing(px, py, 2.5)) continue; if (q < 0.10) AddProp("stack", px, py, r.Range(0, 3.1), 2.1, 3.4, 260); else for (int i = 0; i < 4; i++) { double sx = px + i * 3.6 * 0.94, sy = py - i * 3.6 * 0.35; if (FieldAt(sx, sy, out double e2) == Field.Stubble && e2 > 1.5 && Arable(sx, sy) && Clearing(sx, sy, 0.8)) AddProp("shock", sx, sy, r.Range(0, 6), 0.75, 1.45, 30); } }
         // Büsche an Feldrainen, Lesesteinhaufen
         int nb = (int)(Width * Height / 5200); for (int i = 0; i < nb * 6 && Props.Count(p => p.Kind == "bush") < nb; i++) { double x = r.Range(10, Width - 10), y = r.Range(10, Height - 10); FieldAt(x, y, out double e); if (e > 1.6 || !Clearing(x, y, 1)) continue; if (r.Next() < 0.12) { AddProp("stones", x, y, r.Range(0, 3), 1.1, 0.75, 900); continue; } int n = 1 + (int)(r.Next() * 3.5); for (int k = 0; k < n; k++) { double bx = x + k * 1.7 * 0.94 + r.Range(-0.4, 0.4), by = y - k * 1.7 * 0.35 + r.Range(-0.4, 0.4); AddProp("bush", bx, by, r.Range(0, 6), r.Range(0.9, 1.35), r.Range(1.2, 1.9), 60); } }
         // Holzstösse an Häusern

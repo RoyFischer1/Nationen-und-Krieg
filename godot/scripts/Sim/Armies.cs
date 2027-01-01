@@ -25,6 +25,7 @@ public static class Armies
         var s = Scene(o.Left, o.Right, o.Year); bool afrika = s.StartsWith("Nordafrika");
         if (o.Ort == Schauplatz.Nordafrika) return afrika ? s.Replace(" und Griechenland", "") : $"Übungsgefecht {o.Year} in Nordafrika, erfunden";
         if (o.Ort == Schauplatz.Ukraine) return o.Left == Country.DE && o.Right == Country.SU && o.Year == 1941 ? "Ukraine, Sommer 1941" : o.Left == Country.DE && o.Right == Country.SU && o.Year == 1942 ? "Charkow und Donbogen, Sommer 1942" : o.Left == Country.SU && o.Right == Country.PL && o.Year == 1939 || o.Left == Country.IT && o.Right == Country.SU && o.Year >= 1941 ? s : $"Übungsgefecht {o.Year} in der Ukraine, erfunden";
+        if (o.Ort == Schauplatz.Moskau) return o.Left == Country.DE && o.Right == Country.SU && o.Year == 1941 ? "Vor Moskau, Dezember 1941" : o.Left == Country.DE && o.Right == Country.SU && o.Year == 1942 ? "Raum Rschew und Wjasma, Januar 1942" : $"Übungsgefecht im Winter {o.Year} vor Moskau, erfunden";
         if (o.Left == Country.DE && o.Right == Country.SU && o.Year == 1941) return "Weissrussland, Sommer 1941"; if (o.Left == Country.DE && o.Right == Country.SU && o.Year == 1942) return "Rschew, Sommer 1942"; if (o.Left == Country.IT && o.Right == Country.SU) return $"Übungsgefecht {o.Year} auf der Polenkarte, erfunden";
         return !afrika ? s : o.Left == Country.DE && o.Right == Country.UK && o.Year == 1941 ? "Griechenland, Frühjahr 1941" : $"Übungsgefecht {o.Year} auf der Polenkarte, erfunden";
     }

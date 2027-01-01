@@ -82,7 +82,7 @@ V = [
  ('fr_amd', 'Panhard 178', 'P 178', 'recon', 39, 41, 62, 7, 4, 20, 13, 7, 8.4, 8.2, [HA25, RE()], .45, dict(radius=7), 'Moderner Spähwagen mit Panzerabwehrkanone, zwei Fahrer für rasche Rückwärtsfahrt.'),
  ('fr_ue', 'Renault UE', 'UE', 'trans', 39, 41, 22, 5, 2, 9, 7, 5, 5.2, 2.6, [KEIN], 0, dict(seats=2, hitch=1.2, haeufig=1.2), 'Kleiner gepanzerter Schlepper der Infanterie für die 25-mm-Pak.'),
  ('fr_w15', 'Laffly W15T', 'W15T', 'trans', 40, 41, 36, 5, 1, 1, 1, 1, 7.0, 5.5, [KEIN], 0, dict(seats=6, hitch=3.6, radius=7), 'Geländegängige Dreiachs-Zugmaschine für die 47-mm-Pak.'),
- ('uk_light', 'Light Tank Mk VI B', 'Mk VI', 'tank', 39, 41, 42, 7, 3, 14, 12, 4, 6.4, 5.2, [dict(VI('Vickers .50'), ap=14, he=.3)], .45, dict(haeufig=1.4), 'Schneller Aufklärungspanzer mit schwerem MG. 1940 der häufigste britische Panzer in Frankreich.'),
+ ('uk_light', 'Light Tank Mk VI B', 'Mk VI', 'tank', 39, 41, 42, 7, 3, 14, 12, 4, 6.4, 5.2, [dict(VI('Vickers .50'), ap=14, he=.3, art='Mg')], .45, dict(haeufig=1.4), 'Schneller Aufklärungspanzer mit schwerem MG. 1940 der häufigste britische Panzer in Frankreich.'),
  ('uk_a9', 'Cruiser Mk I (A9)', 'A9', 'tank', 39, 41, 92, 10, 6, 14, 12, 6, 5.6, 12.8, [P2, VI(), BUG('Vickers-MG (Bugtürme)')], .34, dict(haeufig=.9), 'Kreuzerpanzer mit guter Kanone, aber kaum gepanzert. Zwei MG-Türmchen am Bug.'),
  ('uk_matilda', 'Matilda II', 'Matilda', 'tank', 40, 41, 210, 17, 4, 78, 65, 20, 3.0, 26.9, [P2, BE()], .30, dict(haeufig=.8, max=4), 'Schwer gepanzerter Infanteriepanzer. 1940 half gegen ihn nur die 8,8.'),
  ('uk_val', 'Valentine', 'Valentine', 'tank', 41, 41, 178, 13, 3, 60, 50, 15, 3.6, 16.0, [P2, BE()], .35, dict(haeufig=1.3), 'Kompakter, zuverlässiger Infanteriepanzer.'),

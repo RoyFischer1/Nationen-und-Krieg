@@ -1,5 +1,5 @@
 shader_type spatial;
-global uniform float wueste;
+global uniform float wueste; global uniform float winter; const vec3 SCHNEE = vec3(0.770, 0.805, 0.860);
 // Baustoffe der Häuser. COLOR.a: 0,9 Holz (UV = Maserung in m), 0,8 Putz, 0,7 Bruchstein, 0,6 Ziegel, 0,5 Stroh, 0,4 Beton, 0,3 Lehm und Kalk, 0,2 gebrannter Ton und Schutt, 1 übriges. lp = Lage am Haus
 global uniform vec3 sonne;
 instance uniform float russ = 0.0;
@@ -60,6 +60,7 @@ void fragment() {
 	// Staub und Moos auf waagrechten Flächen, Spritzwasser am Fuss, Russ
 	float mu = fb(u * 2.7 + 17.0); c = mix(c, mix(vec3(0.150, 0.118, 0.080), vec3(0.420, 0.320, 0.200), wueste) * (0.7 + 0.6 * mu), max(smoothstep(0.75, 1.0, wy) * 0.30 * smoothstep(0.3, 0.7, mu), senk * smoothstep(0.65, 0.0, y) * 0.50 * smoothstep(0.25, 0.65, mu)) * (s == 1 ? 0.5 : 1.0));
 	float ru = russ * smoothstep(0.75 - 0.75 * russ, 1.05 - 0.45 * russ, fb(u * vec2(0.9, 0.45) + 2.0) + 0.25 * lauf); c = mix(c, vec3(0.022, 0.020, 0.018) * (0.7 + 0.6 * mu), clamp(ru, 0.0, 0.93));
+	if (winter > 0.5) { float s = smoothstep(0.55, 0.85, wy + 0.2 * mu) * (1.0 - 0.8 * ru), fu = senk * smoothstep(0.55, 0.0, y - 0.25 * mu) * 0.9; s = max(s, fu); if (y > 0.19 && y < 0.30 && wy > 0.7 || dot(COLOR.rgb, vec3(0.33)) < 0.03) s = 0.0; c = mix(c, SCHNEE * 0.95, s); h = mix(h, 0.5, s); ao = mix(ao, 1.0, s); }
 	bs = balkenschatten(lp, ln);
 	ALBEDO = c; if (k > 0.0) NORMAL = beule(NORMAL, VERTEX, h, k * mix(0.15, 1.0, fern) * 1.5); ROUGHNESS = rau; SPECULAR = sp; AO = ao; AO_LIGHT_AFFECT = 0.45;
 }

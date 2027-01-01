@@ -32,7 +32,7 @@ public partial class GameMap
     }
 
     /// <summary>nach dem Ordnen der Zäune: kein Baum steht in einer Linie</summary>
-    public void BaeumeFrei() { if (Steppe) Trees.RemoveAll(t => Barriers.Any(b => DistToPolyline(t.X, t.Y, new List<Pt> { new(b.X0, b.Y0), new(b.X1, b.Y1) }) < 0.8)); }
+    public void BaeumeFrei() { if (Steppe || Winter) Trees.RemoveAll(t => Barriers.Any(b => DistToPolyline(t.X, t.Y, new List<Pt> { new(b.X0, b.Y0), new(b.X1, b.Y1) }) < 0.8)); }
     bool[]? hofland;
     /// <summary>Haus, Hof und Garten samt Umschwung: hier liegt kein Acker</summary>
     public bool Hofland(double x, double y)

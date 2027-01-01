@@ -23,7 +23,7 @@ public class Outfit
     {
         lock (all)
         {
-            if (all.TryGetValue(key, out var o)) return o; var q = key.Split('#'); bool m42 = q[0].EndsWith('!'); q[0] = q[0].TrimEnd('!'); bool two = q.Length > 1 && q[1] == "1";
+            string merk = Winter ? key + "*" : key; if (all.TryGetValue(merk, out var o)) return o; var q = key.Split('#'); bool m42 = q[0].EndsWith('!'); q[0] = q[0].TrimEnd('!'); bool two = q.Length > 1 && q[1] == "1";
             o = q[0] switch
             {
                 "de_pz" => With(D("pzbar", "hose", "koppel", "jacke"), e => { e.Coat = e.Trou = e.Collar = Black; }),
@@ -65,11 +65,29 @@ public class Outfit
                 "us_zug" => With(Us("montana", "legging", false), e => { foreach (var x in new[] { "fern", "karte", "pistole" }) e.X.Add(x); e.Gear = "koppel"; }), "us_krad" => With(Us("pzus", "stiefel", false), e => { e.Gear = "koppel"; e.X.Add("pistole"); e.Boot = new(0.085f, 0.045f, 0.024f); }),
                 "us_pz" => With(Us("pzus", "hose", false), e => { e.Coat = e.Trou = new(0.112f, 0.122f, 0.078f); e.Collar = e.Coat.Darkened(0.1f); e.Gear = "koppel"; }),
                 "pl" => P(x: two ? "aermel" : ""), _ => D(x: two ? "gran aermel" : ""),
-            }; if (m42 && o.Hat == "brodie") o.Hat = "m1"; if (q.Length > 1 && q[1][0] >= '2') o = Spielart(o, q[0], q[1][0] - '0'); return all[key] = o;
+            }; if (m42 && o.Hat == "brodie") o.Hat = "m1"; if (q.Length > 1 && q[1][0] >= '2') o = Spielart(o, q[0], q[1][0] - '0'); if (Winter) o = Kalt(o, q[0], q.Length > 1 ? q[1][0] - '0' : 0); return all[merk] = o;
         }
     }
     /// <summary>wie viele Spielarten eine Uniform hat: Schütze, zweite Trageweise, aufgekrempelt, Gruppenführer, alter Hase mit Laub am Helm, voll bepackt</summary>
     public static int Arten(string k) => k.EndsWith("pz") || k is "de_krad" or "de_scharf" or "pl_scharf" or "pl_ulan" or "de_zug" or "pl_zug" or "su_zug" or "us_zug" or "su_scharf" or "us_scharf" or "su_kos" or "us_kav" or "us_krad" ? 1 : 6;
+    /** Winterkleidung für die Karte vor Moskau */ public static bool Winter;
+    /// <summary>
+    /// Winter 1941/42. Rote Armee: graue Mäntel oder wattierte Jacken, Uschanka, ein Teil in weissen Schneehemden mit gekalktem Helm. Wehrmacht: im ersten Winter Tuchmantel, Schal und
+    /// Feldmütze, dazu einzelne weiss gestrichene Helme und behelfsmässige Überwürfe aus Leintuch; ab 1942 mehr Weiss. Alle anderen im Mantel.
+    /// </summary>
+    static Outfit Kalt(Outfit b, string k, int n)
+    {
+        var o = (Outfit)b.MemberwiseClone(); o.X = new HashSet<string>(b.X); foreach (var x in new[] { "aermel", "laub", "netz", "rolle" }) o.X.Remove(x); if (k.EndsWith("pz")) { if (k == "su_pz") o.X.Add("schal"); return o; } Color weiss = new(0.560f, 0.575f, 0.580f), weissH = new(0.520f, 0.535f, 0.540f, 0.8f); bool su = k.StartsWith("su"), de = b.De, spaet = Tarnung.Jahr >= 1942;
+        void Hemd(bool hose) { o.Cut = "kittel"; o.Coat = weiss.Darkened(0.04f * (n % 3)); o.Collar = o.Coat.Darkened(0.08f); if (hose) o.Trou = o.Coat.Darkened(0.05f); }
+        if (su)
+        {
+            o.Legs = n == 4 || k is "su_sturm" or "su_scharf" ? "hose" : "stiefel"; if (o.Legs == "hose") o.Boot = new(0.085f, 0.075f, 0.066f); if (k is "su_sturm" or "su_scharf" || n is 1 or 4) { Hemd(true); if (o.Hat is "ssch40" or "ssch36") o.Helm = weissH; else o.Hat = "uschanka"; }
+            else if (n is 2 or 5 || k == "su_art" && n == 0) { o.Cut = "schoss"; o.Coat = new(0.158f, 0.144f, 0.082f); o.Collar = o.Coat.Darkened(0.15f); o.Hat = "uschanka"; if (n == 5) o.X.Add("klappen"); } else { o.Cut = "mantel"; o.Coat = new(0.158f, 0.140f, 0.112f); o.Collar = o.Coat.Darkened(0.12f); if (o.Hat is not ("ssch40" or "ssch36") || n == 3) o.Hat = "uschanka"; else if (n == 0) o.X.Add("schal"); }
+            return o;
+        }
+        o.X.Add("schal"); if (k is "de_sturm" or "de_scharf" or "de_fs" or "pl_scharf" or "us_scharf" || de && (n == 4 || spaet && n is 1 or 2)) { Hemd(spaet); if (o.Hat == "tarn") o.Hat = de ? "m35" : "wz31"; o.Helm = weissH; if (o.Gear == "de") o.Gear = "leicht"; return o; }
+        o.Cut = "mantel"; if (de) { o.Coat = new(0.112f, 0.124f, 0.106f); o.Collar = new(0.055f, 0.070f, 0.055f); if (n == 2) o.Helm = weissH; if (n == 5 && o.Hat == "m35") o.Hat = "feld"; } else o.Coat = b.Coat.Darkened(0.08f); return o;
+    }
     static Outfit Spielart(Outfit b, string k, int n)
     {
         var o = (Outfit)b.MemberwiseClone(); o.X = new HashSet<string>(b.X); bool helm = o.Hat is "m35" or "wz31" or "adrian" or "brodie" or "fs" or "ssch40" or "ssch36" or "m1", kalt = o.Cut is "pelerine" or "umhang" or "mantel";
@@ -266,6 +284,8 @@ public partial class ManRig
             // Matrosenmütze ohne Schirm, Band mit zwei Bändchen im Nacken
             case "matrose": k.Ovals(new[] { (Y(1.676), 0.108, 0.090, -0.010), (Y(1.712), 0.110, 0.092, -0.010) }, hs, new Color(0.010f, 0.010f, 0.011f)); k.Ovals(new[] { (Y(1.710), 0.110, 0.092, -0.010), (Y(1.742), 0.128, 0.114, -0.010), (Y(1.752), 0.126, 0.112, -0.010), (Y(1.757), 0.080, 0.070, -0.010), (Y(1.758), 0.001, 0.001, -0.010) }, hs, new Color(0.016f, 0.018f, 0.026f)); if (!lo) { k.Ball(P(0.103, 0, Y(1.728)), new(0.005f, 0.011f, 0.011f), 8, new Color(0.42f, 0.02f, 0.02f)); foreach (int s in new[] { -1, 1 }) k.Extrude(new Vector2[] { new(-0.116f, (float)Y(1.690)), new(-0.132f, (float)Y(1.570)), new(-0.126f, (float)Y(1.568)), new(-0.110f, (float)Y(1.690)) }, s * 0.022 - 0.010, s * 0.022 + 0.010, new Color(0.010f, 0.010f, 0.011f), 0.001); } strap = false; break;
             // Panzerhaube aus Segeltuch mit drei gepolsterten Wülsten und Ohrklappen
+            // Uschanka: graue Fellmütze, Ohrklappen hochgebunden oder heruntergelassen, roter Stern
+            case "uschanka": { var fell = new Color(0.120f, 0.112f, 0.098f); bool zu = u.X.Contains("klappen"); if (zu) k.Ovals(new[] { (Y(1.545), 0.066, 0.078, -0.020), (Y(1.575), 0.090, 0.096, -0.018), (Y(1.640), 0.116, 0.108, -0.014) }, hs, fell.Darkened(0.12f), c => c > 0.30 ? 0.085 * Math.Min(1, (c - 0.30) / 0.22) : 0); k.Ovals(new[] { (Y(1.648), 0.108, 0.094, -0.012), (Y(1.660), 0.126, 0.112, -0.012), (Y(1.700), 0.130, 0.117, -0.012), (Y(1.722), 0.120, 0.106, -0.012) }, hs, fell, c => c > 0.3 ? 0.012 : 0); k.Ovals(new[] { (Y(1.715), 0.118, 0.103, -0.012), (Y(1.755), 0.108, 0.094, -0.012), (Y(1.778), 0.082, 0.070, -0.012), (Y(1.786), 0.040, 0.034, -0.012), (Y(1.787), 0.001, 0.001, -0.012) }, hs, cloth.Darkened(0.10f)); if (lod == 0) { var rn = new Random(8); for (int i = 0; i < 150; i++) { float a = (float)rn.NextDouble() * Mathf.Tau, hz = (float)Y(1.655) + 0.065f * (float)rn.NextDouble(); var p0 = V(MathF.Cos(a) * 0.126f - 0.012f, hz + (MathF.Cos(a) > 0.3f ? 0.012f : 0), MathF.Sin(a) * 0.112f); var d = V(MathF.Cos(a), 0.25f - 0.7f * (float)rn.NextDouble(), MathF.Sin(a)).Normalized(); var sd = d.Cross(Vector3.Up).Normalized() * 0.006f; k.Tri(p0 - sd, p0 + sd, p0 + d * 0.016f, d, fell.Lightened(0.05f * (float)rn.NextDouble())); } } if (!lo) k.Ball(P(0.119, 0, Y(1.702)), new(0.005f, 0.012f, 0.012f), 8, new Color(0.42f, 0.02f, 0.02f)); strap = false; break; }
             case "pzsu": { Color sc = new(0.028f, 0.027f, 0.028f); k.Ovals(new[] { (Y(1.600), 0.092, 0.092, -0.020), (Y(1.640), 0.110, 0.101, -0.016), (Y(1.690), 0.115, 0.102, -0.012), (Y(1.735), 0.104, 0.092, -0.010), (Y(1.765), 0.070, 0.062, -0.010), (Y(1.776), 0.001, 0.001, -0.010) }, hs, sc, c => c > 0.35 ? -0.084 * Math.Min(1, (c - 0.35) / 0.25) : 0); foreach (int i in new[] { -1, 0, 1 }) { Vector3 pv = default; for (int q = 0; q <= 6; q++) { double a = 0.35 + q * 0.40, xx = Math.Cos(a) * 0.112 - 0.010, zz = Y(1.672) + Math.Sin(a) * 0.108; var e = P(xx, i * 0.045 * (0.75 + 0.25 * Math.Sin(a)), zz); if (q > 0) k.Rod(pv, e, 0.0145, sc.Lightened(0.012f), lo ? 5 : 8); pv = e; } } k.Rod(P(0.092, -0.055, Y(1.712)), P(0.092, 0.055, Y(1.712)), 0.015, sc.Lightened(0.012f), 8); } break;
             // Panzerhelm M1938 (Rawlings): Fiberschale mit Löchern, Ohrklappen aus Leder, Brille hochgeschoben
             case "pzus": { Color sc = new(0.105f, 0.082f, 0.046f, 0.8f), le = new(0.075f, 0.040f, 0.022f, 0.8f); k.Ovals(new[] { (Y(1.672), 0.122, 0.106, -0.008), (Y(1.690), 0.124, 0.109, -0.008), (Y(1.730), 0.114, 0.101, -0.008), (Y(1.765), 0.080, 0.071, -0.008), (Y(1.784), 0.034, 0.030, -0.008), (Y(1.787), 0.001, 0.001, -0.008) }, hs, sc); k.Ovals(new[] { (Y(1.662), 0.120, 0.104, -0.008), (Y(1.682), 0.128, 0.112, -0.008) }, hs, le); foreach (int s in new[] { -1, 1 }) { k.Ball(P(-0.012, s * 0.092, Y(1.632)), new(0.036f, 0.044f, 0.018f), lo ? 8 : 14, le); if (!lo) k.Ball(P(-0.012, s * 0.106, Y(1.632)), new(0.020f, 0.022f, 0.008f), 10, new Color(0.02f, 0.02f, 0.02f)); } if (!lo) { for (int i = 0; i < 9; i++) { double a = i * 0.70; k.Ball(P(Math.Cos(a) * 0.094 - 0.008, Math.Sin(a) * 0.083, Y(1.752)), Vector3.One * 0.0065f, 6, new Color(0.015f, 0.013f, 0.011f)); } foreach (int s in new[] { -1, 1 }) k.Ball(P(0.112, s * 0.034, Y(1.712)), new(0.012f, 0.022f, 0.028f), 10, new Color(0.10f, 0.12f, 0.12f, 0.5f)); k.Ovals(new[] { (Y(1.704), 0.124, 0.110, -0.008), (Y(1.716), 0.121, 0.107, -0.008) }, 24, new Color(0.05f, 0.045f, 0.04f)); } } break;

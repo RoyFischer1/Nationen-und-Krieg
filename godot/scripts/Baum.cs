@@ -5,9 +5,14 @@ using Godot;
 namespace NationenUndKrieg;
 
 /// <summary>Bäume und Büsche: gebogene Stämme mit Wurzelanlauf und Rinde, Äste, Laub aus gemalten Zweigen (data/zweige.bin, erzeugt von tools/pflanzen/blaetter.py)</summary>
-public static class Baum
+public static partial class Baum
 {
-    static ImageTexture? atlas; static ImageTexture Atlas() { if (atlas != null) return atlas; var im = new Image(); im.LoadPngFromBuffer(FileAccess.GetFileAsBytes("res://data/zweige.bin")); im.GenerateMipmaps(); return atlas = ImageTexture.CreateFromImage(im); }
+    static ImageTexture? atlas, atlasW; static ImageTexture Atlas() { if ((Winter ? atlasW : atlas) is { } da) return da; var im = new Image(); im.LoadPngFromBuffer(FileAccess.GetFileAsBytes(Winter ? "res://data/zweige_winter.bin" : "res://data/zweige.bin")); if (Winter) im = Stufen(im); else im.GenerateMipmaps(); var t = ImageTexture.CreateFromImage(im); if (Winter) atlasW = t; else atlas = t; return t; }
+    /// <summary>Winterbild: unter dem vollen Bild (1536²) stehen die Verkleinerungen nebeneinander, darin sind kahle Zweige eigens nachgezeichnet</summary>
+    static Image Stufen(Image alles)
+    {
+        alles.Convert(Image.Format.Rgba8); var im = alles.GetRegion(new Rect2I(0, 0, 1536, 1536)); im.GenerateMipmaps(); var d = im.GetData(); int o = 1536 * 1536 * 4, x = 0; for (int n = 768; n >= 12; n /= 2) { var k = alles.GetRegion(new Rect2I(x, 1536, n, n)).GetData(); Array.Copy(k, 0, d, o, k.Length); o += k.Length; x += n; } return Image.CreateFromData(1536, 1536, true, Image.Format.Rgba8, d);
+    }
     public static ShaderMaterial Mat(float wind, float f0 = 1e5f, float f1 = 1.1e5f) { var m = new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/baum.gdshader") }; m.SetShaderParameter("zweige", Atlas()); m.SetShaderParameter("wind", wind); m.SetShaderParameter("fade_from", f0); m.SetShaderParameter("fade_to", f1); return m; }
     const float Eiche = 0.10f, Kiefer = 0.20f, Birke = 0.30f, Glatt = 0.40f;
     class Bau

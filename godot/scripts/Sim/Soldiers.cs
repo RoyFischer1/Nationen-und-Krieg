@@ -261,7 +261,7 @@ public static class Men
             {
                 if (s.Climbing) { if ((pinned || w.Realistic && s.Lay && t < s.HoldT) && !routed && !s.Riding) { s.ClimbDur = 0; s.Moving = false; s.Prone = true; s.Sp = 0; continue; } if (mob == "wheel" && s.Riding) { s.ClimbDur = 0; w.TearFence(s); } else { s.Moving = true; continue; } } else { dx = vx - s.X; dy = vy - s.Y; d = Math.Max(0.05, Hyp(dx, dy)); }
             }
-            s.Kneel = false; s.Moving = true; int terr = m.TerrainAt(s.X, s.Y); double spd = (w.Realistic && !s.Riding && (mob == "horse" || mob == "wheel") ? 2.3 : u.Def.Speed) * u.RunK, vv = spd * Math.Max(0.3, GameMap.Speed[0][terr]);
+            s.Kneel = false; s.Moving = true; int terr = m.TerrainAt(s.X, s.Y); double spd = (w.Realistic && !s.Riding && (mob == "horse" || mob == "wheel") ? 2.3 : u.Def.Speed) * u.RunK, vv = spd * Math.Max(0.3, GameMap.Speed[0][terr] * m.Schnee(s.X, s.Y, 0, terr));
             if (mob is "horse" or "wheel" && (s.Riding || !w.Realistic)) vv = spd * Math.Max(0.2, GameMap.Speed[u.Def.Mob][terr]);
             s.Crawl = pinned && !crew && mob == "foot"; if (pinned) vv *= s.Crawl ? 0.3 : 0.4; vv *= s.Pace; if (u.Einsteigt && !pinned) vv *= 1.55;
             if (lead != null && u.Moving) vv *= d > 4 ? 1.9 : d > 1.2 ? 1.35 : 1;

@@ -6,7 +6,7 @@ using static NationenUndKrieg.Sim.M;
 namespace NationenUndKrieg.Sim;
 
 /// <summary>Schauplatz: eigenes Gelände, eigene Dörfer, eigene Gegenstände</summary>
-public enum Schauplatz { Polen, Nordafrika, Ukraine }
+public enum Schauplatz { Polen, Nordafrika, Ukraine, Moskau }
 
 /// <summary>
 /// Karte Nordafrika (nur 3D): Kies- und Sandebene mit Höhenzügen, Dünenfeld und trockenem Wadi, Dörfer aus Lehmziegeln mit Moschee und ummauerten Höfen,

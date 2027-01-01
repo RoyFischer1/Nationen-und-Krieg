@@ -1,7 +1,7 @@
 shader_type spatial;
 // Figur mit weichen Gelenken. UV.x = Glied, UV.y = zweites Glied + Gewicht (0..0,5); Netz liegt in der Grundstellung.
 // Textur "poses": je Zeile ein Bild, je Glied drei Texel (3×4-Matrix gegen die Grundstellung). INSTANCE_CUSTOM: x Bild A, y Bild B, z Übergang, w Eigenart
-uniform sampler2D poses : filter_nearest, repeat_disable; global uniform float wueste;
+uniform sampler2D poses : filter_nearest, repeat_disable; global uniform float wueste; global uniform float winter; const vec3 SCHNEE = vec3(0.770, 0.805, 0.860);
 varying float tint; varying vec3 lp; varying float hide; varying float oben;
 mat4 pose(int b, int f) { vec4 r0 = texelFetch(poses, ivec2(b * 3, f), 0), r1 = texelFetch(poses, ivec2(b * 3 + 1, f), 0), r2 = texelFetch(poses, ivec2(b * 3 + 2, f), 0); return transpose(mat4(r0, r1, r2, vec4(0.0, 0.0, 0.0, 1.0))); }
 mat4 mix4(int b, int fa, int fb, float k) { return pose(b, fa) * (1.0 - k) + pose(b, fb) * k; }
@@ -54,7 +54,8 @@ void fragment() {
 			c *= 1.0 + (0.30 * (zug - 0.40)) * fern + (0.16 * (weave - 0.5) + 0.12 * (fold - 0.5)) * near;
 			c = mix(c, c * 1.35 + 0.012, smoothstep(1.26, 1.40, lp.y) * 0.22); float knie = smoothstep(0.11, 0.02, abs(lp.y - 0.52)) * smoothstep(-0.02, 0.05, lp.x) + smoothstep(0.08, 0.02, distance(vec2(lp.y, abs(lp.z)), vec2(1.16, 0.33))); c = mix(c, erde * 1.25, clamp(knie, 0.0, 1.0) * (0.25 + 0.45 * vn(lp * 21.0)) * fract(tint * 15.3 + 0.3));
 			c *= 1.0 - 0.32 * smoothstep(0.52, 0.80, vn(lp * 6.0 + tint * 30.0)); c = mix(c, staub, (0.10 + 0.26 * dreck) * (0.30 + 0.70 * clamp(oben, 0.0, 1.0)) * (0.35 + 0.9 * vn(lp * 12.0 + tint * 17.0)));
-			float mud = smoothstep(0.66, 0.05, lp.y) * (0.30 + 0.70 * vn(lp * 9.0 + tint * 7.0)); c = mix(c, erde * 1.2, mud * (0.40 + 0.35 * dreck)); ro = 1.0; spec = 0.04;
+			if (winter > 0.5) c = mix(c, SCHNEE * 0.85, smoothstep(0.25, 0.75, oben) * smoothstep(0.48, 0.72, vn(lp * 15.0 + tint * 11.0)) * 0.6 + smoothstep(0.42, 0.02, lp.y) * (0.35 + 0.5 * vn(lp * 13.0)) * 0.7);
+			float mud = (1.0 - winter) * smoothstep(0.66, 0.05, lp.y) * (0.30 + 0.70 * vn(lp * 9.0 + tint * 7.0)); c = mix(c, erde * 1.2, mud * (0.40 + 0.35 * dreck)); ro = 1.0; spec = 0.04;
 		}
 		// Falten als Höhenfeld; die groben tragen weiter als das Gewebe
 		if (fern > 0.02 && !hard && !haar) { float h = skin ? (fold * 0.0012 + vn(lp * 260.0) * 0.00025) * near : zug * 0.0062 * fern + (fold * 0.0020 + weave * 0.00040) * near; vec3 dx = dFdx(VERTEX), dy = dFdy(VERTEX), r1 = cross(dy, NORMAL), r2 = cross(NORMAL, dx); float det = dot(dx, r1); vec3 gr = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2); NORMAL = normalize(abs(det) * NORMAL - gr); }

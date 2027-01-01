@@ -14,12 +14,14 @@ namespace NationenUndKrieg;
 /// </summary>
 public static class Tarnung
 {
-    public static bool Wueste; public static int Jahr = 1939;
-    public static string Schluessel => (Wueste ? "w" : "e") + (Jahr <= 1940 ? "0" : Jahr == 1941 ? "1" : "2");
+    public static bool Wueste, Winter; public static int Jahr = 1939;
+    public static string Schluessel => (Wueste ? "w" : Winter ? "s" : "e") + (Jahr <= 1940 ? "0" : Jahr == 1941 ? "1" : "2");
     public const int Einfarbig = 100;
     public static int Fuer(string id)
     {
         if (id.StartsWith("pl_uk_")) id = id[3..]; else if (id.StartsWith("pl_fr_")) id = id[3..]; string land = id[..2], t = id.Length > 3 ? id[3..] : ""; bool lkw = t.StartsWith("lkw") || t.Contains("truck") || t is "moto" or "krad" or "quad" or "breda" or "tl37" or "508" or "w15" or "lazik" or "sokol";
+        // Winter: Kampffahrzeuge gekalkt, die Deutschen im ersten Winter erst notdürftig; Lastwagen meist nicht
+        if (Winter && !lkw && t is not ("jeep" or "dodge" or "gaz" or "gaz64")) return land == "de" && Jahr <= 1941 ? 31 : 30;
         return land switch
         {
             "de" => Wueste ? 3 : Jahr <= 1940 ? 1 : 2, "pl" => 4,
@@ -31,7 +33,7 @@ public static class Tarnung
         };
     }
     /// <summary>Geschütze: ruhiger Anstrich in den Grundtönen</summary>
-    public static int Geschuetz(string id) => id[..2] switch { "de" => Wueste ? 16 : 2, "pl" => id.StartsWith("pl_uk") ? Wueste ? 15 : 17 : id.StartsWith("pl_fr") ? 18 : 4, "su" => Jahr >= 1941 ? 21 : 0, "us" => Wueste ? 23 : 0, "uk" => Wueste ? 15 : 17, "fr" => 18, "it" => Wueste ? 11 : 14, _ => 0 };
+    public static int Geschuetz(string id) => Winter ? id.StartsWith("de") && Jahr <= 1941 ? 31 : 30 : id[..2] switch { "de" => Wueste ? 16 : 2, "pl" => id.StartsWith("pl_uk") ? Wueste ? 15 : 17 : id.StartsWith("pl_fr") ? 18 : 4, "su" => Jahr >= 1941 ? 21 : 0, "us" => Wueste ? 23 : 0, "uk" => Wueste ? 15 : 17, "fr" => 18, "it" => Wueste ? 11 : 14, _ => 0 };
     /// <summary>gehört die Farbe zum Lack? Vergleicht den Farbton und merkt sich die Helligkeit gegenüber dem Grundton</summary>
     public static Vector2 Uv(Color c, Color lack)
     {

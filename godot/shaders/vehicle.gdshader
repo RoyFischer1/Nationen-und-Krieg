@@ -1,5 +1,5 @@
 shader_type spatial;
-global uniform float wueste;
+global uniform float wueste; global uniform float winter; const vec3 SCHNEE = vec3(0.770, 0.805, 0.860);
 // Lack, Staub, Schlammspritzer, Abrieb und feine Blechunruhe aus der Lage am Fahrzeug; Vertexfarbe = Grundton, Alpha = Metallglanz
 varying vec3 lp;
 varying vec3 ln;
@@ -50,6 +50,8 @@ vec3 anstrich(int t, vec3 c0, vec3 q, float px) {
 	if (t == 25) { if (nur) return c0; float s = sin(q.x * 1.75 + q.y * 1.25 - q.z * 0.60 + 2.2 * gn(q * 0.66 + 12.0) + 2.4) + 0.50 * gn(q * 1.3 + 9.0); return mix(c0, vec3(0.017, 0.018, 0.016), kante(s - 0.50, 0.018)); }
 	if (t == 26) return mix(c0 * 1.15, vec3(0.205, 0.116, 0.066), nur ? 0.0 : kante(fleck(q * vec3(0.66, 0.95, 0.78) + 27.0) - 0.035, 0.030));
 	if (t == 23) return mix(c0, vec3(0.300, 0.225, 0.120), nur ? 0.0 : kante(fleck(q * vec3(0.70, 1.00, 0.80) + 19.0) - 0.020, 0.060));
+	// Winter: abwaschbare Kalkfarbe, mit dem Besen aufgetragen und rasch abgenutzt; 30 deckend, 31 nur in Streifen und Flecken über dem Grundton
+	if (t == 30 || t == 31) { if (nur) return c0; float st = vn(vec3(q.x * 2.2 + q.y * 1.5, q.y * 9.0 - q.x * 3.0, q.z * 2.2)), ab = gn(q * vec3(1.25, 1.7, 1.25) + 3.0) + 0.45 * gn(q * 3.6 + 11.0) + 0.22 * gn(q * 9.0); float d = t == 30 ? smoothstep(-0.30, 0.02, ab + 0.28 * (st - 0.5)) : smoothstep(-0.02, 0.16, ab + 0.42 * (st - 0.5)); return mix(c0, vec3(0.545, 0.560, 0.555) * (0.88 + 0.20 * st), d * (0.80 + 0.16 * st)); }
 	if (t == 18) return vec3(0.085, 0.100, 0.046);
 	return c0;
 }
@@ -65,6 +67,8 @@ void fragment() {
 	float splash = smoothstep(0.60, 0.74, vn(lp * 15.0) * 0.55 + mid * 0.45) * smoothstep(dust_height * 1.15, dust_height * 0.35, lp.y + dust_base) * dust * low; d = max(d, splash * 0.8);
 	vec3 up = (INV_VIEW_MATRIX * vec4(NORMAL, 0.0)).xyz; d = max(d, smoothstep(0.7, 1.0, up.y) * 0.26 * smoothstep(0.35, 0.7, n) * dust);
 	ALBEDO = mix(base, mix(vec3(0.165, 0.125, 0.082), vec3(0.385, 0.290, 0.180), wueste) * (0.8 + 0.4 * fine), d);
+	// Schnee bleibt auf den Oberseiten liegen und hängt als Klumpen am Laufwerk
+	if (winter > 0.5) { float s = smoothstep(0.80, 0.97, up.y) * smoothstep(0.40, 0.62, n) * 0.85; s = max(s, d * 0.75 * smoothstep(0.35, 0.60, vn(lp * 7.0) * 0.6 + fine * 0.4) * (1.0 - smoothstep(0.7, 1.0, up.y))); ALBEDO = mix(ALBEDO, SCHNEE * 0.90, s); d = max(d, s); }
 	METALLIC = COLOR.a < 0.99 ? 0.55 * (1.0 - d) : 0.0;
 	ROUGHNESS = mix(COLOR.a < 0.99 ? 0.38 : 0.50 + 0.22 * n, 0.95, d);
 	// Glas: dunkel und glatt, spiegelt den Himmel, ohne Blechunruhe; Schmutz nur am Rand der Wischer

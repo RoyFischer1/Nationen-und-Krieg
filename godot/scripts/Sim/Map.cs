@@ -57,15 +57,16 @@ public partial class GameMap
         return (a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty;
     }
 
-    public bool LineOfSight(double x0, double y0, double x1, double y1)
+    /// <summary>orte = bebautes Gebiet sperrt als Ganzes (2D-Fassung); in 3D zählen stattdessen die einzelnen Häuser, Mauern und Trümmer</summary>
+    public bool LineOfSight(double x0, double y0, double x1, double y1, bool orte = true)
     {
         double dx = x1 - x0, dy = y1 - y0, dist = Hyp(dx, dy);
         if (dist < 70) return true;
         double z0 = ElevAt(x0, y0) + 2, z1 = ElevAt(x1, y1) + 2, step = Cell / 2; int n = (int)Math.Ceiling(dist / step); double edge = 35 / dist;
         for (int i = 1; i < n; i++)
         {
-            double t = (double)i / n, x = x0 + dx * t, y = y0 + dy * t; bool nearEnd = t < edge || t > 1 - edge;
-            double ground = ElevAt(x, y) + (nearEnd ? 0 : Obstacle[TerrainAt(x, y)]);
+            double t = (double)i / n, x = x0 + dx * t, y = y0 + dy * t; bool nearEnd = t < edge || t > 1 - edge; int tt = TerrainAt(x, y);
+            double ground = ElevAt(x, y) + (nearEnd || tt == TOWN && !orte ? 0 : Obstacle[tt]);
             if (ground > z0 + (z1 - z0) * t) return false;
         }
         return true;
@@ -118,12 +119,12 @@ public partial class GameMap
         return a;
     }
 
-    public static string MapCode(long seed, MapOptions o) => $"{seed}-{Round(o.Size / 100.0)}-{(o.River ? "F" : "O")}-{o.Towns}{(o.Ort switch { Schauplatz.Nordafrika => "-N", Schauplatz.Ukraine => "-U", _ => "" })}";
+    public static string MapCode(long seed, MapOptions o) => $"{seed}-{Round(o.Size / 100.0)}-{(o.River ? "F" : "O")}-{o.Towns}{(o.Ort switch { Schauplatz.Nordafrika => "-N", Schauplatz.Ukraine => "-U", Schauplatz.Moskau => "-M", _ => "" })}";
     public static (long seed, MapOptions o)? ParseCode(string c)
     {
-        var m = System.Text.RegularExpressions.Regex.Match(c.Trim(), @"^(\d{1,9})-(\d+)-([FO])-(\d)(-[NU])?$"); if (!m.Success) return null; int size = int.Parse(m.Groups[2].Value) * 100;
+        var m = System.Text.RegularExpressions.Regex.Match(c.Trim(), @"^(\d{1,9})-(\d+)-([FO])-(\d)(-[NUM])?$"); if (!m.Success) return null; int size = int.Parse(m.Groups[2].Value) * 100;
         if (!new[] { 900, 1100, 1200, 1500, 1600, 2200 }.Contains(size)) return null;
-        return (long.Parse(m.Groups[1].Value), new MapOptions { Size = size, River = m.Groups[3].Value == "F", Towns = m.Groups[4].Value == "7" ? 7 : m.Groups[4].Value == "5" ? 5 : 3, Zwei = m.Groups[4].Value == "7", Ort = m.Groups[5].Value switch { "-N" => Schauplatz.Nordafrika, "-U" => Schauplatz.Ukraine, _ => Schauplatz.Polen } });
+        return (long.Parse(m.Groups[1].Value), new MapOptions { Size = size, River = m.Groups[3].Value == "F", Towns = m.Groups[4].Value == "7" ? 7 : m.Groups[4].Value == "5" ? 5 : 3, Zwei = m.Groups[4].Value == "7", Ort = m.Groups[5].Value switch { "-N" => Schauplatz.Nordafrika, "-U" => Schauplatz.Ukraine, "-M" => Schauplatz.Moskau, _ => Schauplatz.Polen } });
     }
 
     // ------------------------------------------------------------ 2 gegen 2: quadratisch angelegte Karte mit sieben Orten

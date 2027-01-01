@@ -46,7 +46,7 @@ public partial class GameMap
         }
     }
     /// <summary>einige massive Bauten je Ort: Molkerei, Spritzenhaus, Schule mit Betonwänden</summary>
-    public void Massive(long seed) { if (Steppe) return; var r = new Rng(seed * 17 + 5); foreach (var z in Zones) { int n = 0; foreach (var h in Houses.Where(h => h.Kind == "house" && Hyp(h.X - z.X, h.Y - z.Y) < z.R).OrderBy(h => Hyp(h.X - z.X, h.Y - z.Y)).ToList()) if (h.Style == "brick" && n < 3 && (n == 0 || r.Next() < 0.3)) { h.Style = "beton"; h.Hp = h.MaxHp = 230; n++; } } }
+    public void Massive(long seed) { if (Steppe || Winter) return; var r = new Rng(seed * 17 + 5); foreach (var z in Zones) { int n = 0; foreach (var h in Houses.Where(h => h.Kind == "house" && Hyp(h.X - z.X, h.Y - z.Y) < z.R).OrderBy(h => Hyp(h.X - z.X, h.Y - z.Y)).ToList()) if (h.Style == "brick" && n < 3 && (n == 0 || r.Next() < 0.3)) { h.Style = "beton"; h.Hp = h.MaxHp = 230; n++; } } }
 }
 
 public partial class GameMapRiver

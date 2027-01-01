@@ -20,8 +20,8 @@ public partial class Ground : Node3D
     public Ground(GameMap map)
     {
         M = map; Flow = map.Flow!; gw = (int)((W + 2 * Off) / G) + 1; gh = (int)((D + 2 * Off) / G) + 1; h = new float[gw * gh];
-        Parallel.For(0, gh, j => { for (int i = 0; i < gw; i++) h[j * gw + i] = Raw(i * G - Off, j * G - Off); }); Flatten();
-        soil = new ShaderMaterial { Shader = GD.Load<Shader>(M.Dry ? "res://shaders/wueste.gdshader" : "res://shaders/terrain.gdshader") }; Splat(); Chunks(); Far(); River(); Bridges(); Trees(); Barriers(); GrassMesh(); PropMeshes(); Kulturen();
+        Parallel.For(0, gh, j => { for (int i = 0; i < gw; i++) h[j * gw + i] = Raw(i * G - Off, j * G - Off); }); if (Winter) Eisflaechen(); Flatten();
+        soil = new ShaderMaterial { Shader = GD.Load<Shader>(M.Dry ? "res://shaders/wueste.gdshader" : Winter ? "res://shaders/winter.gdshader" : "res://shaders/terrain.gdshader") }; Splat(); Chunks(); Far(); River(); Bridges(); Trees(); Barriers(); GrassMesh(); PropMeshes(); Kulturen();
     }
 
     // ------------------------------------------------------------ Höhe
@@ -89,7 +89,7 @@ public partial class Ground : Node3D
 
     void Splat()
     {
-        sw = (int)W; sh = (int)D; dRoad = new float[sw * sh]; Array.Fill(dRoad, 99); bA = new byte[sw * sh * 4]; bB = new byte[sw * sh * 4]; if (Steppe) bC = new byte[sw * sh * 4]; const int R = 12;
+        sw = (int)W; sh = (int)D; dRoad = new float[sw * sh]; Array.Fill(dRoad, 99); bA = new byte[sw * sh * 4]; bB = new byte[sw * sh * 4]; if (Steppe || Winter) bC = new byte[sw * sh * 4]; const int R = 12;
         foreach (var r in M.Roads) for (int s = 0; s + 1 < r.Count; s++) { Pt a = r[s], b = r[s + 1]; double vx = b.X - a.X, vy = b.Y - a.Y, l2 = Math.Max(1e-6, vx * vx + vy * vy); for (int j = Math.Max(0, (int)Math.Min(a.Y, b.Y) - R); j <= Math.Min(sh - 1, (int)Math.Max(a.Y, b.Y) + R); j++) for (int i = Math.Max(0, (int)Math.Min(a.X, b.X) - R); i <= Math.Min(sw - 1, (int)Math.Max(a.X, b.X) + R); i++) { double px = i + 0.5, py = j + 0.5, t = Math.Clamp(((px - a.X) * vx + (py - a.Y) * vy) / l2, 0, 1), dx = px - a.X - vx * t, dy = py - a.Y - vy * t; float d = (float)Math.Sqrt(dx * dx + dy * dy); if (d < dRoad[j * sw + i]) dRoad[j * sw + i] = d; } }
         bool F(int cx, int cy) => cx >= 0 && cy >= 0 && cx < M.W && cy < M.H && M.Terrain[cy * M.W + cx] == GameMap.FOREST; bool T(int cx, int cy) => cx >= 0 && cy >= 0 && cx < M.W && cy < M.H && M.Terrain[cy * M.W + cx] == GameMap.TOWN;
         float Mask(Func<int, int, bool> f, float x, float z) { float fx = x / 25 - 0.5f, fz = z / 25 - 0.5f; int i = (int)MathF.Floor(fx), j = (int)MathF.Floor(fz); float tx = fx - i, tz = fz - j; return ((f(i, j) ? 1 : 0) * (1 - tx) + (f(i + 1, j) ? 1 : 0) * tx) * (1 - tz) + ((f(i, j + 1) ? 1 : 0) * (1 - tx) + (f(i + 1, j + 1) ? 1 : 0) * tx) * tz; }
@@ -108,7 +108,7 @@ public partial class Ground : Node3D
         });
         foreach (var o in M.Houses) Paint(bA, 3, o.X, o.Y, Math.Max(o.W, o.H) * 0.62, 0.75f, false);
         foreach (var q in M.Hq) Paint(bA, 3, q.X, q.Y, 24, 0.8f, false); foreach (var y in M.Yards) if (y.Kind == "garden") { float ca = MathF.Cos((float)y.A), sa = MathF.Sin((float)y.A); for (double lx = -y.W / 2; lx < y.W / 2; lx += 0.7) for (double lz = -y.H / 2; lz < y.H / 2; lz += 0.7) { int i = (int)(y.X + lx * ca - lz * sa), j = (int)(y.Y + lx * sa + lz * ca); if (i >= 0 && j >= 0 && i < sw && j < sh) bA[(j * sw + i) * 4 + 1] = 230; } }
-        var ia = Image.CreateFromData(sw, sh, false, Image.Format.Rgba8, bA); ia.GenerateMipmaps(); splatB = Image.CreateFromData(sw, sh, false, Image.Format.Rgba8, bB); texB = ImageTexture.CreateFromImage(splatB); soil.SetShaderParameter("splat_a", ImageTexture.CreateFromImage(ia)); soil.SetShaderParameter("splat_b", texB); soil.SetShaderParameter("size", new Vector2(sw, sh)); if (Steppe) { var ic = Image.CreateFromData(sw, sh, false, Image.Format.Rgba8, bC); ic.GenerateMipmaps(); soil.SetShaderParameter("splat_c", ImageTexture.CreateFromImage(ic)); soil.SetShaderParameter("steppe", 1f); }
+        var ia = Image.CreateFromData(sw, sh, false, Image.Format.Rgba8, bA); ia.GenerateMipmaps(); splatB = Image.CreateFromData(sw, sh, false, Image.Format.Rgba8, bB); texB = ImageTexture.CreateFromImage(splatB); soil.SetShaderParameter("splat_a", ImageTexture.CreateFromImage(ia)); soil.SetShaderParameter("splat_b", texB); soil.SetShaderParameter("size", new Vector2(sw, sh)); if (Winter) WinterSplat(); if (Steppe) { var ic = Image.CreateFromData(sw, sh, false, Image.Format.Rgba8, bC); ic.GenerateMipmaps(); soil.SetShaderParameter("splat_c", ImageTexture.CreateFromImage(ic)); soil.SetShaderParameter("steppe", 1f); }
     }
     /// <summary>Feldweg: zwei Fahrspuren mit Grasnarbe dazwischen</summary>
     static float Wegspur(float e) => (1 - Mathf.SmoothStep(0.95f, 1.45f, e)) * (0.35f + 0.65f * Mathf.SmoothStep(0.15f, 0.55f, e));
@@ -157,7 +157,7 @@ public partial class Ground : Node3D
         for (int j = 0; j < nz; j++) for (int i = 0; i < nx; i++) { float Y(int a, int b) => v[Math.Clamp(b, 0, nz - 1) * nx + Math.Clamp(a, 0, nx - 1)].Y; n[j * nx + i] = In(X(i), Z(j)) ? Vector3.Up : new Vector3(Y(i - 1, j) - Y(i + 1, j), 2 * S, Y(i, j - 1) - Y(i, j + 1)).Normalized(); }
         for (int j = 0; j < nz - 1; j++) for (int i = 0; i < nx - 1; i++) { int a = j * nx + i, b = a + 1, c = a + nx, d = c + 1; if (In(X(i), Z(j)) && In(X(i + 1), Z(j + 1))) continue; idx.AddRange(new[] { a, b, c, b, d, c }); }
         AddChild(new MeshInstance3D { Mesh = Indexed(v, n, idx.ToArray(), soil), CastShadow = GeometryInstance3D.ShadowCastingSetting.Off });
-        var r = new RandomNumberGenerator { Seed = 5 }; for (int i = 0; i < 9000 && farTrees.Count < 2600; i++) { float x = r.RandfRange(-700, W + 700), z = r.RandfRange(-700, D + 700); if (x > -6 && z > -6 && x < W + 6 && z < D + 6 || noise.GetNoise2D(x * 0.9f + 500, z * 0.9f) < (Steppe ? 0.24f : 0.08f) || M.River.Count > 0 && RiverDist(x, z) < 45) continue; farTrees.Add((new Vector3(x, Raw(x, z) - 0.2f, z), r.RandfRange(0.8f, 1.3f))); }
+        var r = new RandomNumberGenerator { Seed = 5 }; for (int i = 0; i < 9000 && farTrees.Count < (Winter ? 3400 : 2600); i++) { float x = r.RandfRange(-700, W + 700), z = r.RandfRange(-700, D + 700); if (x > -6 && z > -6 && x < W + 6 && z < D + 6 || noise.GetNoise2D(x * 0.9f + 500, z * 0.9f) < (Steppe ? 0.24f : Winter ? 0.0f : 0.08f) || M.River.Count > 0 && RiverDist(x, z) < 45) continue; farTrees.Add((new Vector3(x, Raw(x, z) - 0.2f, z), r.RandfRange(0.8f, 1.3f))); }
     }
 
     // ------------------------------------------------------------ Fluss und Brücken
@@ -197,6 +197,7 @@ public partial class Ground : Node3D
     {
         if (Dry) { DryTrees(); return; }
         if (Steppe) { SteppeTrees(); return; }
+        if (Winter) { WinterTrees(); return; }
         var r = new RandomNumberGenerator { Seed = 77 }; Kind K(Func<bool, Mesh> f) => new() { Hi = f(false), Lo = f(true) }; Color b0 = new(0.07f, 0.11f, 0.035f), b1 = new(0.17f, 0.19f, 0.06f);
         var pines = new[] { K(l => Baum.Kief(1, l)), K(l => Baum.Ficht(2, l)), K(l => Baum.Kief(3, l)), K(l => Baum.Kief(12, l)) }; var leafy = new[] { K(l => Baum.Laub(4, 0, l)), K(l => Baum.Laub(5, 1, l)), K(l => Baum.Laub(6, 1, l)), K(l => Baum.Laub(7, 0, l)) }; var fruits = new[] { K(l => Baum.Obst(8, l)), K(l => Baum.Obst(15, l)) }; var weiden = new[] { K(l => Baum.Kopfweide(51, l)), K(l => Baum.Kopfweide(52, l)) }; var bush = new[] { K(l => Baum.Busch(9, new(1.1f, 1.2f, 1.1f), 90, l, b0, b1)), K(l => Baum.Busch(10, new(0.8f, 0.7f, 0.8f), 60, l, b0, b1, 4)) };
         // der Wald der Simulation ist licht; fürs Bild kommen Bäume dazu
@@ -300,7 +301,7 @@ public partial class Ground : Node3D
     {
         var rng = new RandomNumberGenerator { Seed = 1939 }; var k = new MeshKit { N0 = Vector3.Up };
         for (int i = 0; i < 12; i++) { float a = rng.Randf() * Mathf.Tau, hh = rng.RandfRange(0.12f, 0.36f), w = 0.008f, r = 0.2f, le = rng.RandfRange(0.04f, 0.13f); var d = new Vector3(MathF.Cos(a), 0, MathF.Sin(a)); var s = new Vector3(-d.Z, 0, d.X) * w; var o = new Vector3(rng.RandfRange(-r, r), -0.02f, rng.RandfRange(-r, r)); var c0 = new Color(0.085f, 0.105f, 0.030f); var c1 = new Color(0.20f, 0.20f, 0.072f); var m = o + d * le * 0.4f + Vector3.Up * hh * 0.6f; k.Tag = new Vector2(0, 0.35f); k.Quad(o - s, o + s, m + s * 0.7f, m - s * 0.7f, Vector3.Up + d, c0); k.Tag = new Vector2(0, 0.9f); k.Tri(m - s * 0.7f, m + s * 0.7f, o + d * le + Vector3.Up * hh, Vector3.Up + d, c1); }
-        grass = Dry ? DryGrass() : k.Build(Plant(0.05f, 45, 72)); herb = Baum.Busch(33, new(0.23f, 0.40f, 0.23f), 15, false, new(0.055f, 0.095f, 0.03f), new(0.12f, 0.155f, 0.045f), 4, 0.27f, 0.04f, 48, 74);
+        grass = Dry ? DryGrass() : Winter ? WinterGras() : k.Build(Plant(0.05f, 45, 72)); herb = Winter ? Baum.KahlBusch(33, new(0.3f, 0.5f, 0.3f), 5, false) : Baum.Busch(33, new(0.23f, 0.40f, 0.23f), 15, false, new(0.055f, 0.095f, 0.03f), new(0.12f, 0.155f, 0.045f), 4, 0.27f, 0.04f, 48, 74);
     }
     public void Update(Vector3 cam, float dt, int budget = 2)
     {
@@ -334,7 +335,7 @@ public partial class Ground : Node3D
     void PropMeshes()
     {
         int gone = M.Props.Count(p => p.Gone); if (gone == propGone) return; propGone = gone; foreach (var n in propNodes) n.QueueFree(); propNodes.Clear(); Color b0 = new(0.07f, 0.11f, 0.035f), b1 = new(0.17f, 0.19f, 0.06f);
-        if (Dry && propKinds == null) DryProps();
+        if (Dry && propKinds == null) DryProps(); if (Winter && propKinds == null) { Mesh bh = Baum.KahlBusch(9, new(1.05f, 1.6f, 1.05f), 16, false), bl = Baum.KahlBusch(9, new(1.05f, 1.6f, 1.05f), 16, true), we = Wehe(); propKinds = new() { ["bush"] = new Kind { Hi = bh, Lo = bl }, ["wehe"] = new Kind { Hi = we, Lo = we }, ["stack"] = new Kind { Hi = Stack(false), Lo = Stack(true) }, ["shock"] = new Kind { Hi = Shock(false), Lo = Shock(true) }, ["wood"] = new Kind { Hi = Logs(), Lo = Logs() }, ["stones"] = new Kind { Hi = Stones(), Lo = Stones() } }; }
         propKinds ??= new() { ["bush"] = new Kind { Hi = Baum.Busch(9, new(1.05f, 1.45f, 1.05f), 100, false, b0, b1), Lo = Baum.Busch(9, new(1.05f, 1.45f, 1.05f), 100, true, b0, b1) }, ["stack"] = new Kind { Hi = Stack(false), Lo = Stack(true) }, ["shock"] = new Kind { Hi = Shock(false), Lo = Shock(true) }, ["wood"] = new Kind { Hi = Logs(), Lo = Logs() }, ["stones"] = new Kind { Hi = Stones(), Lo = Stones() } }; if (!propKinds.ContainsKey("mast")) foreach (var id in Wahrzeichen.Alle) { var m = ThingMeshes.Make(id); propKinds[id] = new Kind { Hi = m, Lo = m }; } if (!propKinds.ContainsKey("log")) foreach (var id in new[] { "log", "stump", "mound", "boulder", "dung", "cart", "crates", "well", "trough", "shrine", "sack", "igel" }) { var m = ThingMeshes.Make(id); propKinds[id] = new Kind { Hi = m, Lo = ThingMeshes.Fern(id, m) }; }
         foreach (var (k, kd) in propKinds) { kd.List.Clear(); foreach (var p in M.Props) if (p.Kind == k && !p.Gone) kd.List.Add((At(p.X, p.Y) - Vector3.Up * 0.05f, -(float)p.A, k == "bush" ? (float)(p.H / 1.5) : k is "saeule" or "tor" or "mast" or "wrack" or "muehle" or "stack" or "log" or "sack" or "mound" or "shrine" or "well" ? 1 : 0.92f + 0.16f * Hash((int)p.X, (int)p.Y), -1)); int c0 = GetChildCount(); Tiles(kd, 60, k == "bush" || k == "shock" ? 75 : 110); for (int i = c0; i < GetChildCount(); i++) propNodes.Add(GetChild(i)); }
     }

@@ -84,7 +84,7 @@ public partial class Umgebung : Node3D
     {
         w = world; g = ground; bool dry = w.Map.Dry; var m = new ArrayMesh(); var a = new Godot.Collections.Array(); a.Resize((int)Mesh.ArrayType.Max); Vector3[] v = { new(0.16f, 0, 0), new(-0.20f, 0, 0.03f), new(-0.20f, 0, -0.03f), new(0.07f, 0, 0.02f), new(-0.08f, 0, 0.02f), new(-0.10f, 0, 0.52f), new(0.02f, 0, 0.30f), new(0.07f, 0, -0.02f), new(-0.08f, 0, -0.02f), new(-0.10f, 0, -0.52f), new(0.02f, 0, -0.30f), new(-0.32f, 0, 0.06f), new(-0.32f, 0, -0.06f) }; a[(int)Mesh.ArrayType.Vertex] = v; a[(int)Mesh.ArrayType.Index] = new[] { 0, 1, 2, 3, 4, 5, 3, 5, 6, 7, 9, 8, 7, 10, 9, 1, 11, 12, 1, 12, 2 }; m.Flaeche(a); m.SurfaceSetMaterial(0, new ShaderMaterial { Shader = GD.Load<Shader>("res://shaders/vogel.gdshader") }); AddChild(bv = new Batch(m, true, true, false, 64));
         for (int i = 0; i < 5; i++) { double x = w.Map.Width * (0.12 + 0.76 * r.NextDouble()), y = w.Map.Height * (0.12 + 0.76 * r.NextDouble()); bool gross = dry ? i < 3 : i < 1; schwarm.Add(new Schwarm { M = g.At(x, y), R = gross ? 22 + 20 * r.NextSingle() : 14 + 12 * r.NextSingle(), H = gross ? 38 + 20 * r.NextSingle() : 17 + 12 * r.NextSingle(), V = gross ? 7 : 11, Ph = r.NextSingle() * 6, N = gross ? 3 : 14 }); }
-        Draehte(); if (dry) Berge();
+        Draehte(); if (dry) Berge(); if (w.Map.Winter) AddChild(new Schneefall());
     }
     void Draehte()
     {
@@ -112,6 +112,6 @@ public partial class Umgebung : Node3D
         }
         bv.Push();
         // Sandschleier treiben mit dem Wind flach über die Ebene
-        if (w.Map.Dry && sim > 0) { wehen += sim * 5.0f; while (wehen > 1) { wehen -= 1; float a = r.NextSingle() * 6.28f, d = 15 + 85 * MathF.Sqrt(r.NextSingle()); float x = pivot.X + MathF.Cos(a) * d, z = pivot.Z + MathF.Sin(a) * d; if (x < 5 || z < 5 || x > w.Map.Width - 5 || z > w.Map.Height - 5) continue; fx.Wehen(new Vector3(x, g.H(x, z) + 0.25f, z)); } }
+        if ((w.Map.Dry || w.Map.Winter) && sim > 0) { wehen += sim * (w.Map.Winter ? 2.5f : 5.0f); while (wehen > 1) { wehen -= 1; float a = r.NextSingle() * 6.28f, d = 15 + 85 * MathF.Sqrt(r.NextSingle()); float x = pivot.X + MathF.Cos(a) * d, z = pivot.Z + MathF.Sin(a) * d; if (x < 5 || z < 5 || x > w.Map.Width - 5 || z > w.Map.Height - 5) continue; fx.Wehen(new Vector3(x, g.H(x, z) + 0.25f, z)); } }
     }
 }
