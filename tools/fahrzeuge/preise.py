@@ -115,12 +115,17 @@ PREIS = {
     # US trans
     'us_jeep': 13, 'us_dodge': 17, 'us_mlkw': 21, 'us_m2ht': 48, 'us_m3ht': 49,
 }
+# Haubitzen in der 3D-Fassung: unbegrenzte Munition, dafür langsame Feuerrate (Schuss je Minute). «rof» und «ammo» gelten weiter für die 2D-Fassung
+TAKT = {
+    'pl_uk_25pfd': 4, 'uk_25pfd': 4, 'de_lefh18': 3.2, 'us_105': 3.4, 'us_priest': 3.4, 'uk_priest': 3.4, 'pl_100': 3, 'it_100': 3, 'pl_105': 3, 'fr_105': 3, 'su_122a': 2.5, 'su_122': 2.7,
+    'de_sfh18': 1.8, 'su_152': 1.7, 'de_sig33': 1.6, 'pl_155': 1.5, 'fr_155': 1.5, 'uk_6zoll': 1.5, 'it_149': 1.5, 'us_155': 1.5,
+}
 F = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../godot/data/units1939.json')
 def main():
     z = open(F).read().split('\n'); n = 0
     for k, l in enumerate(z):
         m = re.match(r'\s*\{"id": "(\w+)"', l)
         if not m or m[1] not in PREIS: continue
-        p = PREIS[m[1]]; l2 = re.sub(r'"preis": [\d.]+', '"preis": %d' % p, l) if '"preis": ' in l else re.sub(r'("cost": [\d.]+)', r'\1, "preis": %d' % p, l, count=1); z[k] = l2; n += 1
+        p = PREIS[m[1]]; l2 = re.sub(r'"preis": [\d.]+', '"preis": %d' % p, l) if '"preis": ' in l else re.sub(r'("cost": [\d.]+)', r'\1, "preis": %d' % p, l, count=1); l2 = re.sub(r' "takt": [\d.]+,', '', l2); l2 = re.sub(r'("rof": [\d.]+,)', r'\1 "takt": %s,' % TAKT[m[1]], l2, count=1) if m[1] in TAKT else l2; z[k] = l2; n += 1
     t = '\n'.join(z); json.loads(t); open(F, 'w').write(t); fehlt = [u['id'] for u in json.loads(t)['units'] if u['category'] != 'log' and u['id'] not in PREIS]; print(n, 'Preise gesetzt, ohne Eintrag:', fehlt)
 if __name__ == '__main__': main()

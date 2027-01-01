@@ -158,12 +158,21 @@ public static class Collide
         foreach (var c in grid.Values) foreach (var e in c) foreach (int k in HousesNear(map, e.S.X, e.S.Y, e.R + 1))
         {
             var h = map.Houses[k]; double R = (h.W + h.H) * 0.5 + 1; if (Math.Abs(e.S.X - h.X) > R || Math.Abs(e.S.Y - h.Y) > R) continue; if (real ? e.S.In == k || e.S.Climbing : e.S.Cover >= 0 && cover.Points[e.S.Cover].House == k) continue;
-            var (g, nx, ny) = HouseGap(h, e.S.X, e.S.Y, e.R * 0.6); if (g >= 0) continue; double push = Math.Min(-g, 3 * dt + -g * 0.7), x = e.S.X + nx * push, y = e.S.Y + ny * push; if (PassF(x, y)) { e.S.X = x; e.S.Y = y; }
+            var (g, nx, ny) = HouseGap(h, e.S.X, e.S.Y, real && e.R < RHorse + 0.3 && e.U.Def.Mobility != "horse" ? 0.1 : e.R * 0.6); if (g >= 0) continue; double push = Math.Min(-g, 3 * dt + -g * 0.7), x = e.S.X + nx * push, y = e.S.Y + ny * push; if (PassF(x, y)) { e.S.X = x; e.S.Y = y; }
         }
         void Pair(in Entry a, in Entry b)
         {
             double dx = a.S.X - b.S.X, dy = a.S.Y - b.S.Y, min = a.R + b.R; if (dx > min || dx < -min || dy > min || dy < -min) return; double d = Hyp(dx, dy); if (d >= min) return;
-            double nx = d > 1e-4 ? dx / d : Math.Cos(a.S.Id), ny = d > 1e-4 ? dy / d : Math.Sin(a.S.Id), push = real && d > 2 * RMan ? Math.Min((min - d) / 2, 0.8 * dt) : Math.Min((min - d) / 2, 2.5 * dt + (min - d) * 0.25), ax = a.S.X + nx * push, ay = a.S.Y + ny * push, bx = b.S.X - nx * push, by = b.S.Y - ny * push;
+            if (real && (a.S.Moving || b.S.Moving) && !a.S.Riding && !b.S.Riding)
+            {
+                // Zwei, die einander entgegenkommen oder sich kreuzen, weichen beide nach rechts aus, statt sich Brust an Brust zu schieben; an einem Stehenden geht man seitlich vorbei
+                static (double x, double y) Hin(Soldier s) { double x = s.ZielX - s.X, y = s.ZielY - s.Y, l = Hyp(x, y); return s.Moving && l > 0.3 ? (x / l, y / l) : (0, 0); }
+                var (ux, uy) = Hin(a.S); var (vx, vy) = Hin(b.S); if (ux * vx + uy * vy < 0.3 && (-(ux * dx + uy * dy) > 0.2 * d || vx * dx + vy * dy > 0.2 * d))
+                {
+                    if (d >= 0.95) return; double w = Math.Min((0.95 - d) / 2 + 0.02, 1.1 * dt); void Seit(Soldier s, double rx, double ry) { double qx = s.X - ry * w, qy = s.Y + rx * w; if (PassF(qx, qy)) { s.X = qx; s.Y = qy; } } Seit(a.S, ux, uy); Seit(b.S, vx, vy); return;
+                }
+            }
+            double nx = d > 1e-4 ? dx / d : Math.Cos(a.S.Id), ny = d > 1e-4 ? dy / d : Math.Sin(a.S.Id), push = real && d > 2 * RMan ? Math.Min((min - d) / 2, 0.8 * dt) : Math.Min((min - d) / 2, real ? 1.5 * dt + (min - d) * 0.1 : 2.5 * dt + (min - d) * 0.25), ax = a.S.X + nx * push, ay = a.S.Y + ny * push, bx = b.S.X - nx * push, by = b.S.Y - ny * push;
             if (PassF(ax, ay)) { a.S.X = ax; a.S.Y = ay; } if (PassF(bx, by)) { b.S.X = bx; b.S.Y = by; }
         }
         foreach (var (k, c) in grid)

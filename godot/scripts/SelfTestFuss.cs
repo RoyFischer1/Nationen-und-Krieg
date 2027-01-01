@@ -191,6 +191,13 @@ public partial class SelfTest
                 tk = W.Time - t0; for (int i = 0; i < 160; i++) g.Frame(0.05); var tw = u.Tow!; double hx = tw.X - Math.Cos(tw.H) * tw.Rear, hy = tw.Y - Math.Sin(tw.H) * tw.Rear; GD.Print($"{id}: {Zugmittel.Name(d0, true, W.Year)} angehängt {u.Limbered} nach {tk:0} s, aufgesessen {u.Men.Count(m => m.Riding)}/{u.Men.Count}, Haken bis Geschütz {M.Hyp(hx - u.X, hy - u.Y):0.00} m"); Zugblick(0.9f, 13); await Snap("z_" + id + "_fa"); View(tw.X, tw.Y, 0.35f, 8, 0.12f); await Snap("z_" + id + "_nah");
             }
         }
+        if (Mit("panzermg"))
+        {
+            // Bordwaffen eines Panzers auf Infanterie: Bildfolge und Zählung je Waffe (ID=)
+            var id = System.Environment.GetEnvironmentVariable("ID") ?? "de_tiger"; Leer(); var u = Neu(id, Nation.DE, cx, cy, 0.3); var t = Neu("uk_inf", Nation.PL, cx + 90, cy + 30, Math.PI); t.HoldFire = true; View(cx + 14, cy + 4, 2.1f, 24, 0.10f); g.View.Selected.Add(u.Id); var zahl = new Dictionary<string, int>(); var alt = u.Weapons.Select(q => q.Fired).ToArray(); int bild = 0; double letzt = -9;
+            for (int i = 0; i < 1500 && bild < 8; i++) { g.Frame(1 / 30.0); for (int k = 0; k < alt.Length; k++) if (u.Weapons[k].Fired != alt[k]) { var n = u.Weapons[k].W.Name + "/" + u.Weapons[k].W.Sitz; zahl[n] = zahl.GetValueOrDefault(n) + u.Weapons[k].Fired - alt[k]; alt[k] = u.Weapons[k].Fired; if (u.Weapons[k].W.Name.Contains("MG") && W.Time - letzt > 0.25) { letzt = W.Time; await Snap("m_" + bild++); } } }
+            GD.Print($"{id} nach {W.Time:0} s: " + string.Join(", ", zahl.Select(q => q.Key + " " + q.Value)) + $"; Gegner {t.Men.Count(Men.Able)}/{t.Men.Count}");
+        }
         if (Mit("schwenk"))
         {
             // Geschütz, Granatwerfer und MG drehen; was am Boden liegt, darf sich nicht mitdrehen (ID=)

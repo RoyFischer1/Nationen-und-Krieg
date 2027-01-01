@@ -54,16 +54,38 @@ public partial class House
 /// </summary>
 public partial class World
 {
-    /// <summary>nächster Wegpunkt um die Hausecken, wenn die gerade Linie durch ein Haus führt</summary>
-    bool Around(double x, double y, ref double tx, ref double ty, int skip = -1)
+    /// <summary>führt die Strecke durch ein stehendes Haus? r = Abstand zur Wand</summary>
+    public bool HausQuer(double ax, double ay, double bx, double by, double r, bool nachgiebig = false)
     {
-        double d = Hyp(tx - x, ty - y); if (d < 0.3) return false; bool any = false; for (int guard = 0; guard < 2; guard++)
-        {
-            int hit = -1; double ht = 9; foreach (int k in Collide.HousesNear(Map, (x + tx) / 2, (y + ty) / 2, d / 2 + 1)) { var h = Map.Houses[k]; if (h.Ruin) continue; if (Across(h, x, y, tx, ty, 0.30, out double t) && t < ht) { ht = t; hit = k; } } if (hit < 0) return any;
-            var q = Map.Houses[hit]; double hw = q.W / 2 + 0.75, hh = q.H / 2 + 0.75, best = 1e9, bx = tx, by = ty; foreach (var (sx, sy) in new[] { (-1, -1), (1, -1), (1, 1), (-1, 1) }) { var (cx, cy) = q.Out(sx * hw, sy * hh); if (Hyp(cx - x, cy - y) < 0.35 || Across(q, x, y, cx, cy, 0.30, out _)) continue; double e = Hyp(cx - x, cy - y) + Hyp(cx - tx, cy - ty) + (Across(q, cx, cy, tx, ty, 0.30, out _) ? Math.Min(q.W, q.H) : 0); if (e < best) { best = e; bx = cx; by = cy; } }
-            if (best > 1e8) return any; tx = bx; ty = by; any = true; d = Hyp(tx - x, ty - y);
-        } return any;
+        double d = Hyp(bx - ax, by - ay); foreach (int k in Collide.HousesNear(Map, (ax + bx) / 2, (ay + by) / 2, d / 2 + r + 0.5)) { var h = Map.Houses[k]; if (!h.Ruin && Across(h, ax, ay, bx, by, nachgiebig ? Spielraum(h, ax, ay, bx, by, r) : r, out _)) return true; } return false;
     }
+    /// <summary>Abstand, den ein Mann zur Wand hält; wer schon näher steht oder dicht an die Wand will, darf näher heran</summary>
+    static double Spielraum(House h, double ax, double ay, double bx, double by, double r) { double Frei(double px, double py) { var (lx, ly) = h.Local(px, py); return Math.Max(Math.Abs(lx) - h.W / 2, Math.Abs(ly) - h.H / 2); } return Math.Max(0, Math.Min(r, Math.Min(Frei(ax, ay), Frei(bx, by)) - 0.03)); }
+    readonly List<(House h, double r)> umHaus = new(); readonly List<(double x, double y)> umEck = new();
+    /// <summary>
+    /// Umweg um Häuser: Führt die gerade Linie durch ein Haus, sucht der Mann den kürzesten Weg über die Hausecken und geht von Anfang an auf die richtige Ecke zu,
+    /// statt erst an der Wand abzubiegen. Der Entscheid hält eine Weile, damit niemand hin- und herpendelt.
+    /// </summary>
+    bool Umweg(Soldier s, ref double tx, ref double ty)
+    {
+        double x = s.X, y = s.Y, d = Hyp(tx - x, ty - y); if (d < 0.3) return false; if (!HausQuer(x, y, tx, ty, 0.55, true)) { s.EckT = 0; return false; }
+        if (Time < s.EckT && Hyp(s.EckZx - tx, s.EckZy - ty) < 4) { if (Hyp(s.EckX - x, s.EckY - y) > 0.45 && !HausQuer(x, y, s.EckX, s.EckY, 0.55, true)) { tx = s.EckX; ty = s.EckY; return true; } }
+        umHaus.Clear(); umEck.Clear(); double zx = tx, zy = ty; foreach (int k in Collide.HousesNear(Map, (x + tx) / 2, (y + ty) / 2, d / 2 + 14))
+        {
+            var h = Map.Houses[k]; if (h.Ruin) continue;
+            umHaus.Add((h, Spielraum(h, x, y, tx, ty, 0.55))); if (umHaus.Count >= 12) break;
+        }
+        umEck.Add((x, y)); umEck.Add((tx, ty)); foreach (var (h, _) in umHaus) foreach (var (sx, sy) in Ecken) { var (cx, cy) = h.Out(sx * (h.W / 2 + 0.7), sy * (h.H / 2 + 0.7)); if (GameMap.Speed[0][Map.TerrainAt(cx, cy)] <= 0) continue; bool zu = false; foreach (var (o, _) in umHaus) if (o != h && o.Inside(cx, cy, -0.35)) { zu = true; break; } if (!zu) umEck.Add((cx, cy)); }
+        int n = umEck.Count; Span<double> w = stackalloc double[n]; Span<int> von = stackalloc int[n]; Span<bool> fertig = stackalloc bool[n]; for (int i = 0; i < n; i++) { w[i] = 1e9; von[i] = -1; } w[0] = 0;
+        for (; ; )
+        {
+            int b = -1; for (int i = 0; i < n; i++) if (!fertig[i] && w[i] < 1e8 && (b < 0 || w[i] + Hyp(umEck[i].x - zx, umEck[i].y - zy) < w[b] + Hyp(umEck[b].x - zx, umEck[b].y - zy))) b = i; if (b < 0) return false; if (b == 1) break; fertig[b] = true;
+            for (int i = 1; i < n; i++) { if (fertig[i]) continue; double e = w[b] + Hyp(umEck[i].x - umEck[b].x, umEck[i].y - umEck[b].y) + (i > 1 ? 0.3 : 0); if (e >= w[i]) continue; bool zu = false; foreach (var (h, r) in umHaus) if (Across(h, umEck[b].x, umEck[b].y, umEck[i].x, umEck[i].y, r, out _)) { zu = true; break; } if (zu) continue; w[i] = e; von[i] = b; }
+        }
+        int z = 1; while (von[z] > 0) { z = von[z]; } if (z == 1) { s.EckT = 0; return false; } if (Hyp(umEck[z].x - x, umEck[z].y - y) < 0.45) { int q = 1; while (von[q] != z) q = von[q]; z = q; }
+        tx = umEck[z].x; ty = umEck[z].y; s.EckX = tx; s.EckY = ty; s.EckZx = zx; s.EckZy = zy; s.EckT = Time + 2.5; return true;
+    }
+    static readonly (int, int)[] Ecken = { (-1, -1), (1, -1), (1, 1), (-1, 1) };
     /// <summary>führt die Strecke durch den um r erweiterten Grundriss?</summary>
     static bool Across(House h, double ax, double ay, double bx, double by, double r, out double t)
     {
@@ -78,7 +100,7 @@ public partial class World
         {
             // Zielpunkt liegt zufällig in einem Haus: davor stehen bleiben
             foreach (int k in Collide.HousesNear(Map, tx, ty, 1)) { var h = Map.Houses[k]; if (h.Ruin || !h.Inside(tx, ty, -0.3)) continue; var (g, nx, ny) = Collide.HouseGap(h, tx, ty, 0.25); if (g < 0) { tx -= nx * g; ty -= ny * g; } }
-            if (s.In < 0) { Around(s.X, s.Y, ref tx, ref ty); return false; }
+            if (s.In < 0) { Umweg(s, ref tx, ref ty); return false; }
         }
         if (s.In == to) return false; int hi = s.In >= 0 ? s.In : to; var hs = Map.Houses[hi]; if (hs.Ruin) return false; bool leave = s.In >= 0; double ox = s.X, oy = s.Y;
         if (s.WayH != hi || s.Way < 0 || Time > s.WayT)
@@ -88,7 +110,7 @@ public partial class World
             foreach (var (id, d) in hs.Ways()) { var a = hs.Out(d.X + d.Nx * 0.9, d.Y + d.Ny * 0.9); double face = (d.Nx * ca - d.Ny * sa) * fx + (d.Nx * sa + d.Ny * ca) * fy, e = Hyp(a.x - ox, a.y - oy) + (leave ? 0.8 : 0.4) * Hyp(a.x - tx, a.y - ty) + (u.Alert && face > 0.35 ? 9 : 0) + (id == old ? 30 : 0) + (GameMap.Speed[0][Map.TerrainAt(a.x, a.y)] <= 0 ? 60 : 0) + (BarrierAcross(ox, oy, a.x, a.y, out _, out _) != null ? 5 : 0); if (e < best) { best = e; s.Way = id; } } if (s.Way < 0) return false;
         }
         Door w = default; foreach (var (id, d) in hs.Ways()) if (id == s.Way) w = d; if (w.H == 0) { s.Way = -1; return false; } double side = w.W > 2 ? ((s.Id % 3) - 1) * w.W * 0.28 : 0, px = w.X - w.Ny * side, py = w.Y + w.Nx * side; var outer = hs.Out(px + w.Nx * 0.85, py + w.Ny * 0.85); var inner = hs.Out(px - w.Nx * 0.85, py - w.Ny * 0.85); var (from, dest) = leave ? (inner, outer) : (outer, inner); double dd = Hyp(from.x - s.X, from.y - s.Y);
-        if (dd > 0.45) { tx = from.x; ty = from.y; if (!leave) Around(s.X, s.Y, ref tx, ref ty); if (dd < 3.2 && dd > 1.0 && s.Way < hs.Busy.Length && Time < hs.Busy[s.Way] && s.Id % 2 == 0) { s.Moving = false; s.Sp = 0; s.Prone = false; s.Kneel = u.Alert; return true; } return false; }
+        if (dd > 0.45) { tx = from.x; ty = from.y; if (!leave) Umweg(s, ref tx, ref ty); if (dd < 3.2 && dd > 1.0 && s.Way < hs.Busy.Length && Time < hs.Busy[s.Way] && s.Id % 2 == 0) { s.Moving = false; s.Sp = 0; s.Prone = false; s.Kneel = u.Alert; return true; } return false; }
         if (Time < hs.Busy[s.Way]) { s.Moving = false; s.Sp = 0; s.Prone = false; s.Kneel = u.Alert; s.Face = Math.Atan2(dest.y - s.Y, dest.x - s.X); return true; }
         bool run = u.Alert && u.State != US.Pinned; hs.Busy[s.Way] = Time + (w.W > 1.2 ? 0.30 : run ? 0.55 : 0.85); if (s.Way < hs.DoorT.Length) hs.DoorT[s.Way] = Time; s.ClimbK = "door"; s.ClimbDur = run ? 0.75 : 1.25; s.ClimbT = 0; s.ClX0 = s.X; s.ClY0 = s.Y; s.ClX1 = dest.x; s.ClY1 = dest.y; s.Face = Math.Atan2(dest.y - s.Y, dest.x - s.X); s.In = leave ? -1 : hi; s.Way = -1; s.Moving = true; return true;
     }

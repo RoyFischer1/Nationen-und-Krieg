@@ -113,9 +113,9 @@ public partial class Effects : Node3D
         var f = g.At(p.X, p.Z); if (k > 0.45f && p.Y - f.Y < 3.2f) { for (int i = 0; i < 10 + 14 * k; i++) { float a = R(-1.7f, 1.7f); var o = d * MathF.Cos(a) + side * MathF.Sin(a); Add(f + d * R(0, 2.5f) + o * R(0.2f, 1.2f) + Vector3.Up * 0.15f, o * R(4, 12) * k + Vector3.Up * R(0.2f, 0.9f), R(1.6f, 4.2f), 0.45f, R(1.4f, 2.8f) * MathF.Sqrt(k), new Color(Dust, 0.36f), 0, 2.8f, 0.1f); } if (dry) for (int i = 0; i < 5; i++) Erde(f + d * R(0.5f, 3) + side * R(-1.4f, 1.4f), Vector3.Up + d * 0.8f, R(0.7f, 1.3f) * k, 1.6f * k, 0.6f, Dust, 0.55f); }
     }
     /// <summary>Mündungsflamme eines Gewehrs oder MGs: kurzer Stern, bei jedem Schuss anders</summary>
-    void Small(Vector3 p, Vector3 d, float k, bool mg)
+    void Small(Vector3 p, Vector3 d, float k, bool mg, float lang = 1)
     {
-        var side = d.Cross(Vector3.Up).Normalized().Rotated(d, R(0, 3.1f)); float l = R(0.35f, 0.75f) * k; Jet(p, d, l, 0.13f * k, 0.045f, Fire); if (mg || r.NextDouble() < 0.5) { Jet(p, (d * 0.7f + side).Normalized(), l * 0.45f, 0.08f * k, 0.04f, Hot); Jet(p, (d * 0.7f - side).Normalized(), l * 0.45f, 0.08f * k, 0.04f, Hot); } Star(p + d * 0.05f, d, R(0.22f, 0.36f) * k, 0.045f, 1.1f);
+        var side = d.Cross(Vector3.Up).Normalized().Rotated(d, R(0, 3.1f)); float l = R(0.35f, 0.75f) * k; Jet(p, d, l, 0.13f * k, 0.045f * lang, Fire); if (mg || r.NextDouble() < 0.5) { Jet(p, (d * 0.7f + side).Normalized(), l * 0.45f, 0.08f * k, 0.04f, Hot); Jet(p, (d * 0.7f - side).Normalized(), l * 0.45f, 0.08f * k, 0.04f, Hot); } Star(p + d * 0.05f, d, R(0.22f, 0.36f) * k, 0.045f * lang, 1.1f);
         if (!mg || r.NextDouble() < 0.5) Light(p + d * 0.3f, mg ? 2.6f : 1.7f, mg ? 9 : 6); if (r.NextDouble() < (mg ? 0.45 : 0.9)) Add(p + d * 0.3f, d * R(0.8f, 2.5f) + Vector3.Up * 0.25f, R(0.7f, 1.6f), 0.08f, R(0.35f, 0.6f), new Color(SmokeC, 0.24f), 0, 2.2f, 0.25f);
     }
 
@@ -128,7 +128,7 @@ public partial class Effects : Node3D
         switch (kind)
         {
             case WK.Rifle: Small(p, d, 1, false); snd.At("shot", p); snd.At("bolt", p, 0.45 + r.NextDouble() * 0.3); break; case WK.Smg: Small(p, d, 0.8f, true); snd.At("smg", p); break; case WK.AtRifle: Small(p, d, 2.1f, false); for (int i = 0; i < 6; i++) Add(g.At(p.X, p.Z) + d * R(0, 1) + RV(0.4f) + Vector3.Up * 0.1f, d + RV(1) + Vector3.Up * 0.5f, R(0.8f, 1.6f), 0.2f, 0.8f, Dust, 0, 2, 0.1f); snd.At("cannon", p); break;
-            case WK.Mg: case WK.HeavyMg: Small(p, d, 1.45f, true); if (f.Hit) units.Kick(f.UnitId, 0, f.Slot, f.Nr); if (r.NextDouble() < 0.7) shells.Add((p - d * 0.6f, d.Cross(Vector3.Up) * R(1, 2.4f) + Vector3.Up * R(1, 2.2f), 0)); if (r.NextDouble() < 0.25) Add(g.At(p.X, p.Z) + d * R(0.2f, 1.2f) + Vector3.Up * 0.08f, d * 1.5f + RV(0.4f), R(0.8f, 1.6f), 0.15f, 0.7f, new Color(Dust, 0.25f), 0, 2, 0.1f); break;
+            case WK.Mg: case WK.HeavyMg: Small(p, d, f.Hit ? 2.5f : 1.6f, true, f.Hit ? 1.7f : 1); if (f.Hit) units.Kick(f.UnitId, 0, f.Slot, f.Nr); if (r.NextDouble() < 0.7) shells.Add((p - d * 0.6f, d.Cross(Vector3.Up) * R(1, 2.4f) + Vector3.Up * R(1, 2.2f), 0)); if (r.NextDouble() < 0.25) Add(g.At(p.X, p.Z) + d * R(0.2f, 1.2f) + Vector3.Up * 0.08f, d * 1.5f + RV(0.4f), R(0.8f, 1.6f), 0.15f, 0.7f, new Color(Dust, 0.25f), 0, 2, 0.1f); break;
             case WK.Auto: Muzzle(p, d, 0.38f); units.Kick(f.UnitId, 0.12f, f.Slot, f.Nr); break; case WK.Mortar: { Jet(p, d, 1.3f, 0.42f, 0.07f, Fire); Star(p + d * 0.1f, d, 0.7f, 0.06f, 1.2f); Light(p, 8, 16); var sd = d.Cross(Vector3.Right).Normalized(); var sf = d.Cross(sd); for (int i = 0; i < 14; i++) { float a = Mathf.Tau * i / 14; Add(p + d * 0.2f, d * R(4, 6) + (sd * MathF.Cos(a) + sf * MathF.Sin(a)) * R(1.4f, 2.0f), R(0.9f, 1.8f), 0.12f, R(0.45f, 0.75f), new Color(SmokeC.Lightened(0.25f), 0.38f), 0, 3.0f, 0.25f); } for (int i = 0; i < 6; i++) Add(p, d * R(1, 9) + RV(0.4f), R(1.2f, 3), 0.16f, R(0.6f, 1.2f), new Color(SmokeC.Darkened(0.2f), 0.36f), 0, 2.6f, 0.3f); var fu = g.At(p.X - d.X, p.Z - d.Z); Walze(fu, 5, 0.45f, 9, 1.4f, 0.3f); snd.At("mortar", p); }
             break;
             // Rakete: Feuerstrahl nach hinten, weisser Qualm und Staub hinter dem Wagen
@@ -158,7 +158,7 @@ public partial class Effects : Node3D
     void Seg(Fx f)
     {
         var kind = (WK)(int)f.R; var a = V3(f.X0, f.Y0, f.Z0); var b = V3(f.X1, f.Y1, f.Z1); if (a.DistanceSquaredTo(b) < 0.3f) return; if (f.UnitId != 0) { if (w.Get(f.UnitId) is { } u && !units.Visible_(u)) return; if (w.Get(f.UnitId) is { } u2 && (u2.Armored || kind is WK.Gun or WK.Auto or WK.HeavyMg) && units.Muzzle(f.UnitId, f.Slot, f.Nr) is { } m && m.p.DistanceTo(a) < 7) a = m.p; } bool gun = kind == WK.Gun, mid = kind is WK.Auto or WK.AtRifle, tr = f.Hit; bool de = f.Side == Nation.DE;
-        var c = gun || mid ? new Color(5.5f, 1.7f, 0.2f, 1) : de ? new Color(4.5f, 2.0f, 0.15f, 1) : new Color(5, 1.0f, 0.12f, 1); streaks.Add(new Streak { A = a, B = b, Dur = 0.05f, W = gun ? 0.085f : mid ? 0.05f : tr ? 0.034f : 0.011f, Len = gun ? 13 : mid ? 11 : tr ? 12 : 9, C = tr ? c : new Color(1.6f, 1.35f, 0.95f, kind == WK.Rifle ? 0.30f : 0.16f), Cont = f.UnitId == 0, Last = f.DefId != null });
+        var c = gun || mid ? new Color(5.5f, 1.7f, 0.2f, 1) : de ? new Color(4.5f, 2.0f, 0.15f, 1) : new Color(5, 1.0f, 0.12f, 1); streaks.Add(new Streak { A = a, B = b, Dur = 0.05f, W = gun ? 0.085f : mid ? 0.05f : tr ? 0.046f : 0.012f, Len = gun ? 13 : mid ? 14 : tr ? 22 : 9, C = tr ? c : new Color(1.6f, 1.35f, 0.95f, kind == WK.Rifle ? 0.30f : 0.16f), Cont = f.UnitId == 0, Last = f.DefId != null });
         if (gun) { float L = a.DistanceTo(b); var d = (b - a) / L; for (float q = 0; q < L; q += 3.5f) Add(a + d * q, RV(0.2f), R(0.25f, 0.5f), 0.06f, 0.24f, new Color(SmokeC, 0.13f), 0, 1); }
     }
     /// <summary>Durchbruch: Steine oder Latten fliegen in Fahrtrichtung aus der Lücke, Staub quillt nach</summary>
@@ -208,7 +208,7 @@ public partial class Effects : Node3D
         var ax = new Vector3(-s, 0, c); (q.Big ? bbu : q.Stick ? bg : bei).Add(new Transform3D(new Basis(ax, -wink), p));
     }
     public float Alpha = 1; public static readonly bool OhneRauch = System.Environment.GetEnvironmentVariable("OHNERAUCH") != null;
-    void Line(Vector3 a, Vector3 b, float wd, Color c, Vector3 cp) { float L = a.DistanceTo(b); if (L < 0.01f) return; var d = (b - a) / L; var m = (a + b) / 2; wd *= Math.Max(1, m.DistanceTo(cp) / 45); var x = d.Cross(cp - m); if (x.LengthSquared() < 1e-6f) return; x = x.Normalized(); wd *= 3.4f; bs.Add(new Transform3D(new Basis(d * L, x * wd, d.Cross(x) * wd), m), c); }
+    void Line(Vector3 a, Vector3 b, float wd, Color c, Vector3 cp) { float L = a.DistanceTo(b); if (L < 0.01f) return; var d = (b - a) / L; var m = (a + b) / 2; wd *= Math.Max(1, m.DistanceTo(cp) / 32); var x = d.Cross(cp - m); if (x.LengthSquared() < 1e-6f) return; x = x.Normalized(); wd *= 3.4f; bs.Add(new Transform3D(new Basis(d * L, x * wd, d.Cross(x) * wd), m), c); }
     void Handle(Fx f)
     {
         switch (f.Kind)

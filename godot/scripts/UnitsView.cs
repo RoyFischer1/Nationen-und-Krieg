@@ -91,6 +91,9 @@ public partial class UnitsView : Node3D
     static bool GunHand(Unit u, Soldier s) => World.GunLaid(u) && s.Weapon == 0;
     static string FreeHands(string clip, string wpn) { if (!wpn.StartsWith("+")) return clip; bool b = wpn.Contains("+B"), sh = wpn.Contains("+T") || wpn.Contains("+M"); return clip switch { "walk" => sh ? "walkT" : b ? "walkB" : "walkF", "run" => sh ? "walkT" : b ? "walkB" : "runF", "jog" => sh ? "walkT" : b ? "walkB" : "jogF", "sneak" => sh ? "walkT" : b ? "walkB" : "sneakF", "stand" or "ease" or "aim" or "wand" => sh ? "standT" : "standF", "kneelaim" or "kneel" => "crew", _ => clip }; }
 
+    /// <summary>Haltungen mit freien Händen: ein Gewehr gehört dabei auf den Rücken, sonst schwebt es vor dem Mann</summary>
+    static readonly HashSet<string> Haende = new() { "crew", "lay", "layS", "load", "loadS", "pass", "passS", "belt", "gunseat", "standF", "walkF", "jogF", "runF", "sneakF", "walkB", "walkT", "standT", "holm", "seil", "radL", "radR", "verbind", "mgsteh", "hatch", "hecksitz" };
+    static string Umhaengen(string clip, string wpn) => wpn != "" && !wpn.StartsWith("+") && Haende.Contains(clip) ? "+S" : wpn;
     /// <summary>ein Wurf Erde: Ort und Richtung</summary>
     public Action<Vector3, Vector3>? Spaten;
     void Soldier_(Unit u, Soldier s, int i, float a, float dt, float sim, GunV? gun)
@@ -133,7 +136,7 @@ public partial class UnitsView : Node3D
         else { bool aim = T - s.AimSeen < 2.5 || GunHand(u, s) && T - s.LastFired < 5; if (s.Stance >= 0) { clip = s.Prone ? aim ? "proneaim" : "prone" : s.Kneel ? aim ? "kneelaim" : "kneel" : aim ? "aim" : "stand"; face = (float)s.Face; } else clip = ck == "hauswand" && !s.Prone && !s.Kneel && !aim ? "wand" : ck == "trench" && !s.Prone ? aim ? "aim" : "stand" : s.Prone ? aim ? "proneaim" : "prone" : s.Kneel || ck is "wall" or "corner" or "rubble" ? aim ? "kneelaim" : "kneel" : aim ? "aim" : f.Tint > 0.5f ? "ease" : "stand"; if (clip == "wand") { var wp = w.Cover.Points[cover]; face = MathF.Atan2(-(float)wp.Ny, -(float)wp.Nx); float dd = 0.38f; want0 = (float)wp.Nx * dd; wantO = (float)wp.Ny * dd; } if (aim && T - s.AimSeen < 2.5) face = (float)s.AimA; }
         if (s.Lift > 0.1 && s.Stance == 2 && ck == "trench") { want0 += MathF.Cos(face) * 0.16f; wantO += MathF.Sin(face) * 0.16f; } string wpn = Weapon(u, s, kit, kind == "mg" || kind == "mortar" ? Math.Max(0, s.Post) : i); if (s.Dig >= 0) wpn = "Spaten+S"; if (T - s.BoltAt is > 0.22 and < 1.25 && (clip is "aim" or "kneelaim" or "proneaim") && !wpn.StartsWith("+") && Man.Clips.ContainsKey(clip + "B")) clip += "B"; if (clip is "walk" or "sneak" or "jog" && s.Moving && T - s.AimSeen < 0.4 && s.Raise > 0.4 && mv < 3) { clip = "aimwalk"; face = (float)s.AimA; } Eigen(u, s, i, f, T, mv, crewGun, amFenster, ck, ref clip, ref wpn); clip = FreeHands(clip, wpn); if (clip is "load" or "loadS" or "pass" or "passS") { float lp = Mathf.PosMod(f.Phase, 1); if (clip.StartsWith("load") ? lp is > 0.02f and < 0.50f : lp is < 0.80f) wpn += "+A"; } if (clip.StartsWith("throw")) { if (T - s.ThrowAt is > 0.20 and < World.WurfLos) wpn += s.Big ? "+K" : "+G"; } else if (T - s.ThrowAt > 2) s.Big = false; if (s.Hunt > 0 && s.Charge > 0 && clip == "run") wpn += "+K";
         f.Ox = Mathf.MoveToward(f.Ox, want0, 2.4f * sim); f.Oy = Mathf.MoveToward(f.Oy, wantO, 2.4f * sim); x += f.Ox; z += f.Oy; if (crewGun && (Math.Abs(f.Ox - want0) > 0.3f || Math.Abs(f.Oy - wantO) > 0.3f)) clip = "walk";
-        Wenden(u, s, f, ref clip, wpn, face, mv, sim, T, !crewGun && !s.Moving && s.State == SS.Ok && s.Rescue == 0 && !s.Spade && clip != "wand"); var c = Man.Clips[clip]; if (s.Spade && Spaten != null && f.Clip == "dig") { float p0 = Mathf.PosMod(f.Phase, 1), p1 = p0 + sim / c.Len; if (p0 < 0.70f && p1 >= 0.70f) { float w0 = f.Face - 1.25f; Spaten(new Vector3(x + MathF.Cos(w0) * 0.7f, Boden(x, z) + 1.1f, z + MathF.Sin(w0) * 0.7f), new Vector3(MathF.Cos(w0), 0.8f, MathF.Sin(w0))); } }
+        Wenden(u, s, f, ref clip, wpn, face, mv, sim, T, !crewGun && !s.Moving && s.State == SS.Ok && s.Rescue == 0 && !s.Spade && clip != "wand"); wpn = Umhaengen(clip, wpn); var c = Man.Clips[clip]; if (s.Spade && Spaten != null && f.Clip == "dig") { float p0 = Mathf.PosMod(f.Phase, 1), p1 = p0 + sim / c.Len; if (p0 < 0.70f && p1 >= 0.70f) { float w0 = f.Face - 1.25f; Spaten(new Vector3(x + MathF.Cos(w0) * 0.7f, Boden(x, z) + 1.1f, z + MathF.Sin(w0) * 0.7f), new Vector3(MathF.Cos(w0), 0.8f, MathF.Sin(w0))); } }
         // Haltungswechsel: aus dem letzten Bild überblenden
         var pc = Man.Clips[f.Clip]; if (clip != f.Clip) { f.From = pc.Start + (int)(Mathf.PosMod(f.Phase, 1) * pc.Count) % pc.Count; f.Bolt = f.Clip.EndsWith("B") && f.Clip.Contains("aim"); f.Clip = clip; f.Blend = 0; if (clip.StartsWith("throw")) f.Phase = (float)((T - s.ThrowAt) / World.WurfDauer); else if (clip.EndsWith("aimB")) f.Phase = 0; }
         // Hinlegen und Aufstehen als eigene Bewegung statt als Sprung zwischen zwei Haltungen
@@ -152,6 +155,13 @@ public partial class UnitsView : Node3D
     static readonly System.Collections.Generic.Dictionary<string, string> Ende = new() { ["sturz0"] = "dead1", ["sturz1"] = "dead0", ["sturz2"] = "dead1", ["sturz3"] = "dead2" };
     static readonly Color Green = new(0.45f, 0.95f, 0.35f, 0.75f); Color Hov(Unit u) => w.Player != null && u.Side != w.Player ? w.Zwei && u.Kdr == 1 ? new Color(1, 0.84f, 0.10f, 0.8f) : new Color(1, 0.25f, 0.18f, 0.7f) : new Color(1, 1, 0.9f, 0.45f);
     void Mark(float x, float z, float s, float kind, Color c, float yaw = 0, float sz = 0) { var n = g.Normal(x, z); var f = new Vector3(MathF.Cos(yaw), 0, MathF.Sin(yaw)); f = (f - n * n.Dot(f)).Normalized(); marks.Add(new Transform3D(new Basis(f * s, n, f.Cross(n) * (sz > 0 ? sz : s)), new Vector3(x, g.Stand(x, z), z)), c, kind); }
+
+    /// <summary>Auswahlrahmen grosser Dinge: viele kurze Striche, jeder für sich auf den Boden gelegt; eine einzige Scheibe würde am Hang durch das Fahrzeug schneiden</summary>
+    void Rahmen(float x, float z, float lang, float breit, float yaw, Color c)
+    {
+        const int N = 44; float ca = MathF.Cos(yaw), sa = MathF.Sin(yaw); Vector3 P(int i) { float t = Mathf.Tau * i / N, a = MathF.Cos(t), b = MathF.Sin(t), u = MathF.Sign(a) * MathF.Pow(Math.Abs(a), 0.55f) * lang, v = MathF.Sign(b) * MathF.Pow(Math.Abs(b), 0.55f) * breit, px = x + ca * u - sa * v, pz = z + sa * u + ca * v; return new Vector3(px, g.Stand(px, pz) + 0.02f, pz); }
+        var p = P(0); for (int i = 1; i <= N; i++) { var q = P(i); var d = q - p; float L = d.Length(); if (L > 0.01f) { var m = (p + q) / 2; var n = g.Normal(m.X, m.Z); var f = d / L; var s = f.Cross(n).Normalized(); marks.Add(new Transform3D(new Basis(f * (L * 0.53f), s.Cross(f), s * 0.055f), m), c, 5); } p = q; }
+    }
 
     /// <summary>Figuren zum Ansehen (Selbsttest): Uniform, Waffe, Haltung, Ort, Blick, Phase, Eigenart</summary>
     public readonly List<(string kit, string wpn, string clip, float x, float z, float face, float ph, float tint)> Demo = new();
@@ -196,7 +206,7 @@ public partial class UnitsView : Node3D
             // Begleitwagen mit Munition und dem Rest der Bedienung: fährt in der Spur der Zugmaschine hinterher
             string cc = u.Def.Country switch { Country.FR => "fr_lkw", Country.UK => "uk_lkw", Country.IT => "it_lkw", Country.DE => "de_lkw", Country.SU => "su_lkw", Country.US => "us_lkw", _ => "pl_lkw" }; v.Second ??= Attach(new VehicleModel(cc)); v.Second.Visible = true; float x2 = (float)(t.SPX + (t.SX - t.SPX) * a), z2 = (float)(t.SPY + (t.SY - t.SPY) * a), h2 = Lerp(t.SPH, t.SH, a), d2 = (float)(t.S2 - v.Odo2); v.Odo2 = t.S2; v.Second.GroundAt ??= q => g.Roll(q.X, q.Z); v.Second.Transform = Settle(x2, z2, h2, 1.8f, 0.85f); if (d2 > 0) v.Second.Roll(d2, d2, Mathf.Clamp(Mathf.Wrap(h2 - v.H2, -Mathf.Pi, Mathf.Pi) / Math.Max(d2, 0.02f) * 3.4f, -0.5f, 0.5f)); v.H2 = h2;
         }
-        if (Selected.Contains(u.Id) || Hover == u.Id) Mark(x + f.X * (float)t.Mid, z + f.Y * (float)t.Mid, (float)t.Half + 0.3f, 0, new Color(Selected.Contains(u.Id) ? Green : Hov(u), 0.35f), h, 1.5f);
+        if (Selected.Contains(u.Id) || Hover == u.Id) Rahmen(x + f.X * (float)t.Mid, z + f.Y * (float)t.Mid, (float)t.Half + 0.3f, 1.5f, h, new Color(Selected.Contains(u.Id) ? Green : Hov(u), 0.35f));
     }
     static void Hide(TowV v) { if (v.Second != null) v.Second.Visible = false; if (v.Truck != null) v.Truck.Visible = false; if (v.Limber != null) v.Limber.Visible = false; }
     readonly Dictionary<int, VehicleModel> bikes = new();
@@ -236,7 +246,7 @@ public partial class UnitsView : Node3D
         // Luke: der Kommandant taucht erst ab, dann fällt der Deckel; beim Öffnen umgekehrt
         bool auf = u.Unbuttoned && !u.CmdrLost; if (!v.LidInit) { v.LidInit = true; v.Lid = v.Cmdr = auf ? 1 : 0; m.Lid(v.Lid); } if (auf) { v.Lid = Mathf.MoveToward(v.Lid, 1, sim / 0.8f); if (v.Lid > 0.75f || !m.HasLid) v.Cmdr = Mathf.MoveToward(v.Cmdr, 1, sim / 1.1f); } else { v.Cmdr = u.CmdrLost && v.Cmdr > 0 ? Mathf.MoveToward(v.Cmdr, 0, sim / 0.35f) : Mathf.MoveToward(v.Cmdr, 0, sim / 0.6f); if (v.Cmdr < 0.25f) v.Lid = Mathf.MoveToward(v.Lid, u.CmdrLost ? 0.8f : 0, sim / 0.55f); } if (m.HasLid) m.Lid(v.Lid); float tief = (1 - v.Cmdr * v.Cmdr * (3 - 2 * v.Cmdr)) * 0.85f;
         Crew(u, v, a, sim); if (Bediener(u, v, tief)) goto Weiter; if (u.Def.Deck > 0) { DeckCrew(u, v, sim); goto Weiter; } if (u.Armored && v.Cmdr > 0.02f && pl.Hatch != Vector3.Zero && p.DistanceSquaredTo(cam) < 200 * 200) { if (pl.Lid == "heck") { float e = tief / 0.85f; Pose("hecksitz", CrewOf(u), "", m.Turret.GlobalTransform * new Transform3D(Basis.Identity, pl.LidPos + new Vector3(-0.20f + 0.55f * e, 0.115f - 0.10f * e, 0)), (float)w.Time / 6 + u.Id * 0.37f, 0.5f); goto Weiter; } var t = (pl.HasTurret ? m.Turret.GlobalTransform : m.Body.GlobalTransform) * new Transform3D(Basis.Identity, pl.Hatch + new Vector3(0, (pl.OpenTop ? -1.02f : -1.13f) - (pl.OpenTop ? tief * 0.45f : tief), 0)); Pose("hatch", CrewOf(u), "", t, (float)w.Time / 6 + u.Id * 0.37f, 0.5f); if (pl.OpenTop && pl.HasTurret && !pl.Ring && u.Def.Crew > 2) Pose("hatch", CrewOf(u), "", t * new Transform3D(Basis.Identity, new Vector3(0.1f, -0.05f, -0.4f)), (float)w.Time / 7, 0.6f); } Weiter:
-        if (Selected.Contains(u.Id) || Hover == u.Id) Mark(p.X, p.Z, pl.Half + 0.9f, 0, Selected.Contains(u.Id) ? Green : Hov(u), h, pl.Wide + 1.1f);
+        if (Selected.Contains(u.Id) || Hover == u.Id) Rahmen(p.X, p.Z, pl.Half + 0.55f, pl.Wide + 0.6f, h, Selected.Contains(u.Id) ? Green : Hov(u));
     }
     /// <summary>Fahrer, Besatzung und Mitfahrer auf offenen Fahrzeugen; angehängtes Geschütz läuft hinterher</summary>
     void Crew(Unit u, Veh v, float a, float sim)
@@ -272,7 +282,7 @@ public partial class UnitsView : Node3D
         float h = Lerp(u.PH, u.Heading, a); bool lim = u.Limbered; v.Open = Mathf.MoveToward(v.Open, lim || u.Moving || u.Limbering && u.Tow is not { State: TS.Coming } ? 0 : 1, sim * 0.35f); m.Visible = true;
         if (lim) { m.Transform = Settle(p.X, p.Z, h, 0.5f, 0.6f); m.Set(0, 0.03f, 0, 0, dOdo); v.Lager = null; }
         else { m.Transform = Settle(p.X, p.Z, h, 0.5f, 0.6f); m.Set(v.Yaw = YawOf(u, a, h), u.Indirect ? Math.Max(0.03f, (float)u.AimEl) : (float)u.AimEl, v.Rec, v.Open, dOdo, v.Lift = Mathf.MoveToward(v.Lift, u.Pushing && u.V > 0.02 ? 1 : 0, sim * 1.3f)); if (u.Pushing && u.V > 0.05) Ropes(u, m); if (v.Open > 0.98f && v.Lift <= 0) Ablegen(v, m); else if (v.Open < 0.5f) v.Lager = null; }
-        if (Selected.Contains(u.Id) || Hover == u.Id) Mark(p.X, p.Z, 2.4f, 0, Selected.Contains(u.Id) ? Green : Hov(u)); return v;
+        if (Selected.Contains(u.Id) || Hover == u.Id) Rahmen(p.X, p.Z, 2.2f, 2.0f, (float)u.Heading, Selected.Contains(u.Id) ? Green : Hov(u)); return v;
     }
     readonly Batch ropes;
     /// <summary>Zugseile von der Achse über die Schulter der vorderen Männer</summary>
@@ -302,10 +312,10 @@ public partial class UnitsView : Node3D
             if (u.Dead) continue; if (u.PX == 0 && u.PY == 0) { u.PX = u.X; u.PY = u.Y; u.PH = u.Heading; u.PAim = u.Aim; foreach (var s in u.Men) { s.PX = s.X; s.PY = s.Y; } } bool show = Visible_(u);
             if (!show) { if (vehs.TryGetValue(u.Id, out var v0)) v0.M.Visible = false; if (guns.TryGetValue(u.Id, out var g0)) { g0.M.Visible = false; } if (tows.TryGetValue(u.Id, out var t0)) Hide(t0); foreach (var q in u.Load) if (guns.TryGetValue(q.Id, out var g1)) { carried.Add(q.Id); g1.M.Visible = false; } continue; }
             if (Collide.IsVehicle(u)) { Vehicle(u, a, sim, dt); continue; } if (u.Def.Look.Kind == "moto") { Bike(u, a, sim, dt, bikesUsed); continue; } if (u.Tow != null) DrawTow(u, a, sim); if (u.Mounts.Count > 0) Horses(u, a); GunV? gv = Men.IsCrew(u) && u.Def.Look.Kind != "atrifle" ? Gun(u, a, sim, dt) : null;
-            if (u.FollowId > 0 && Selected.Contains(u.Id) && w.Get(u.FollowId) is { } ft) Mark((float)ft.X, (float)ft.Y, 3.6f, 0, new Color(0.45f, 0.95f, 0.35f, 0.45f), (float)ft.Heading, 2.4f);
+            if (u.FollowId > 0 && Selected.Contains(u.Id) && w.Get(u.FollowId) is { } ft) Rahmen((float)ft.X, (float)ft.Y, 3.6f, 2.2f, (float)ft.Heading, new Color(0.45f, 0.95f, 0.35f, 0.45f));
             for (int i = 0; i < u.Men.Count; i++) { var s = u.Men[i]; if (s.State is SS.Dead or SS.Gone) continue; if (u.Def.Mobility == "horse") Rider(u, s, i, a, sim, dt); else Soldier_(u, s, i, a, dt, sim, gv); }
         }
-        foreach (int id in vehs.Keys.Where(id => w.Get(id) == null).ToList()) { if (!wreckIds.Contains(id)) vehs[id].M.QueueFree(); vehs.Remove(id); } foreach (int id in guns.Keys.Where(id => w.Get(id) == null && !carried.Contains(id)).ToList()) { var v = guns[id]; if (v.M.Mortar || w.Player == null || v.M.Visible) { } guns.Remove(id); } foreach (int id in tows.Keys.Where(id => w.Get(id) == null).ToList()) { tows[id].Truck?.QueueFree(); tows[id].Limber?.QueueFree(); tows.Remove(id); }
+        foreach (int id in vehs.Keys.Where(id => w.Get(id) == null).ToList()) { if (!wreckIds.Contains(id)) vehs[id].M.QueueFree(); vehs.Remove(id); } foreach (int id in guns.Keys.Where(id => w.Get(id) == null && !carried.Contains(id)).ToList()) Verwaist(id); foreach (int id in tows.Keys.Where(id => w.Get(id) == null).ToList()) { tows[id].Truck?.QueueFree(); tows[id].Limber?.QueueFree(); tows.Remove(id); }
         foreach (var (k, m) in bikes.ToList()) { bool gone = w.Get(k / 8) == null; if (gone) { m.QueueFree(); bikes.Remove(k); } else m.Visible = bikesUsed.Contains(k); }
         if (Demo.Count > 0) ShowDemo();
         foreach (var f in w.FxList) if (f.Kind == "body")
@@ -323,7 +333,22 @@ public partial class UnitsView : Node3D
         else if (f.Kind == "tow" && f.R == 0) { var c = horse.Clips["dead"]; float x = (float)f.X0, z = (float)f.Y0; Horse_(true, Yaw(new Vector3(x, g.Stand(x, z), z), (float)f.Heading), "dead", 0, 0.4f); }
         else if (f.Kind == "tow" && f.R == 1 && !f.Hit) { int pairs = int.Parse(f.DefId ?? "1"); var d = new Vector2(MathF.Cos((float)f.Heading), MathF.Sin((float)f.Heading)); for (int i = 0; i < pairs * 2; i++) { var o = new Vector2((float)f.X0, (float)f.Y0) + d * (2.5f + i / 2 * 2.9f) + new Vector2(-d.Y, d.X) * (i % 2 == 0 ? -0.6f : 0.6f); Horse_(false, Yaw(new Vector3(o.X, g.Stand(o.X, o.Y), o.Y), (float)f.Heading + i * 1.3f), "dead", 0, 0.3f + 0.1f * i); } }
         Overlay(); foreach (var b in batches.Values) b.Push(); marks.Push(); ropes.Push(); if (rutDirty) { rutDirty = false; ruts.Clear(); foreach (var (t, al) in rutQ) ruts.Add(t, default, al); ruts.Push(); }
-        Shelters(); Wrecks(); FlyTurrets(sim);
+        Herrenlos(sim); Shelters(); Wrecks(); FlyTurrets(sim);
+    }
+    readonly List<(GunModel m, float t, bool klein, Transform3D von, float roll)> verlassen = new();
+    /// <summary>Waffe ohne Einheit: verladen und mitgenommen = weg; Bedienung gefallen = umgekippt, später verschwunden</summary>
+    void Verwaist(int id)
+    {
+        var v = guns[id]; guns.Remove(id); bool mit = w.Units.Any(c => c.Load.Any(q => q.Id == id)); if (mit || !v.M.Visible || v.M.Mortar && v.Lager == null) { v.M.QueueFree(); return; }
+        bool klein = float.IsFinite(v.Fuss); v.M.OhneBeilage(); verlassen.Add((v.M, 0, klein, v.M.Transform, (id % 2 == 0 ? 1 : -1) * (klein ? v.M.Mortar ? 1.25f : 1.05f : 0.10f)));
+    }
+    void Herrenlos(float sim)
+    {
+        for (int i = verlassen.Count - 1; i >= 0; i--)
+        {
+            var q = verlassen[i]; q.t += sim; verlassen[i] = q; float ende = q.klein ? 25 : 150; if (q.t > ende + 4) { q.m.QueueFree(); verlassen.RemoveAt(i); continue; } float k = Mathf.Clamp(q.t / 0.55f, 0, 1); k *= k; if (q.t < 0.8f) { q.m.Transform = q.von * new Transform3D(new Basis(Vector3.Right, q.roll * k), new Vector3(0, q.klein ? 0.03f * k : 0, 0)); if (!q.klein) q.m.Set(q.roll * 2.5f, -0.10f * k, 0, 1, 0); }
+            if (q.t > ende) q.m.Position += Vector3.Down * sim * 0.35f;
+        }
     }
     readonly HashSet<int> wreckIds = new(); static StandardMaterial3D? burnt;
     class Flying { public Node3D N = null!; public Vector3 V, Ax; public float W; } readonly List<Flying> fly = new();

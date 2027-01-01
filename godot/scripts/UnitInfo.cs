@@ -61,7 +61,7 @@ public partial class UnitInfo : PanelContainer
             Head(x, y, "Beschreibung", W); y += 20; DrawMultilineString(F, new Vector2(x, y), d.Note == "" ? "Noch keine Beschreibung." : d.Note, HorizontalAlignment.Left, W, 13, Math.Max(2, (int)((516 - y) / 18)), Text);
         }
         static string Short(string n) => n.Length > 12 ? n[..11] + "…" : n;
-        static string Rate(Weapon w) => w.Salve > 0 ? $"{w.Salve} / {60 / w.Rof:0} s" : World.KindOf(w) switch { WK.Mg or WK.HeavyMg => w.Name.Contains("MG") ? "880" : "600", WK.Rifle => "rund 11", WK.Smg => "500", _ => $"{w.Rof:0}" };
+        static string Rate(Weapon w) => w.Salve > 0 ? $"{w.Salve} / {60 / w.Rof:0} s" : World.KindOf(w) switch { WK.Mg or WK.HeavyMg => w.Name.Contains("MG") ? "880" : "600", WK.Rifle => "rund 11", WK.Smg => "500", _ => $"{(w.Takt > 0 ? w.Takt : w.Rof):0.#}" };
         /// <summary>grösste Entfernung, auf der der Durchschlag im Mittel reicht (senkrechter Auftreffwinkel)</summary>
         static double PenRange(Weapon w, double arm) { if (w.Heat) return w.Ap >= arm ? w.Range : 0; double k = w.Ap * 1.12; if (k < arm) return 0; if (k * 0.65 >= arm) return w.Range; return (1 - arm / k) / 0.35 * w.Range; }
     }
