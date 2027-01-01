@@ -113,6 +113,20 @@ if (mode == "play" && Environment.GetEnvironmentVariable("LEUCHTTEST") is { } le
     }
     return;
 }
+if (mode == "play" && Environment.GetEnvironmentVariable("ABZUGTEST") != null)
+{
+    // ABZUGTEST: Geschütz zerstören, Zugmittel und Begleitwagen müssen vom Feld fahren
+    int ok = 0, nn = 0; double lang = 0;
+    foreach (var ort in new[] { Schauplatz.Polen, Schauplatz.Nordafrika, Schauplatz.Ukraine, Schauplatz.Moskau }) foreach (var side in new[] { Nation.DE, Nation.PL })
+    {
+        var w2 = new World(900 + seed, null, new MapOptions { Year = ort == Schauplatz.Polen ? 1939 : ort == Schauplatz.Moskau ? 1941 : 1942, Ort = ort, Left = Country.DE, Right = ort == Schauplatz.Polen ? Country.PL : ort == Schauplatz.Nordafrika ? Country.UK : Country.SU, River = false }); w2.StartBattle(); w2.Sides[0].Ai = w2.Sides[1].Ai = false; var rnd = new System.Random(5);
+        var defs = Data.All.Where(d => d.Mobility == "towed" && d.Country == w2.Army(side) && d.From <= w2.Year).ToList(); var us = new System.Collections.Generic.List<Unit>();
+        for (int i = 0; i < 12; i++) { for (int z = 0; z < 400; z++) { double x = 80 + rnd.NextDouble() * (w2.Map.Width - 160), y = 60 + rnd.NextDouble() * (w2.Map.Height - 120); if (!w2.Map.Clearing(x, y, 14)) continue; var u = w2.Spawn(defs[i % defs.Count], side, x, y); us.Add(u); break; } }
+        for (int i = 0; i < 100; i++) w2.Step(0.05); foreach (var u in us) foreach (var m in u.Men.ToList()) m.State = SS.Dead; foreach (var u in us) u.Dead = true; double t0 = w2.Time; w2.Step(0.05); int start = w2.Abzug.Count; nn += start; double vor = 0; while (w2.Abzug.Count > 0 && w2.Time - t0 < 1000) { int vn = w2.Abzug.Count; w2.Step(0.05); if (w2.Abzug.Count < vn) vor = w2.Time - t0; } ok += start - w2.Abzug.Count; lang = System.Math.Max(lang, vor);
+        Console.WriteLine($"{ort,-10} {side}: {start} abgefahren, {w2.Abzug.Count} hängen, letzter nach {vor:0} s {string.Join(" ", w2.Abzug.Select(a => $"[{a.Def.Id} {a.Tow!.X:0},{a.Tow.Y:0} n{a.Tow.Path.Count} v{a.Tow.V:0.0} Vers {a.Tow.Versuche} Jam {a.Tow.Jam:0.0} Block {a.Tow.BlockT:0.0}]"))}");
+    }
+    Console.WriteLine($"vom Feld {ok}/{nn}, längster {lang:0} s"); return;
+}
 if (mode == "play" && Environment.GetEnvironmentVariable("HAENGTEST") != null)
 {
     // HAENGTEST: Geschütz an einen fremden Lastwagen hängen und mit dem eigenen Zugmittel abmarschieren; wie lange dauert es?

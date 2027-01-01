@@ -279,7 +279,7 @@ public partial class SelfTest : Node
             foreach (var k in new[] { "log", "mound", "boulder", "dung", "cart", "crates", "well", "trough", "shrine", "sack", "igel" }) { var q = W.Map.Props.Where(q => q.Kind == k).Skip(1).FirstOrDefault(); if (q == null) { GD.Print("kein " + k); continue; } View(q.X, q.Y, (float)q.A + 0.7f, k is "well" or "sack" ? 14 : 9, 0.12f); await Snap("d_" + k); }
             if (W.Map.Barriers.FirstOrDefault(b => b.Kind == "wire") is { } wb) { View((wb.X0 + wb.X1) / 2, (wb.Y0 + wb.Y1) / 2, (float)Math.Atan2(wb.Y1 - wb.Y0, wb.X1 - wb.X0) + 0.6f, 13, 0.12f); await Snap("d_wire"); } var mu = W.Map.Mulden.First(q => q.r > 5); View(mu.x, mu.y, 0.6f, 26, 0.16f); await Snap("d_mulde"); foreach (var z in W.Map.Zones) { View(z.X, z.Y, 0.5f, 120, 0.35f); await Snap("d_ort" + z.Id); } View(W.Map.Width / 2, W.Map.Height / 2, 0.3f, 330, 0.5f); await Snap("d_feld");
         }
-        if (part is "haus" or "zug" or "gang" or "schaufel")
+        if (part is "haus" or "zug" or "abzug" or "gang" or "schaufel")
         {
             // Stand 0.37: Türen und Fenster, Löcher, Gangarten und Grabenquerung, Schaufeln, Zugfahrzeuge mit Begleitwagen
             string land = System.Environment.GetEnvironmentVariable("LAND") ?? "UK"; g = Host.Start(new GameConfig { Player = land is "IT" or "DE" ? Nation.DE : Nation.PL, Seed = 41, Map = new MapOptions { Year = 1941, Left = land == "IT" ? Country.IT : Country.DE, Right = land == "FR" ? Country.FR : Country.UK } }); g.Manual = true; await Frames(2); g.Ui.Shop!.Folded = true; var W = g.W; W.StartBattle(); W.S(Nation.PL).Ai = W.S(Nation.DE).Ai = false; g.SetAuto(Nation.DE, false); g.SetAuto(Nation.PL, false); foreach (var o in W.Units.ToList()) o.Dead = true; g.Frame(0.05); double cx = 0, cy = 0; for (int k = 0; k < 9000; k++) { double x = 100 + k % 80 * 9, y = 100 + k / 80 * 9; if (Enumerable.Range(0, 9).All(q => W.Map.Clearing(x + q * 10, y, 9) && W.Map.Clearing(x + q * 10, y + 18, 9) && W.Map.VegAt(x + q * 10, y) < 0.3)) { cx = x; cy = y; break; } } string us = land == "FR" ? "fr" : land == "IT" ? "it" : land == "DE" ? "de" : "uk"; var me = land is "IT" or "DE" ? Nation.DE : Nation.PL; var en = M.Enemy(me);
@@ -301,6 +301,16 @@ public partial class SelfTest : Node
             if (part == "schaufel")
             {
                 var u = W.Spawn(Sim.Data.ById(us + "_eng"), me, cx, cy + 6); Men.Place(W, u); W.OrderTrenchSystem(new[] { u }, cx + 12, cy - 8, cx + 12, cy + 26); for (int i = 0; i < 500; i++) g.Frame(0.05); for (int i = 0; i < 4; i++) { var m = u.Men.FirstOrDefault(m => m.Spade) ?? u.Men[0]; View(m.X, m.Y, (float)m.Face + 1.2f, 6.5f, 0.12f); await Snap("s_graben" + i); for (int q = 0; q < 11; q++) g.Frame(0.05); } var e = W.Spawn(Sim.Data.ById(me == Nation.PL ? "de_schuetzen" : "uk_inf"), en, cx + 135, cy + 8); e.HoldFire = true; int sh = 0; for (int i = 0; i < 300; i++) { e.Visible[0] = e.Visible[1] = u.Visible[0] = u.Visible[1] = true; g.Frame(0.05); foreach (var s in W.Shots) if (s.From == u.Id && s.Age < 0.06 && u.Men.Any(m => m.Spade && M.Hyp(m.X - s.PX, m.Y - s.PY) < 1)) sh++; } GD.Print($"am Graben: {u.Men.Count(m => m.Dig >= 0)} mit Schaufel, Schüsse von Grabenden {sh}"); await Snap("s_feind_fern"); e.X -= 88; foreach (var m in e.Men) m.X -= 88; for (int i = 0; i < 100; i++) { e.Visible[0] = e.Visible[1] = u.Visible[0] = u.Visible[1] = true; g.Frame(0.05); } GD.Print($"Feind nah: {u.Men.Count(m => m.Dig >= 0)} mit Schaufel, Ziele {u.Weapons.Count(q => q.Target >= 0)}"); await Snap("s_feind_nah");
+            }
+            if (part == "abzug")
+            {
+                // Geschütz fällt aus: Zugwagen und Begleitwagen müssen wegfahren, am Kartenrand hinaus
+                foreach (var d in Sim.Data.All.Where(d => d.Country == W.Army(me) && d.Mobility == "towed" && (System.Environment.GetEnvironmentVariable("NUR") is not { } nu || nu.Split(',').Contains(d.Id))))
+                {
+                    foreach (var o in W.Units.ToList()) { o.Tow = null; o.Dead = true; } W.Abzug.Clear(); g.Frame(0.05); var u = W.Spawn(d, me, cx, cy); Men.Place(W, u); for (int i = 0; i < 40; i++) g.Frame(0.05); double ux = u.X, uy = u.Y, sx = u.Tow!.X; View((ux + sx) / 2, uy, 1.15f, 26, 0.2f); await Snap("a_" + d.Id + "_0"); foreach (var m in u.Men) m.State = SS.Dead; u.Dead = true; g.Frame(0.05); GD.Print($"{d.Id}: im Abzug {W.Abzug.Count}, Einheit noch da {W.Get(u.Id) != null}");
+                    for (int k = 1; k <= 2; k++) { for (int i = 0; i < 130; i++) g.Frame(0.05); await Snap("a_" + d.Id + "_" + k); }
+                    int n = 0; while (W.Abzug.Count > 0 && n++ < 12000 && W.Abzug[0].Tow is { } t && t.X > 3 && t.X < W.Map.Width - 3) g.Frame(0.05); if (W.Abzug.Count > 0) { var t = W.Abzug[0].Tow!; View(t.X + (t.X < 99 ? 12 : -12), t.Y, 1.15f, 26, 0.2f); await Snap("a_" + d.Id + "_rand"); } while (W.Abzug.Count > 0 && n++ < 14000) g.Frame(0.05); await Snap("a_" + d.Id + "_fort"); GD.Print($"  nach {n * 0.05:0} s noch {W.Abzug.Count}");
+                }
             }
             if (part == "zug")
             {

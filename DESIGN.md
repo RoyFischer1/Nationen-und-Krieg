@@ -556,3 +556,8 @@ Verbesserungsrunde: KI-Gefechte auf allen vier Karten messen (`UNTAETIG=n`), wer
 - **Eigene Zugwagen setzen zurück** (`Tow.Back`, `ZurueckAnsGeschuetz`): Sie parken mit der Nase nach hinten und stossen rückwärts ans Geschütz, statt eine Schleife zu fahren. Pak 36: rollt nach 22 statt 48 s. Mit Begleitwagen (`Second`) gilt weiter der alte Weg.
 - **Zugmittel:** Britische und amerikanische Geschütze haben keine Pferde mehr, ebenso ZiS-2, ZiS-3 und Breda 20 mm. In Nordafrika zieht jede Armee mit Motor (`Zugmittel.Motor`). Die 15,2-cm-Haubitze der Briten hängt am Quad, weil ein AEC Matador als Modell fehlt.
 - **Begleitwagen** eines zerstörten Geschützes blieben als Geisterwagen auf dem Feld stehen; sie verschwinden nun mit dem Zugwagen (`UnitsView`).
+
+## 0.57
+
+- **Abzug** (`Sim/Abzug.cs`): Zugwagen, Gespanne und Begleitwagen ohne Geschütz verschwinden nicht mehr. Sie warten 2–5 s, wenden und fahren zum eigenen Kartenrand und darüber hinaus. Das gilt, wenn das Geschütz ausfällt, wenn nur der Zugwagen zerstört wird (der Begleitwagen fährt allein ab) und wenn das Geschütz an ein fremdes Fahrzeug gehängt wird. Sie stehen in `World.Abzug`, nicht in `Units`: nicht wählbar, kein Ziel der Gegner, aber durch Treffer zerstörbar. Prüfung: `ABZUGTEST=1` (96 von 96 kommen vom Feld), im Bild `--teil=abzug`.
+- Nach dem Abladen von einem fremden Fahrzeug steht das eigene Zugmittel wie bisher sofort wieder hinter dem Geschütz.

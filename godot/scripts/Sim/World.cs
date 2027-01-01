@@ -241,7 +241,7 @@ public partial class World
 
     // ------------------------------------------------------------ Schritt
 
-    public void Snapshot() { foreach (var u in Units) { u.PX = u.X; u.PY = u.Y; u.PH = u.Heading; u.PAim = u.Aim; foreach (var s in u.Men) { s.PX = s.X; s.PY = s.Y; } if (u.Tow is { } t) { if (t.Second && !t.Dead) TrailSecond(u, 0.05); t.PX = t.X; t.PY = t.Y; t.PH = t.H; } foreach (var m in u.Mounts) { m.PX = m.X; m.PY = m.Y; m.PH = m.H; } } }
+    public void Snapshot() { foreach (var u in Units) { u.PX = u.X; u.PY = u.Y; u.PH = u.Heading; u.PAim = u.Aim; foreach (var s in u.Men) { s.PX = s.X; s.PY = s.Y; } if (u.Tow is { } t) { if (t.Second && !t.Dead) TrailSecond(u, 0.05); t.PX = t.X; t.PY = t.Y; t.PH = t.H; } foreach (var m in u.Mounts) { m.PX = m.X; m.PY = m.Y; m.PH = m.H; } } foreach (var a in Abzug) { var t = a.Tow!; if (t.Second && !t.Dead) TrailSecond(a, 0.05); t.PX = t.X; t.PY = t.Y; t.PH = t.H; } }
 
     public void Step(double dt)
     { By = null;
@@ -252,16 +252,16 @@ public partial class World
         if (Realistic) NextWaypoints();
         spotTimer -= dt; if (spotTimer <= 0) { spotTimer = Rules.SpotInterval; losCache.Clear(); UpdateSpotting(); UpdateTargets(); }
         if (Realistic) Nahkampf(dt);
-        CollBodies = new(); foreach (var u in Units) { if (u.Dead) continue; var b = Collide.Of(u); if (b != null) CollBodies.Add(b); if (u.Tow is { Dead: false } tw) CollBodies.Add(tw.Body(u.Id)); }
+        CollBodies = new(); foreach (var u in Units) { if (u.Dead) continue; var b = Collide.Of(u); if (b != null) CollBodies.Add(b); if (u.Tow is { Dead: false } tw) CollBodies.Add(tw.Body(u.Id)); } foreach (var ab in Abzug) if (ab.Tow is { Dead: false } at) CollBodies.Add(at.Body(ab.Id));
         for (int i = 0; i < Units.Count; i++) { var u = Units[i]; if (u.Dead) continue; UpdateMorale(u, dt); UpdateOrder(u); Move(u, dt); UpdateAim(u, dt); if (Realistic) UpdateBurn(u, dt); if (u.Armored) FireVehicle(u, dt); else { UpdateThreat(u); Men.Update(this, u, dt); Men.Fire(this, u, dt); } }
         if (Realistic) UpdateShots(dt);
         if (Realistic && Time - statAt >= 10) { statAt = Time; var sp = new StatPoint { T = Time }; foreach (var n in Both) { int i = (int)n; sp.Morale[i] = S(n).Morale; for (int kk = 0; kk < 2; kk++) { sp.Earned[i + 2 * kk] = S(n).Von[kk].Earned; sp.Lost[i + 2 * kk] = S(n).Von[kk].Lost; } } foreach (var u in Units) if (!u.Dead && u.Def.Category != "log") sp.Field[(int)u.Side + 2 * (Zwei ? u.Kdr : 0)] += u.Def.Cost * (u.Men.Count > 0 ? u.Men.Count(Men.Able) / (double)u.Men.Count : 1); Stats.Add(sp); }
-        collAcc += dt; bool menNow = collAcc >= 0.099; if (Realistic) { Faellig(); Ausweichen(dt); } Collide.Resolve(Units, Map, dt, Cover, menNow, collAcc, Realistic, Time); if (Realistic) Angefahren(); if (Realistic) ApartTows(dt); if (menNow) collAcc = 0;
+        collAcc += dt; bool menNow = collAcc >= 0.099; if (Realistic) { Faellig(); Ausweichen(dt); } Collide.Resolve(Units, Map, dt, Cover, menNow, collAcc, Realistic, Time); if (Realistic) Angefahren(); if (Realistic) { ApartTows(dt); UpdateAbzug(dt); } if (menNow) collAcc = 0;
         if (Map.Flow is { } fl) foreach (var u in Units) { bool veh = u.Men.Count == 0 || Collide.IsVehicle(u); if (veh || u.Def.Mobility == "towed") fl.Keep(ref u.X, ref u.Y, 1.6); foreach (var s in u.Men) { if (Realistic && Steigt(s)) continue; fl.Keep(ref s.X, ref s.Y, 0.5); if (Realistic && !s.Riding) fl.RailMan(ref s.X, ref s.Y); } }
         if (Realistic) foreach (var u in Units) foreach (var s in u.Men) if (s.State == SS.Ok && !s.Riding && !s.Climbing && !s.HasFly && s.PX != 0 && (s.X != s.PX || s.Y != s.PY) && Math.Abs(s.X - s.PX) + Math.Abs(s.Y - s.PY) < 1.5 && BarrierAcross(s.PX, s.PY, s.X, s.Y, out _, out _) != null) { s.X = s.PX; s.Y = s.PY; }
         zoneTimer -= dt; if (zoneTimer <= 0) { zoneTimer = 1; Crews(); TankFear(); UpdateMoraleSides(); Refill(); }
         for (int i = 0; i < Units.Count; i++) if (!Units[i].Dead && Units[i].Strength <= 0.01) Kill(Units[i]);
-        bool any = false; foreach (var u in Units) if (u.Dead) { any = true; byId.Remove(u.Id); } if (any) Units = Units.Where(u => !u.Dead).ToList();
+        bool any = false; foreach (var u in Units) if (u.Dead) { any = true; byId.Remove(u.Id); if (u.Tow != null) ZugFaehrtAb(u); } if (any) Units = Units.Where(u => !u.Dead).ToList();
         if (FxList.Count > 0) { int before = FxList.Count; FxList.RemoveAll(f => Time - f.T0 >= f.Dur); if (FxList.Count != before) craters = FxList.Count(f => f.Kind == "crater"); }
     }
 
