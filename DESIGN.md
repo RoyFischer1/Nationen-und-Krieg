@@ -544,3 +544,14 @@ Nachträge: Bäume, deren Stamm im Grundriss eines Hauses läge, fallen weg (Pol
 - **Tarnung und Uniformen:** Muster 30 (gekalkt) und 31 (deutsche Panzer und Geschütze 1941, nur fleckig). `Outfit.Kalt` zieht jeder Uniform Winterzeug an; der Zwischenspeicher führt den Winter im Schlüssel (`*`).
 - **Leuchtspur:** Eine Spur lebt 0,05 s. Bei unter 20 Bildern je Sekunde oder schnellem Spieltempo war sie vorbei, bevor sie gezeichnet wurde; jetzt ist jede mindestens ein Bild lang zu sehen. Vickers .50 (Mk VI) und Bren (Carrier der Freien Franzosen) waren als Kanone eingestuft und sind jetzt MG. OT-133 dreht ohne Flammziel sein Heck-MG auf Infanterie. Prüfung: `LEUCHTTEST=alle`, `NUR=muendung,spuren` (`STOCK=` Zeit je Bild).
 - **Geschütze schweigen nicht mehr:** (1) Ortsgebiet sperrte ab 70 m jede Schusslinie wie eine 9 m hohe Wand (Erbe der 2D-Fassung); in 3D zählen nur noch die einzelnen Häuser, Mauern und Trümmer. (2) Am Geschütz gilt die Höhe von Visier und Rohr statt der Kopfhöhe knieender Männer. (3) Wurde der Abmarsch abgebrochen, während schon Männer auf dem Zugwagen sassen, blieb der Richtschütze dort; jetzt sitzen alle ab, auch von einem zerstörten Zugwagen. Einheitenfeld meldet «keine freie Schusslinie». Prüfung: `FLAKTEST=id|alle`, `STUMM=Gefechte`.
+
+## 0.56
+
+Verbesserungsrunde: KI-Gefechte auf allen vier Karten messen (`UNTAETIG=n`), wer ohne Grund steht, und die gefundenen Ursachen beheben.
+
+- **Turmlose Fahrzeuge** (StuG, Panzerjäger, M3 Lee) richten die Wanne nur noch im Schiesshalt aufs Ziel. Vorher drehten sie mit einem Ziel vor sich trotz Fahrbefehl immer wieder zurück und kamen nicht weg (`WEGTEST`: alle 42 Fälle kommen nun an).
+- **Drehen an einem Hindernis:** Stösst die Wanne an, fährt das Kettenfahrzeug ein Stück zurück oder vor und dreht weiter (`ZugBis`, `DrehT`). Vorher blieb es für immer stehen. Radfahrzeuge wenden in Zügen.
+- **Rückwärts-Grenze** aus 0.54 mit Hysterese (`RueckAus`), kein Pendeln mehr bei 32 m.
+- **Geschütze an fremde Fahrzeuge hängen:** `MoveTowed` warf die Bedienung bei jedem Schritt wieder vom fremden Wagen, sobald das Geschütz ein eigenes Zugmittel hatte. Die KI brach nach 45 s ab. Jetzt zählen nur Männer auf dem eigenen Zug (`Wagen <= 0`). `HAENGTEST=1`: alle 51 Geschütze mit passendem Zugfahrzeug hängen nach 17–19 s.
+- **Eigene Zugwagen setzen zurück** (`Tow.Back`, `ZurueckAnsGeschuetz`): Sie parken mit der Nase nach hinten und stossen rückwärts ans Geschütz, statt eine Schleife zu fahren. Pak 36: rollt nach 22 statt 48 s. Mit Begleitwagen (`Second`) gilt weiter der alte Weg.
+- **Zugmittel:** Britische und amerikanische Geschütze haben keine Pferde mehr, ebenso ZiS-2, ZiS-3 und Breda 20 mm. In Nordafrika zieht jede Armee mit Motor (`Zugmittel.Motor`). Die 15,2-cm-Haubitze der Briten hängt am Quad, weil ein AEC Matador als Modell fehlt.

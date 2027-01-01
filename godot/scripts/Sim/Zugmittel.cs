@@ -5,6 +5,9 @@ namespace NationenUndKrieg.Sim;
 /// <summary>Welche Zugmaschine zieht welches Geschütz, und wo sitzen Kupplung und Bug (m ab Fahrzeugmitte, wie im Modell)</summary>
 public static class Zugmittel
 {
+    /// <summary>In der Wüste gab es keine Gespanne: dort zieht jede Armee ihre Geschütze mit Motor</summary>
+    public static bool Motor(UnitDef d, Schauplatz ort) => d.Drive.Team == "truck" || d.Drive.Team != null && ort == Schauplatz.Nordafrika;
+    public static double Tempo(UnitDef d, bool motor) => motor && d.Drive.Team != "truck" ? d.Tons > 2 ? 5 : d.Tons > 1.3 ? 6 : 6.5 : d.Drive.TowSpeed ?? d.Speed;
     /// <summary>nach Land und Gewicht des Geschützes</summary>
     public static string Name(UnitDef d, bool de, int year) => d.Country switch { Country.FR => d.Tons > 2 ? "fr_lkw_offen" : "fr_w15", Country.UK => "uk_quad", Country.IT => d.Tons > 2 ? "it_breda" : "it_tl37", Country.SU => d.Tons > 2.2 ? "su_stz5" : d.Tons > 1.3 ? "su_lkw_offen" : "su_t20", Country.US => d.Tons > 1.0 ? "us_lkw_offen" : "us_dodge", _ => null } is { } tr ? tr : de ? d.Tons > 4 ? "de_sdkfz7" : d.Tons > 1.4 ? "de_sdkfz11" : "de_sdkfz10" : d.Tons > 2 && year == 1939 ? "pl_c4p" : "pl_lkw_offen";
     static readonly Dictionary<string, (double, double)> masse = new()

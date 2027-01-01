@@ -43,7 +43,7 @@ public partial class BuyPanel : Control
     }
     void Row(UnitDef d, bool inner)
     {
-        var b = B("", () => hud.Buy(me, d)); b.CustomMinimumSize = new Vector2(0, 66); var r = new BuyRow(d) { MouseFilter = MouseFilterEnum.Ignore }; b.AddChild(r); r.SetAnchorsPreset(LayoutPreset.FullRect); rows.Add((d, b, r)); if (!inner) { list.AddChild(b); return; } var m = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore }; m.AddThemeConstantOverride("margin_left", 14); m.AddChild(b); list.AddChild(m);
+        var b = B("", () => hud.Buy(me, d)); b.CustomMinimumSize = new Vector2(0, 66); var r = new BuyRow(d) { Ort = W.Map.Opt.Ort, MouseFilter = MouseFilterEnum.Ignore }; b.AddChild(r); r.SetAnchorsPreset(LayoutPreset.FullRect); rows.Add((d, b, r)); if (!inner) { list.AddChild(b); return; } var m = new MarginContainer { MouseFilter = MouseFilterEnum.Ignore }; m.AddThemeConstantOverride("margin_left", 14); m.AddChild(b); list.AddChild(m);
     }
     public void Refresh()
     {
@@ -77,17 +77,17 @@ public partial class FamilyRow : Control
 /// <summary>Zeile der Kaufliste: Bild, Name, Kennwerte, Preis</summary>
 public partial class BuyRow : Control
 {
-    readonly UnitDef d; public int Have, Queue; public BuyRow(UnitDef def) { d = def; }
+    readonly UnitDef d; public int Have, Queue; public Schauplatz Ort; public BuyRow(UnitDef def) { d = def; }
     static string Facts(UnitDef d)
     {
         if (d.Category == "trans") return string.Join("  ·  ", new[] { d.Seats > 0 ? $"{d.Seats} Plätze" : "", d.Hitch > 0 ? $"zieht {d.Hitch:0.#} t".Replace(".", ",") : "", d.Armored && d.ArmorFront > 2 ? $"{d.ArmorFront:0} mm" : "" }.Where(s => s != "")); var w = d.Weapons.Where(q => q.Range > 30).DefaultIfEmpty(d.Weapons[0]).OrderByDescending(q => q.Ap >= 20 ? 1000 + q.Ap : q.Squad ? 0 : q.Range).First();
         return d.Armored ? $"Panzer {d.ArmorFront:0}/{d.ArmorSide:0} mm  ·  " + (w.Ap >= 15 ? $"durchschlägt {w.Ap:0} mm" : "nur MG") : w.Indirect ? $"Reichweite {w.Range:0} m  ·  Splitter {w.Aoe:0} m" : w.Ap >= 20 && d.Category != "inf" ? $"durchschlägt {w.Ap:0} mm  ·  {w.Range:0} m" : d.Charges > 0 ? $"{d.Charges} geballte Ladung{(d.Charges > 1 ? "en" : "")}  ·  {w.Range:0} m" : $"Reichweite {w.Range:0} m";
     }
-    static string Arms(UnitDef d) { if (d.Mobility == "towed") return $"{d.Tons:0.0#} t".Replace(".", ",") + "  ·  " + (d.Drive.Team == "truck" ? "Zugkraftwagen" : d.Drive.Team == "horse2" ? "zwei Pferde" : "Gespann") + ((d.Drive.Push ?? 1) >= 0.5 ? ", schiebbar" : ""); if (d.Weapons.Length == 1 && !d.Armored && d.Weapons[0].Range < 1400 && d.Category is "sup" or "at") return d.Setup >= 5 ? $"feuerbereit nach {d.Setup:0} s" : "schnell feuerbereit"; var l = d.Weapons.Where(q => q.Range > 5).Select(q => q.Name.Split(" (")[0]).Distinct().ToList(); return l.Count == 0 ? "unbewaffnet" : string.Join(", ", l); }
+    static string Arms(UnitDef d, Schauplatz ort) { if (d.Mobility == "towed") return $"{d.Tons:0.0#} t".Replace(".", ",") + "  ·  " + (Zugmittel.Motor(d, ort) ? "Zugkraftwagen" : d.Drive.Team == "horse2" ? "zwei Pferde" : "Gespann") + ((d.Drive.Push ?? 1) >= 0.5 ? ", schiebbar" : ""); if (d.Weapons.Length == 1 && !d.Armored && d.Weapons[0].Range < 1400 && d.Category is "sup" or "at") return d.Setup >= 5 ? $"feuerbereit nach {d.Setup:0} s" : "schnell feuerbereit"; var l = d.Weapons.Where(q => q.Range > 5).Select(q => q.Name.Split(" (")[0]).Distinct().ToList(); return l.Count == 0 ? "unbewaffnet" : string.Join(", ", l); }
     public override void _Draw()
     {
         if (Portraits.Tex.TryGetValue(d.Id, out var t)) DrawTextureRect(t, new Rect2(3, 3, 90, 60), false); else { Symbol(this, d, new Rect2(26, 21, 40, 25), Muted); GetTree().CreateTimer(0.5).Timeout += QueueRedraw; } float x = 98, w = Size.X - x - 54;
-        Fit(this, new Vector2(x, 19), d.Name, w, 15, Style.Text); DrawString(Cond, new Vector2(x, 37), Arms(d), HorizontalAlignment.Left, w, 13, new Color(0.78f, 0.75f, 0.66f)); DrawString(Cond, new Vector2(x, 54), Facts(d), HorizontalAlignment.Left, w, 13, Muted);
+        Fit(this, new Vector2(x, 19), d.Name, w, 15, Style.Text); DrawString(Cond, new Vector2(x, 37), Arms(d, Ort), HorizontalAlignment.Left, w, 13, new Color(0.78f, 0.75f, 0.66f)); DrawString(Cond, new Vector2(x, 54), Facts(d), HorizontalAlignment.Left, w, 13, Muted);
         DrawString(Bold, new Vector2(Size.X - 54, 24), d.Cost.ToString("0"), HorizontalAlignment.Right, 46, 20, Brass); DrawString(Cond, new Vector2(Size.X - 64, 43), $"{d.MenCost} Mann", HorizontalAlignment.Right, 56, 13, Muted); if (Have + Queue > 0) DrawString(Cond, new Vector2(Size.X - 74, 58), (Have > 0 ? $"{Have} im Feld" : "") + (Queue > 0 ? $" +{Queue}" : ""), HorizontalAlignment.Right, 66, 12, Good);
     }
 }

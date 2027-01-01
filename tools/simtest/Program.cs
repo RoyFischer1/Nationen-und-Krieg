@@ -48,6 +48,26 @@ if (mode == "play" && Environment.GetEnvironmentVariable("HAUSTEST") is { } ht0)
     }
     return;
 }
+if (mode == "play" && Environment.GetEnvironmentVariable("UNTAETIG") is { } unt)
+{
+    // UNTAETIG=Anzahl: ganze KI-Gefechte; wer will fahren und steht über 20 s, wer hat ein Ziel in Schusslinie und schweigt über 25 s, und wie lange rechnet ein Schritt?
+    var art = new System.Collections.Generic.Dictionary<string, (int n, string bsp)>(); var zeit = new System.Collections.Generic.List<double>(); void Merk(string g, string b) { art[g] = art.TryGetValue(g, out var v) ? (v.n + 1, v.bsp) : (1, b); }
+    for (int lauf = 0; lauf < int.Parse(unt); lauf++)
+    {
+        var w2 = new World(seed + lauf, null, new MapOptions { River = false, Ort = o.Ort, Year = o.Year, Left = o.Left, Right = o.Right }, true); w2.Events = new(); var a2 = World.Both.Select(q => new Ai(w2, q)).ToArray(); w2.StartBattle(); var ort = new System.Collections.Generic.Dictionary<int, (double x, double y, double t)>(); var seit = new System.Collections.Generic.Dictionary<int, double>(); var gem = new System.Collections.Generic.HashSet<int>(); var sw2 = new System.Diagnostics.Stopwatch();
+        while (w2.Time < 1500 && w2.Phase == "battle")
+        {
+            if (Environment.GetEnvironmentVariable("SPUR") is { } spu) { var sq = spu.Split(':'); if (lauf == int.Parse(sq[0]) && w2.Time > double.Parse(sq[2]) && w2.Time < double.Parse(sq[3]) && (int)(w2.Time * 20) % 20 == 0) foreach (var u in w2.Units.Where(u => u.Def.Id == sq[1] && !u.Dead)) Console.WriteLine($"{w2.Time:0} #{u.Id} {u.X:0.0},{u.Y:0.0} V {u.V:0.00} Blick {u.Heading:0.00} nach {(u.Path.Count > 0 ? System.Math.Atan2(u.Path[0].Y - u.Y, u.Path[0].X - u.X) : 9):0.00} d {(u.Path.Count > 0 ? M.Hyp(u.Path[0].X - u.X, u.Path[0].Y - u.Y) : 0):0.0} n {u.Path.Count} rev {u.Reverse}/{u.Reversing} weg {u.RueckWeg:0} halt {u.HaltUntil - w2.Time:0.0} Haus {u.HouseT:0.0} Stau {u.BlockedT:0.0} Jam {u.Jam:0.0} {u.Ai.Task} {u.State} {string.Join(" ", w2.Units.Where(q => q.MountId == u.Id).Select(q => $"[{q.Def.Id} {q.MountT:0.0} s, {M.Hyp(q.X - u.X, q.Y - u.Y):0} m, {string.Join(",", q.Men.Select(m => (m.Riding ? "R" : m.Climbing ? m.ClimbK : "-") + m.Wagen))}, prot {q.Limbering}/{q.Limbered}/{q.LimberLeft:0.0} weg {q.Path.Count} {q.State}]"))} Ladung {u.Load.Count} Kette {u.ImmobUntil - w2.Time:0} zug {u.ZugBis - w2.Time:0.0} dreh {u.DrehT:0.0} vs {u.Side}"); }
+            sw2.Restart(); w2.Step(0.05); foreach (var q in a2) q.Tick(0.05); zeit.Add(sw2.Elapsed.TotalMilliseconds); foreach (var f in w2.Events) if (f.Kind == "round") { seit[f.UnitId] = w2.Time; gem.Remove(f.UnitId); } w2.Events.Clear(); if ((int)(w2.Time * 20) % 10 != 0) continue;
+            foreach (var u in w2.Units)
+            {
+                if (u.Dead) continue; string typ = u.Armored ? "Panzer" : u.Def.Mobility == "towed" ? "Geschütz" : u.Def.Mobility is "track" or "wheel" ? "Fahrzeug" : "Fussvolk"; bool will = u.Path.Count > 0 && u.State == US.Ok; if (!will || !ort.TryGetValue(u.Id, out var v) || M.Hyp(v.x - u.X, v.y - u.Y) > 1.5) ort[u.Id] = (u.X, u.Y, w2.Time); else if (w2.Time - v.t > 20) { ort[u.Id] = (u.X, u.Y, w2.Time + 60); var z = u.Path[^1]; Merk($"{typ} steht trotz Weg, Befehl {u.Order}, gehängt {u.Limbered}/{u.Limbering}, niedergehalten {u.Supp > 60}, Kette {w2.Time < u.ImmobUntil}, Halt {w2.Time < u.HaltUntil}, feuert {w2.Time - u.LastFired < 9}, gestaut {u.BlockedT > 1}, Haus {u.HouseT > 1}, rückwärts {u.Reverse}/{u.Reversing}", $"Lauf {lauf} t={w2.Time:0} {u.Def.Id} bei {u.X:0},{u.Y:0}, noch {M.Hyp(z.X - u.X, z.Y - u.Y):0} m, Supp {u.Supp:0}, Blick {u.Heading:0.00} nach {System.Math.Atan2(u.Path[0].Y - u.Y, u.Path[0].X - u.X):0.00} {M.Hyp(u.Path[0].X - u.X, u.Path[0].Y - u.Y):0.0} m, schoss vor {w2.Time - u.LastShotAt:0}, Aufgabe {u.Ai.Task}, Punkte {u.Path.Count}, Nachbarn {w2.Units.Count(q => q != u && !q.Dead && M.Hyp(q.X - u.X, q.Y - u.Y) < 9)}, Gelände {w2.Map.TerrainAt(u.X, u.Y)}"); }
+                bool da = u.State == US.Ok && !u.HoldFire && !u.Moving && !u.Indirect && !u.Limbered && u.SetupLeft <= 0 && u.Weapons.Count() > 0 && u.Def.Weapons[0].Rof > 0 && w2.Units.Any(t => t.Side != u.Side && !t.Dead && t.Visible[(int)u.Side] && (!t.Armored || u.Def.Weapons.Any(q => q.Ap > 25)) && M.Hyp(t.X - u.X, t.Y - u.Y) < u.MaxRange * 0.9 && w2.Los(u, t)); if (!da || !seit.ContainsKey(u.Id)) { seit[u.Id] = w2.Time; continue; } if (w2.Time - seit[u.Id] > 25 && gem.Add(u.Id)) { var t = w2.Units.Where(t => t.Side != u.Side && !t.Dead && t.Visible[(int)u.Side] && w2.Los(u, t)).OrderBy(t => M.Hyp(t.X - u.X, t.Y - u.Y)).First(); var ws = u.Weapons[0]; Merk($"{typ} schweigt, Ziel gewählt {ws.Target >= 0}, niedergehalten {u.Supp > 60}", $"Lauf {lauf} t={w2.Time:0} {u.Def.Id} {u.X:0},{u.Y:0} auf {t.Def.Id} {M.Hyp(t.X - u.X, t.Y - u.Y):0} m, Supp {u.Supp:0}, Befehl {u.Order}, Männer {u.Men.Count(Men.Able)}, Muni {ws.Ammo}, Reichweite {u.MaxRange:0}"); }
+            }
+        }
+    }
+    zeit.Sort(); Console.WriteLine($"Schritt: Mitte {zeit[zeit.Count / 2]:0.0} ms, 95 % {zeit[zeit.Count * 95 / 100]:0.0}, 99 % {zeit[zeit.Count * 99 / 100]:0.0}, 99,9 % {zeit[zeit.Count * 999 / 1000]:0.0}, höchstens {zeit[^1]:0} ms"); foreach (var (g, v) in art.OrderByDescending(q => q.Value.n)) Console.WriteLine($"{v.n} x {g}\n     {v.bsp}"); return;
+}
 if (mode == "play" && Environment.GetEnvironmentVariable("STUMM") is { } stu)
 {
     // STUMM=Anzahl: ganze KI-Gefechte; welches Geschütz hat über 25 s ein Ziel, ist aufgebaut und schiesst trotzdem nicht, und warum?
@@ -93,6 +113,19 @@ if (mode == "play" && Environment.GetEnvironmentVariable("LEUCHTTEST") is { } le
     }
     return;
 }
+if (mode == "play" && Environment.GetEnvironmentVariable("HAENGTEST") != null)
+{
+    // HAENGTEST: Geschütz an einen fremden Lastwagen hängen und mit dem eigenen Zugmittel abmarschieren; wie lange dauert es?
+    foreach (var g in Data.All.Where(g => g.Mobility == "towed"))
+    {
+        World Neu() { var w2 = new World(902, null, new MapOptions { Year = System.Math.Max(1939, g.From), Ort = Schauplatz.Nordafrika, Left = g.Country, Right = g.Country == Country.UK ? Country.IT : Country.UK, River = false }); w2.StartBattle(); w2.Sides[0].Ai = w2.Sides[1].Ai = false; return w2; }
+        (double, double) Frei(World w2) { for (int kk = 0; kk < 9000; kk++) { double tx = 140 + kk % 80 * 9, ty = 140 + kk / 80 * 9; if (Enumerable.Range(-1, 5).All(z => w2.Map.Clearing(tx + z * 30, ty, 22))) return (tx, ty); } return (300, 300); }
+        string aus = ""; var zug = Data.All.Where(d => d.Category == "trans" && d.Country == g.Country && d.Hitch >= g.Tons).OrderBy(d => d.Hitch).FirstOrDefault();
+        if (zug != null) { var w2 = Neu(); var (bx, by) = Frei(w2); var c = w2.Spawn(zug, Nation.DE, bx, by); var u = w2.Spawn(g, Nation.DE, bx + 25, by + 4); for (int i = 0; i < 200; i++) w2.Step(0.05); w2.OrderMount(new[] { u }, c); double t0 = w2.Time; while (c.Load.Count == 0 && u.MountId != 0 && w2.Time - t0 < 90) w2.Step(0.05); aus = $"{zug.Id} {(c.Load.Count > 0 ? $"{w2.Time - t0:0} s, davon am Haken {u.MountT:0} s" : "NIE")}"; }
+        { var w2 = Neu(); var (bx, by) = Frei(w2); var u = w2.Spawn(g, Nation.DE, bx, by); for (int i = 0; i < 1200; i++) w2.Step(0.05); w2.OrderMove(new[] { u }, bx + 110, by); double t0 = w2.Time, los = -1; while (u.Path.Count > 0 && w2.Time - t0 < 400) { w2.Step(0.05); if (Environment.GetEnvironmentVariable("HAENGTEST") == g.Id && los < 0 && (int)((w2.Time - t0) * 20) % 40 == 0) Console.WriteLine($"  {w2.Time - t0:0} {u.Tow?.State} Zug {(u.Tow == null ? 0 : M.Hyp(u.Tow.X - u.X, u.Tow.Y - u.Y)):0.0} m V {u.Tow?.V:0.0} Blick {u.Tow?.H:0.00}/{u.Heading:0.00} protzen {u.Limbering} {u.LimberLeft:0.0} Ladung {u.Men.Count(m => m.Riding)}/{u.Men.Count} n {u.Tow?.Path.Count} schieben {u.Pushing}"); if (los < 0 && M.Hyp(u.X - bx, u.Y - by) > 4) los = w2.Time - t0; } Console.WriteLine($"{g.Id,-12} {g.Tons:0.0} t  eigener Zug {(u.Tow == null ? "keiner" : u.Tow.Truck ? "Wagen" : "Pferde")}: rollt nach {los:0} s, 110 m nach {w2.Time - t0:0} s | {aus}"); }
+    }
+    return;
+}
 if (mode == "play" && Environment.GetEnvironmentVariable("EINTEST") != null)
 {
     // EINTEST: aufsitzen, 60 m fahren, absitzen; wie lange dauert es, und steht nachher jeder wieder draussen?
@@ -115,12 +148,25 @@ if (mode == "play" && Environment.GetEnvironmentVariable("HAUBTEST") is { } hb0)
     }
     return;
 }
+if (mode == "play" && Environment.GetEnvironmentVariable("WEGTEST") != null)
+{
+    // WEGTEST=1: Fahrzeug mit Ziel vor sich bekommt den Befehl, nach hinten abzufahren. Wie lange bis zur Ankunft (240 s = nie)?
+    foreach (var id in "de_stug3f,de_pzj1,su_lee,de_pz3j,de_sdkfz222,su_ba10".Split(','))
+    {
+        var erg = new System.Collections.Generic.List<string>(); foreach (var (a, wx, wy) in new[] { (1.9, 0.0, 0.0), (2.5, 0, 0), (3.14, 0, 0), (2.2, -150, 90), (2.8, 120, -140), (-2.4, 60, 210), (3.0, -220, -120) })
+        {
+            var w2 = new World(901, id.StartsWith("su") ? Nation.PL : Nation.DE, new MapOptions { Year = 1942, Ort = Schauplatz.Nordafrika, Left = Country.DE, Right = Country.SU, River = false }, true); w2.StartBattle(); foreach (var q in w2.Sides) q.Ai = false; w2.Units.Clear(); bool l = id.StartsWith("de"); double x = 600 + wx, y = 600 + wy; var u = w2.Spawn(Data.ById(id), l ? Nation.DE : Nation.PL, x, y); u.Heading = u.PH = u.Aim = 0; var t = w2.Spawn(Data.ById(l ? "su_kw1" : "de_pz4f"), l ? Nation.PL : Nation.DE, x + 190, y); t.HoldFire = true; for (int i = 0; i < 200; i++) w2.Step(0.05); double gx = x + System.Math.Cos(a) * 90, gy = y + System.Math.Sin(a) * 90; w2.OrderMove(new[] { u }, gx, gy); double t0 = w2.Time; while (u.Path.Count > 0 && w2.Time - t0 < 240 && !u.Dead) { t.Strength = t.Def.Strength; w2.Step(0.05); if (Environment.GetEnvironmentVariable("VIEL") != null && (int)((w2.Time - t0) * 20) % 60 == 0) Console.WriteLine($"   {id} {a} {w2.Time - t0:0} {u.X:0.0},{u.Y:0.0} V {u.V:0.00} Blick {u.Heading:0.00} nach {System.Math.Atan2(u.Path.FirstOrDefault()?.Y - u.Y ?? 0, u.Path.FirstOrDefault()?.X - u.X ?? 0):0.00} n {u.Path.Count} {u.Reversing} {u.RueckWeg:0} Halt {u.HaltUntil - w2.Time:0.0} Haus {u.HouseT:0.0} Jam {u.Jam:0.0} Stau {u.BlockedT:0.0} {u.Order} immob {u.ImmobUntil - w2.Time:0}"); } erg.Add($"{w2.Time - t0:0} s ({M.Hyp(u.X - gx, u.Y - gy):0} m daneben)");
+        }
+        Console.WriteLine($"{id}: {string.Join(", ", erg)}");
+    }
+    return;
+}
 if (mode == "play" && Environment.GetEnvironmentVariable("FAHRTEST") is { } ft0)
 {
     // FAHRTEST=n: Panzer in zufällige Richtungen schicken; wie weit und wie lange fahren sie rückwärts?
-    foreach (var id in new[] { "de_tiger", "de_pz3j", "it_m1340", "de_sdkfz251" }.Where(q => Data.All.Any(d => d.Id == q)))
+    foreach (var id in (Environment.GetEnvironmentVariable("ID") ?? "de_tiger,de_pz3j,de_stug3f,de_sdkfz251b,de_sdkfz222,su_ba10,de_lkw_offen,us_jeep").Split(',').Where(q => Data.All.Any(d => d.Id == q)))
     {
-        var w2 = new World(901, null, new MapOptions { Year = 1942, Ort = Schauplatz.Nordafrika, Left = Country.DE, Right = Country.UK, River = false }); w2.StartBattle(); w2.Sides[0].Ai = w2.Sides[1].Ai = false; var rn = new Random(7); double rueck = 0, ges = 0, maxR = 0, zeit = 0; var u = w2.Spawn(Data.ById(id), Nation.DE, 300, 300); for (int kz = 0; kz < int.Parse(ft0); kz++) { double a = rn.NextDouble() * 6.28, d = 30 + rn.NextDouble() * 160, gx = System.Math.Clamp(u.X + System.Math.Cos(a) * d, 60, w2.Map.Width - 60), gy = System.Math.Clamp(u.Y + System.Math.Sin(a) * d, 60, w2.Map.Height - 60); w2.OrderMove(new[] { u }, gx, gy); double lauf = 0, t0 = w2.Time; while (u.Path.Count > 0 && w2.Time - t0 < 240) { double ox = u.X, oy = u.Y; w2.Step(0.05); double s1 = System.Math.Sqrt((u.X - ox) * (u.X - ox) + (u.Y - oy) * (u.Y - oy)); ges += s1; if (u.Reversing) { rueck += s1; lauf += s1; maxR = System.Math.Max(maxR, lauf); } else if (s1 > 0.02) lauf = 0; } zeit += w2.Time - t0; if (u.Path.Count > 0) Console.WriteLine($"  {id} haengt bei ({u.X:0},{u.Y:0}) Ziel ({gx:0},{gy:0}) V {u.V:0.0} rueck {u.Reversing} {u.RueckWeg:0} Pfad {u.Path.Count}"); }
+        var w2 = new World(901, null, new MapOptions { Year = 1942, Ort = o.Ort, Left = Country.DE, Right = Country.UK, River = false }, true); w2.StartBattle(); w2.Sides[0].Ai = w2.Sides[1].Ai = false; var rn = new Random(7); double rueck = 0, ges = 0, maxR = 0, zeit = 0; var u = w2.Spawn(Data.ById(id), Nation.DE, 300, 300); for (int kz = 0; kz < int.Parse(ft0); kz++) { double a = rn.NextDouble() * 6.28, d = 30 + rn.NextDouble() * 160, gx = System.Math.Clamp(u.X + System.Math.Cos(a) * d, 60, w2.Map.Width - 60), gy = System.Math.Clamp(u.Y + System.Math.Sin(a) * d, 60, w2.Map.Height - 60); w2.OrderMove(new[] { u }, gx, gy); double lauf = 0, t0 = w2.Time; while (u.Path.Count > 0 && w2.Time - t0 < 240) { double ox = u.X, oy = u.Y; w2.Step(0.05); double s1 = System.Math.Sqrt((u.X - ox) * (u.X - ox) + (u.Y - oy) * (u.Y - oy)); ges += s1; if (u.Reversing) { rueck += s1; lauf += s1; maxR = System.Math.Max(maxR, lauf); } else if (s1 > 0.02) lauf = 0; } zeit += w2.Time - t0; if (u.Path.Count > 0) Console.WriteLine($"  {id} haengt bei ({u.X:0},{u.Y:0}) Ziel ({gx:0},{gy:0}) V {u.V:0.0} rueck {u.Reversing} {u.RueckWeg:0} Pfad {u.Path.Count}"); }
         Console.WriteLine($"{id}: {ges:0} m gefahren, davon {rueck:0} m rückwärts, längstes Stück {maxR:0} m, {zeit:0} s");
     }
     return;

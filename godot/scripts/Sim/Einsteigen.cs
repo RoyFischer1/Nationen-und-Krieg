@@ -55,7 +55,7 @@ public partial class World
     {
         var t = u.Tow!; int n = 0; for (int i = 0; i < u.Men.Count; i++)
         {
-            var s = u.Men[i]; if (!s.Riding) continue; s.Riding = false; if (s.State != SS.Ok) continue; var z = SeatOf(t, i); double sd = z.side >= 0 ? 1 : -1, b = t.Truck ? -0.9 - i / 2 * 0.75 : z.fwd; var (x, y) = Ort(t.X, t.Y, t.H, b, sd * 1.75); s.X = s.PX = z.x; s.Y = s.PY = z.y;
+            var s = u.Men[i]; if (!s.Riding || s.Wagen > 0) continue; s.Riding = false; if (s.State != SS.Ok) continue; var z = SeatOf(t, i); double sd = z.side >= 0 ? 1 : -1, b = t.Truck ? -0.9 - i / 2 * 0.75 : z.fwd; var (x, y) = Ort(t.X, t.Y, t.H, b, sd * 1.75); s.X = s.PX = z.x; s.Y = s.PY = z.y;
             s.Wagen = -1; s.Platz = i; s.ClimbK = "ab"; s.ClimbDur = 1.3 * s.Pace; s.ClimbT = -(0.1 + n / 2 * 0.35 + n % 2 * 0.15); s.ClX0 = z.x; s.ClY0 = z.y; s.ClX1 = x; s.ClY1 = y; s.Face = Math.Atan2(y - z.y, x - z.x); s.Moving = true; s.Prone = s.Kneel = false; s.Sp = 0; n++;
         }
     }
