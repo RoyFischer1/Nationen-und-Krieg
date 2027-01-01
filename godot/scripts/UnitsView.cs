@@ -315,7 +315,7 @@ public partial class UnitsView : Node3D
             if (u.FollowId > 0 && Selected.Contains(u.Id) && w.Get(u.FollowId) is { } ft) Rahmen((float)ft.X, (float)ft.Y, 3.6f, 2.2f, (float)ft.Heading, new Color(0.45f, 0.95f, 0.35f, 0.45f));
             for (int i = 0; i < u.Men.Count; i++) { var s = u.Men[i]; if (s.State is SS.Dead or SS.Gone) continue; if (u.Def.Mobility == "horse") Rider(u, s, i, a, sim, dt); else Soldier_(u, s, i, a, dt, sim, gv); }
         }
-        foreach (int id in vehs.Keys.Where(id => w.Get(id) == null).ToList()) { if (!wreckIds.Contains(id)) vehs[id].M.QueueFree(); vehs.Remove(id); } foreach (int id in guns.Keys.Where(id => w.Get(id) == null && !carried.Contains(id)).ToList()) Verwaist(id); foreach (int id in tows.Keys.Where(id => w.Get(id) == null).ToList()) { tows[id].Truck?.QueueFree(); tows[id].Limber?.QueueFree(); tows.Remove(id); }
+        foreach (int id in vehs.Keys.Where(id => w.Get(id) == null).ToList()) { if (!wreckIds.Contains(id)) vehs[id].M.QueueFree(); vehs.Remove(id); } foreach (int id in guns.Keys.Where(id => w.Get(id) == null && !carried.Contains(id)).ToList()) Verwaist(id); foreach (int id in tows.Keys.Where(id => w.Get(id) == null).ToList()) { tows[id].Truck?.QueueFree(); tows[id].Limber?.QueueFree(); tows[id].Second?.QueueFree(); tows.Remove(id); }
         foreach (var (k, m) in bikes.ToList()) { bool gone = w.Get(k / 8) == null; if (gone) { m.QueueFree(); bikes.Remove(k); } else m.Visible = bikesUsed.Contains(k); }
         if (Demo.Count > 0) ShowDemo();
         foreach (var f in w.FxList) if (f.Kind == "body")
