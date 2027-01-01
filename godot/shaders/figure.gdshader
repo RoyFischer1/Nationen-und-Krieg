@@ -54,7 +54,7 @@ void fragment() {
 			c *= 1.0 + (0.30 * (zug - 0.40)) * fern + (0.16 * (weave - 0.5) + 0.12 * (fold - 0.5)) * near;
 			c = mix(c, c * 1.35 + 0.012, smoothstep(1.26, 1.40, lp.y) * 0.22); float knie = smoothstep(0.11, 0.02, abs(lp.y - 0.52)) * smoothstep(-0.02, 0.05, lp.x) + smoothstep(0.08, 0.02, distance(vec2(lp.y, abs(lp.z)), vec2(1.16, 0.33))); c = mix(c, erde * 1.25, clamp(knie, 0.0, 1.0) * (0.25 + 0.45 * vn(lp * 21.0)) * fract(tint * 15.3 + 0.3));
 			c *= 1.0 - 0.32 * smoothstep(0.52, 0.80, vn(lp * 6.0 + tint * 30.0)); c = mix(c, staub, (0.10 + 0.26 * dreck) * (0.30 + 0.70 * clamp(oben, 0.0, 1.0)) * (0.35 + 0.9 * vn(lp * 12.0 + tint * 17.0)));
-			if (winter > 0.5) c = mix(c, SCHNEE * 0.85, smoothstep(0.25, 0.75, oben) * smoothstep(0.48, 0.72, vn(lp * 15.0 + tint * 11.0)) * 0.6 + smoothstep(0.42, 0.02, lp.y) * (0.35 + 0.5 * vn(lp * 13.0)) * 0.7);
+			if (winter > 0.5) c = mix(c, SCHNEE * 0.85, smoothstep(0.25, 0.75, oben) * smoothstep(0.48, 0.72, vn(lp * 15.0 + tint * 11.0)) * 0.6 + smoothstep(0.42, 0.02, lp.y) * (0.15 + 0.6 * vn(lp * 13.0)) * 0.7);
 			float mud = (1.0 - winter) * smoothstep(0.66, 0.05, lp.y) * (0.30 + 0.70 * vn(lp * 9.0 + tint * 7.0)); c = mix(c, erde * 1.2, mud * (0.40 + 0.35 * dreck)); ro = 1.0; spec = 0.04;
 		}
 		// Falten als Höhenfeld; die groben tragen weiter als das Gewebe
