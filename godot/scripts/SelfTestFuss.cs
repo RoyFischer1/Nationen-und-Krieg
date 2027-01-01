@@ -205,9 +205,14 @@ public partial class SelfTest
             {
                 Leer(); var c = Neu(id, Nation.DE, cx, cy, 0); bool heck = id.EndsWith("lkw"); var u = Neu(System.Environment.GetEnvironmentVariable("TRUPP") ?? "de_schuetzen", Nation.DE, cx - 8, cy + 6, 0); for (int i = 0; i < 20; i++) g.Frame(0.05); W.OrderMount(new[] { u }, c); int bild = 0; double letzt = -9;
                 View(heck ? cx - 3.2 : cx - 0.5, cy + 0.6, heck ? -0.75f : -1.15f, heck ? 8.5f : 8f, 0.22f); g.Cam.Pivot += Vector3.Up * 0.9f; g.Cam.Apply(0.0001f);
-                for (int i = 0; i < 1200 && c.Load.Count == 0; i++) { g.Frame(1 / 30.0); if (u.Men.Any(World.Steigt) && W.Time - letzt > 0.3 && bild < 12) { letzt = W.Time; await Snap($"e_{id}_auf{bild++:00}"); } } await Snap($"e_{id}_sitzt");
+                for (int i = 0; i < 1200 && c.Load.Count == 0; i++) { g.Frame(1 / 30.0); if (u.Men.Any(World.Steigt) && W.Time - letzt > 0.3 && bild < 12) { letzt = W.Time; await Snap($"e_{id}_auf{bild++:00}"); } } await Snap($"e_{id}_sitzt"); if (u.Def.Category == "sup" || u.Def.Look.Kind is "mg" or "mortar") { View(cx - 3, cy + 2, -0.75f, 22, 0.35f); await Snap($"e_{id}_weit"); }
                 W.OrderUnload(new[] { c }); bild = 0; letzt = -9; for (int i = 0; i < 400 && bild < 16; i++) { g.Frame(1 / 30.0); if (W.Time - letzt > 0.25) { letzt = W.Time; await Snap($"e_{id}_ab{bild++:00}"); } }
             }
+        }
+        if (Mit("waise"))
+        {
+            // Bedienung fällt: die Waffe kippt um und verschwindet
+            Leer(); var u = Neu("de_grw34", Nation.DE, cx, cy, 0); var v = Neu("de_smg", Nation.DE, cx, cy + 5, 0); for (int i = 0; i < 60; i++) g.Frame(0.05); View(cx, cy + 2.5, 0.6f, 11, 0.25f); await Snap("v_0"); foreach (var m in u.Men.Concat(v.Men)) W.SoldierDies(m.State == SS.Ok && u.Men.Contains(m) ? u : v, m); for (int i = 0; i < 40; i++) g.Frame(0.05); await Snap("v_1"); for (int i = 0; i < 620; i++) g.Frame(0.05); await Snap("v_2");
         }
         if (Mit("schwenk"))
         {

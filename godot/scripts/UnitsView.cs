@@ -273,7 +273,7 @@ public partial class UnitsView : Node3D
     GunV Gun(Unit u, float a, float sim, float dt)
     {
         if (!guns.TryGetValue(u.Id, out var v)) { guns[u.Id] = v = new GunV { M = new GunModel(u.Def.Id, u.Def.Model) { Beiwerk = true }, Odo = u.Odo }; AddChild(v.M); } var m = v.M; bool towed = u.Def.Mobility == "towed"; var p = Pos(u, a); v.Rec = Math.Max(0, v.Rec - dt * (v.Rec > 0.4f ? 2.5f : 0.7f)); float dOdo = (float)(u.Odo - v.Odo); v.Odo = u.Odo;
-        if (!towed) { bool up = !u.Moving && u.Men.Any(Men.Able); m.Visible = up; if (!up) { v.Fuss = float.NaN; v.Lager = null; m.Ablage(null); }
+        if (!towed) { /* aufgebaut ist die Waffe erst, wenn jemand daneben steht, nicht solange die Bedienung noch auf dem Wagen sitzt oder einsteigt */ bool up = !u.Moving && !u.Einsteigt && u.Men.Any(q => Men.Able(q) && q.Wagen == 0 && M.Hyp(q.X - u.X, q.Y - u.Y) < 2.2); m.Visible = up; if (!up) { v.Fuss = float.NaN; v.Lager = null; m.Ablage(null); }
             if (up)
             {
                 // Bodenplatte und Dreibein bleiben stehen, nur Rohr und Zweibein schwenken; reicht der Schwenk des MG nicht, setzt die Bedienung das Dreibein um
