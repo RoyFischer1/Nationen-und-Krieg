@@ -561,3 +561,9 @@ Verbesserungsrunde: KI-Gefechte auf allen vier Karten messen (`UNTAETIG=n`), wer
 
 - **Abzug** (`Sim/Abzug.cs`): Zugwagen, Gespanne und Begleitwagen ohne Geschütz verschwinden nicht mehr. Sie warten 2–5 s, wenden und fahren zum eigenen Kartenrand und darüber hinaus. Das gilt, wenn das Geschütz ausfällt, wenn nur der Zugwagen zerstört wird (der Begleitwagen fährt allein ab) und wenn das Geschütz an ein fremdes Fahrzeug gehängt wird. Sie stehen in `World.Abzug`, nicht in `Units`: nicht wählbar, kein Ziel der Gegner, aber durch Treffer zerstörbar. Prüfung: `ABZUGTEST=1` (96 von 96 kommen vom Feld), im Bild `--teil=abzug`.
 - Nach dem Abladen von einem fremden Fahrzeug steht das eigene Zugmittel wie bisher sofort wieder hinter dem Geschütz.
+
+### Offen: Zugmittel als eigene Einheiten (Idee von Roy, 2.1.2027, noch nicht begonnen)
+
+- Geschütz und Zugwagen kommen zusammen und angehängt; der Wagen ist danach frei steuerbar. Ersetzt `Unit.Tow` durch das vorhandene Transportsystem (`OrderMount`, `Stow`), auch für Pferdegespanne.
+- Vorschlag Claude, von Roy noch nicht entschieden: Gesamtpreis bleibt gleich, Wagen zählt nicht zum Armeelimit; ein weiter Marschbefehl ans Geschütz holt den Wagen weiterhin automatisch; nach Verlust des Geschützes bleibt der Wagen beim Spieler (`Abzug.cs` entfällt dann).
+- Aufwand geschätzt 1½–2 Stunden, am meisten für KI (holen, abstellen, neu zuteilen) und Tests. Am besten vor der Stadtkarte.
