@@ -417,7 +417,7 @@ public partial class World
     }
     void UpdateAim(Unit u, double dt)
     {
-        if (GunLaid(u) && !u.Moving && !u.Limbered && u.LimberLeft <= 0 && !Men.Manned(u, Time)) { u.Shifting = false; return; }
+        if (GunLaid(u) && !u.Moving && !u.Limbered && u.LimberLeft <= 0 && !Men.Manned(u, Time)) { u.Shifting = false; return; } if (u.LuftBis > Time) return;
         if (Realistic && u.Armored) AimMounts(u, dt);
         if (GunLaid(u) && u.Def.Look.Kind == "mg") { double w0 = u.Threat; if (!u.Moving && AimWant(u) is { } mp) w0 = Math.Atan2(mp.Y - u.Y, mp.X - u.X); double r0 = (u.Moving ? 3 : 0.8) * dt; u.Aim += Clamp(AngleDiff(w0, u.Aim), -r0, r0); return; }
         var dr = u.Def.Drive; bool gun = Men.IsCrew(u) && dr.Arc != null; if (!u.Armored && !gun) return; var p = AimWant(u); void TurnTo(double want, double rate) { u.Aim += Math.Max(-rate * dt, Math.Min(rate * dt, AngleDiff(want, u.Aim))); } double elWant = 0;

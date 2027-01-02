@@ -30,7 +30,7 @@ public partial class Ai
     public void Tick(double dt) { if (!w.Zwei) { Takt(dt); return; } Rolle(true); try { Takt(dt); } finally { Rolle(false); } }
     void Takt(double dt)
     {
-        if (w.Phase != "battle") return; timer -= dt; if (timer > 0) return; int slot = -1; if (w.Realistic) { timer = 0.2; slot = turn++ % 10; } else timer = 2; if (slot <= 0) Spend(); var own = w.Units.Where(u => u.Side == Side && u.Kdr == Kdr && u.Lorry == null && u.Def.Category != "log").ToList(); if (w.Realistic) { if (slot <= 0) { if (Klug && !V42) Mechanisiert(own); Haul(own); } own.RemoveAll(u => u.Def.Category == "trans" || u.MountId > 0 || InKolonne(u)); } if (slot <= 0) { if (Klug) Planen(own); Ambush(own); Launch(own); if (Fuehrt) Fuehren(own); if (Klug) Halten(own); else if (w.Realistic) Defend(own); }
+        if (w.Phase != "battle") return; timer -= dt; if (timer > 0) return; int slot = -1; if (w.Realistic) { timer = 0.2; slot = turn++ % 10; } else timer = 2; if (slot <= 0) { Spend(); Luftwaffe(); } var own = w.Units.Where(u => u.Side == Side && u.Kdr == Kdr && u.Lorry == null && u.Def.Category != "log").ToList(); if (w.Realistic) { if (slot <= 0) { if (Klug && !V42) Mechanisiert(own); Haul(own); } own.RemoveAll(u => u.Def.Category == "trans" || u.MountId > 0 || InKolonne(u)); } if (slot <= 0) { if (Klug) Planen(own); Ambush(own); Launch(own); if (Fuehrt) Fuehren(own); if (Klug) Halten(own); else if (w.Realistic) Defend(own); }
         foreach (var u in own)
         {
             if (slot >= 0 && u.Id % 10 != slot) continue;

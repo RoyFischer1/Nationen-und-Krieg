@@ -215,6 +215,9 @@ public partial class Effects : Node3D
         switch (f.Kind)
         {
             case "round": Round(f); break; case "seg": Seg(f); break; case "hit": Hit(f); break; case "break": Break(f); break; case "strain": Strain(f); break; case "whistle": snd.At("whistle", g.At(f.X0, f.Y0)); break;
+            case "flakwolke": { var p = V3(f.X0, f.Y0, f.Z0); float s = (float)f.R; if (s > 2) { Light(p, 20, 14); Add(p, Vector3.Zero, 0.09f, s * 0.8f, s * 1.5f, new Color(1, 0.62f, 0.25f, 0.9f), 5, 0); for (int i = 0; i < 9; i++) Add(p + RV(s * 0.35f), RV(s * 0.9f), R(5, 10), s * 0.6f, s * R(1.0f, 1.7f), new Color(0.045f, 0.043f, 0.042f, 0.72f), 0, 1.6f, 0.05f); snd.At("boom", p); } else if (s > 0) { Add(p, Vector3.Zero, 0.07f, s * 0.5f, s, new Color(1, 0.7f, 0.35f, 0.9f), 4, 0); for (int i = 0; i < 3; i++) Add(p + RV(s * 0.2f), RV(s * 0.6f), R(1.8f, 4), s * 0.5f, s * R(1.0f, 1.8f), new Color(0.38f, 0.38f, 0.38f, 0.42f), 0, 1.6f, 0.05f); } break; }
+            case "abwurf": if (f.R >= 200) snd.At("whistle", V3(f.X0, f.Y0, f.Z0)); break;
+            case "flugwrack": { var p = g.At(f.X0, f.Y0) + Vector3.Up; Explosion(p, 26, true, "dirt"); snd.At("big", p); g.Scorch(f.X0, f.Y0, 8, 0.7f); for (int i = 0; i < 8; i++) pools.Add((g.At(f.X0 + R(-5, 5), f.Y0 + R(-5, 5)), R(20, 45), R(0.8f, 1.8f))); break; }
             case "burst": if ((int)f.R < 4) snd.Burst((int)f.R, (int)f.Dur, g.At(f.X0, f.Y0) + Vector3.Up); break;
             case "tracer": break; case "flame": jets.Add(new FlameJet { F = f }); snd.At("flamme", g.At(f.X0, f.Y0) + Vector3.Up); break;
             case "boom": { var p = V3(f.X0, f.Y0, f.Z0); if (f.Z0 == 0) p = g.At(f.X0, f.Y0); float gh = g.H(p.X, p.Z); Explosion(p, (float)f.R, p.Y < gh + 1.2f, f.Mat, f.Art, (float)f.Heading); snd.At(f.R >= 20 ? "big" : f.R >= 8 ? "boom" : "cannon", p); break; }
@@ -275,7 +278,7 @@ public partial class Effects : Node3D
             }
             if (r.NextDouble() < 0.02) Light(g.At(h.X, h.Y) + Vector3.Up * 4, 3, 22);
         }
-        foreach (var f in w.FxList) if (f.Kind == "wreck") { double age = T - f.T0; if (age > 200 || r.NextDouble() > 0.55 - age * 0.002) continue; var p = g.At(f.X0, f.Y0) + new Vector3(R(-1, 1), 1.5f, R(-0.6f, 0.6f)); if (age < 70) { float ab = 1 - (float)age / 90; Flame(p - Vector3.Up * 0.2f, R(0.3f, 0.75f) * ab, R(0.8f, 2.2f) * ab, R(0.45f, 0.95f)); if (r.NextDouble() < 0.4) Flame(p + RV(0.4f), R(0.2f, 0.4f), R(0.5f, 1.1f) * ab, R(0.3f, 0.6f)); } Add(p + Vector3.Up * 0.5f, Vector3.Up * 1.8f + RV(0.3f), R(4, 8), 0.5f, R(2, 4), new Color(Black, 0.5f), 0, 0.5f, 0.8f); }
+        foreach (var f in w.FxList) if (f.Kind is "wreck" or "flugwrack") { double age = T - f.T0; if (age > 200 || r.NextDouble() > 0.55 - age * 0.002) continue; var p = g.At(f.X0, f.Y0) + new Vector3(R(-1, 1), 1.5f, R(-0.6f, 0.6f)); if (age < 70) { float ab = 1 - (float)age / 90; Flame(p - Vector3.Up * 0.2f, R(0.3f, 0.75f) * ab, R(0.8f, 2.2f) * ab, R(0.45f, 0.95f)); if (r.NextDouble() < 0.4) Flame(p + RV(0.4f), R(0.2f, 0.4f), R(0.5f, 1.1f) * ab, R(0.3f, 0.6f)); } Add(p + Vector3.Up * 0.5f, Vector3.Up * 1.8f + RV(0.3f), R(4, 8), 0.5f, R(2, 4), new Color(Black, 0.5f), 0, 0.5f, 0.8f); }
         foreach (var u in w.Units) if (u.Burn > 0 && units.Visible_(u)) { var p = g.At(u.X - Math.Cos(u.Heading) * 1.6, u.Y - Math.Sin(u.Heading) * 1.6) + Vector3.Up * 1.4f; for (int i = 0; i < 2; i++) if (r.NextDouble() < 0.5) Flame(p + RV(0.35f), R(0.25f, 0.6f), R(0.7f, 1.9f), R(0.4f, 0.8f)); Add(p + Vector3.Up * 0.6f, Vector3.Up * 2 + RV(0.3f), R(3, 6), 0.5f, R(1.6f, 3), new Color(Black, 0.55f), 0, 0.6f, 0.9f); }
         units.Dust(this, cp);
     }

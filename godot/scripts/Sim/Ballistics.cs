@@ -7,7 +7,7 @@ namespace NationenUndKrieg.Sim;
 
 public enum WK { Rifle, Mg, HeavyMg, AtRifle, Auto, Gun, Howitzer, Mortar, Flame, Charge, Smg }
 /// <summary>Geschoss im Flug</summary>
-public class Shot { public Unit? By; public double X, Y, Z, VX, VY, VZ, PX, PY, PZ, Life, Dist, Max, G, SuppK, DmgK; public Weapon W = null!; public WK Kind; public Nation Side; public int Slot, Nr, From, House = -1, LastUnit = -1; public bool Tracer, Dead, Whistled; public double Age; }
+public class Shot { public Unit? By; public double X, Y, Z, VX, VY, VZ, PX, PY, PZ, Life, Dist, Max, G, SuppK, DmgK; public Weapon W = null!; public WK Kind; public Nation Side; public int Slot, Nr, From, House = -1, LastUnit = -1; public bool Tracer, Dead, Whistled; public double Age; /** Fliegerbombe (kg); Schuss in die Luft: trifft nichts am Boden, zerlegt sich als Wolke */ public int Bombe; public bool Luft; public double Wolke; }
 /// <summary>Trefferkasten eines Fahrzeugs: Wanne und Turm</summary>
 public class Hull { public double Len, Wid, H1, H2, TL, TW, TX; }
 public class Hulk { public double X, Y, A; public Hull B = null!; }
@@ -53,6 +53,7 @@ public partial class World
     /// <summary>Feuer eines Mannes (oder einer Bordwaffe, dann s = null)</summary>
     public void FireR(Unit u, WeaponState ws, Soldier? s, double dt)
     {
+        if (u.LuftBis > Time && ws == u.Weapons[0]) return; // die Flak schiesst gerade in die Luft
         if (s is { Dig: >= 0 } or { Climbing: true }) { s.Burst = 0; return; } if (s != null && s.DuckUntil > Time && !(GunLaid(u) && s.Weapon == 0)) { s.Settle = 0; s.Burst = 0; s.Raise = Math.Max(0, s.Raise - dt * 3); return; } var w = ws.W; var k = KindOf(w); double T = Time; ref double cool = ref ws.Cooldown; if (s != null) cool = ref s.Cool; if (s == null && u.Def.Deck > 0 && DeckBusy(u, ws)) { cool = Math.Max(0, cool - dt); return; }
         // Handwaffen: erst drehen und anlegen, dann kurz ruhig zielen, erst dann fällt der Schuss
         bool hand = s != null && k is WK.Rifle or WK.Smg or WK.Mg or WK.AtRifle or WK.Flame && !(GunLaid(u) && s!.Weapon == 0); if (hand) TakeAim(u, ws, s!, k, dt);
@@ -130,7 +131,7 @@ public partial class World
     }
     void UpdateShots(double dt)
     {
-        if (Shots.Count == 0) return; Grids(); for (int i = 0; i < Shots.Count; i++) { var s = Shots[i]; s.PX = s.X; s.PY = s.Y; s.PZ = s.Z; s.Age += dt; double nz = s.Z + s.VZ * dt - 0.5 * s.G * dt * dt; double nx = s.X + s.VX * dt, ny = s.Y + s.VY * dt; if ((s.Life -= dt) < 0) { s.Dead = true; continue; } if (s.Kind is WK.Howitzer or WK.Mortar && !s.Whistled && s.VZ < 0 && nz - GH(nx, ny) < -s.VZ * 1.1) { s.Whistled = true; Ev(new Fx { Kind = "whistle", X0 = nx + s.VX, Y0 = ny + s.VY, T0 = Time, Dur = 0.1, Side = s.Side }); } bool first = s.Age <= dt * 1.5; By = s.By; Trace(s, nx, ny, nz); By = null; if (s.Kind is not (WK.Howitzer or WK.Mortar)) Ev(new Fx { Kind = "seg", X0 = s.PX, Y0 = s.PY, Z0 = s.PZ, X1 = s.X, Y1 = s.Y, Z1 = s.Z, T0 = Time, Dur = dt, R = (int)s.Kind, Hit = s.Tracer, Side = s.Side, UnitId = first ? s.From : 0, Slot = s.Slot, Nr = s.Nr, DefId = s.Dead ? "x" : null }); s.VZ -= s.G * dt; if (nx < 0 || ny < 0 || nx > Map.Width || ny > Map.Height || s.Dist > s.Max) s.Dead = true; } Shots.RemoveAll(s => s.Dead);
+        if (Shots.Count == 0) return; Grids(); for (int i = 0; i < Shots.Count; i++) { var s = Shots[i]; s.PX = s.X; s.PY = s.Y; s.PZ = s.Z; s.Age += dt; double nz = s.Z + s.VZ * dt - 0.5 * s.G * dt * dt; double nx = s.X + s.VX * dt, ny = s.Y + s.VY * dt; if ((s.Life -= dt) < 0) { s.Dead = true; if (s.Luft && s.Wolke > 0) Ev(new Fx { Kind = "flakwolke", X0 = s.X, Y0 = s.Y, Z0 = s.Z, T0 = Time, Dur = 0.1, R = s.Wolke, Side = s.Side }); continue; } if (s.Luft) { bool neu = s.Age <= dt * 1.5; s.X = nx; s.Y = ny; s.Z = nz; Ev(new Fx { Kind = "seg", X0 = s.PX, Y0 = s.PY, Z0 = s.PZ, X1 = nx, Y1 = ny, Z1 = nz, T0 = Time, Dur = dt, R = (int)s.Kind, Hit = true, Side = s.Side, UnitId = neu ? s.From : 0, Slot = 0, Nr = s.Nr }); continue; } if (s.Kind is WK.Howitzer or WK.Mortar && !s.Whistled && s.VZ < 0 && nz - GH(nx, ny) < -s.VZ * 1.1) { s.Whistled = true; Ev(new Fx { Kind = "whistle", X0 = nx + s.VX, Y0 = ny + s.VY, T0 = Time, Dur = 0.1, Side = s.Side }); } bool first = s.Age <= dt * 1.5; By = s.By; Trace(s, nx, ny, nz); By = null; if (s.Kind is not (WK.Howitzer or WK.Mortar)) Ev(new Fx { Kind = "seg", X0 = s.PX, Y0 = s.PY, Z0 = s.PZ, X1 = s.X, Y1 = s.Y, Z1 = s.Z, T0 = Time, Dur = dt, R = (int)s.Kind, Hit = s.Tracer, Side = s.Side, UnitId = first ? s.From : 0, Slot = s.Slot, Nr = s.Nr, DefId = s.Dead ? "x" : null }); s.VZ -= s.G * dt; if (nx < 0 || ny < 0 || nx > Map.Width || ny > Map.Height || s.Dist > s.Max) s.Dead = true; } Shots.RemoveAll(s => s.Dead);
     }
     /// <summary>Weg eines Schritts prüfen und das nächste Hindernis treffen</summary>
     void Trace(Shot s, double nx, double ny, double nz)

@@ -571,6 +571,15 @@ Grafikfehler auf der Karte «Vor Moskau», von Roy gemeldet.
 - **Planen und Verdecke:** Die Unterseite zeigte wie die Oberseite nach aussen und war von innen unsichtbar, darum sah man durch das Dach. `netz.skin(innen=True)` dreht sie um, `netz.stirn` schliesst die Enden genau am Rand. Sd.Kfz. 8 hat ein neues Verdeck mit Bügeln, Rückwand und Fenster; T-20 ein volles Sonnendach statt eines schmalen Streifens; STZ-5 und C7P ohne Spalt an der Stirnseite.
 - Prüfbilder: `NUR=winter BILD=ecke,zoom,plane` (`VOLL=1` mit aufgesessener Gruppe), Galerie `EINZEL=id,id`.
 
+## 0.59: Flugzeuge
+
+- Kauf in eigener Gattung «luft», Flugplatz ausserhalb der Karte, höchstens 4 je Kommandeur. Je Armee und Jahr ein Erdkämpfer und ein Jäger (`Sim/Luftmuster.cs`). Abschaltbar im Menü (`MapOptions.Luft`).
+- Einsatz (`Sim/Luft.cs`): Ziel anklicken, Anflug, Angriff (Sturz, Tief oder Bordwaffen), Rückflug, danach `Pause` Sekunden Beladen. Jäger steigen bei gemeldeten Feindflugzeugen selbst auf (`Abfangen`) oder fliegen auf Befehl Tiefangriffe. Flak (2 cm bis 8,8 cm) und Heckschützen schiessen zurück. Abgeschossene Maschinen sind weg und fallen als Wrack auf die Karte.
+- KI: `Sim/AiLuft.cs`, erster Kauf nach 2½ bis 7 Minuten, danach etwa eines je 5 Minuten.
+- Bild: `LuftModell.cs` (Netze aus Masstabellen, keine fremden Modelle), `LuftBild.cs`, `LuftLeiste.cs`. Kamera fliegt mit über `RtsCamera.Frei`. `Weite.cs` zeichnet Land bis zum Horizont, damit aus der Luft kein Kartenrand ins Leere zeigt.
+- Stichprobe (8 KI-Gefechte je mit und ohne Flugzeuge, gleiche Karten): gleiche Sieger in 6 von 8 Fällen, in 2 Fällen ging das Gefecht mit Flugzeugen über die volle Zeit statt vorzeitig verloren. Ein Erdkämpfer bringt je Einsatz auf ein gutes Ziel rund 20 bis 35 Punkte.
+- Nebenbei behoben: Zielmarken (Feuerauftrag, Bauplatz, Stützpunkt, Aufstellungskreis) wurden nach dem Zeichnen gesetzt und erschienen nie; Absturz des Bildaufbaus, wenn ein Munitionsschütze seinen Posten verlor.
+
 ### Offen: Zugmittel als eigene Einheiten (Idee von Roy, 2.1.2027, noch nicht begonnen)
 
 - Geschütz und Zugwagen kommen zusammen und angehängt; der Wagen ist danach frei steuerbar. Ersetzt `Unit.Tow` durch das vorhandene Transportsystem (`OrderMount`, `Stow`), auch für Pferdegespanne.
