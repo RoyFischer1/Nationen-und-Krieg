@@ -562,6 +562,15 @@ Verbesserungsrunde: KI-Gefechte auf allen vier Karten messen (`UNTAETIG=n`), wer
 - **Abzug** (`Sim/Abzug.cs`): Zugwagen, Gespanne und Begleitwagen ohne Geschütz verschwinden nicht mehr. Sie warten 2–5 s, wenden und fahren zum eigenen Kartenrand und darüber hinaus. Das gilt, wenn das Geschütz ausfällt, wenn nur der Zugwagen zerstört wird (der Begleitwagen fährt allein ab) und wenn das Geschütz an ein fremdes Fahrzeug gehängt wird. Sie stehen in `World.Abzug`, nicht in `Units`: nicht wählbar, kein Ziel der Gegner, aber durch Treffer zerstörbar. Prüfung: `ABZUGTEST=1` (96 von 96 kommen vom Feld), im Bild `--teil=abzug`.
 - Nach dem Abladen von einem fremden Fahrzeug steht das eigene Zugmittel wie bisher sofort wieder hinter dem Geschütz.
 
+## 0.58
+
+Grafikfehler auf der Karte «Vor Moskau», von Roy gemeldet.
+
+- **Blockhäuser** (`Walls.cs`): An den Ecken endeten Längs- und Giebelwand stumpf nebeneinander, dazwischen blieb ein heller Spalt. Die Giebelbalken greifen nun in die Längswand, und beide Wände stossen als Rundhölzer mit Hirnholz über die Ecke vor. Die Giebelbretter sind schräg nach der Dachlinie gesägt statt treppenförmig (`Giebelbrett`). Gilt für alle Karten.
+- **Weisse Winteruniformen:** Ab 60 m zeichnete die Fernstufe jede Spielart (`#1`, `#4` …) als Grunduniform. Im Winter entscheidet aber die Spielart über Weiss oder Tuch. `Outfit.Winter` behält sie nun auf jede Entfernung (`UnitsView.Fig_`, `ManRig.Warm`).
+- **Planen und Verdecke:** Die Unterseite zeigte wie die Oberseite nach aussen und war von innen unsichtbar, darum sah man durch das Dach. `netz.skin(innen=True)` dreht sie um, `netz.stirn` schliesst die Enden genau am Rand. Sd.Kfz. 8 hat ein neues Verdeck mit Bügeln, Rückwand und Fenster; T-20 ein volles Sonnendach statt eines schmalen Streifens; STZ-5 und C7P ohne Spalt an der Stirnseite.
+- Prüfbilder: `NUR=winter BILD=ecke,zoom,plane` (`VOLL=1` mit aufgesessener Gruppe), Galerie `EINZEL=id,id`.
+
 ### Offen: Zugmittel als eigene Einheiten (Idee von Roy, 2.1.2027, noch nicht begonnen)
 
 - Geschütz und Zugwagen kommen zusammen und angehängt; der Wagen ist danach frei steuerbar. Ersetzt `Unit.Tow` durch das vorhandene Transportsystem (`OrderMount`, `Stow`), auch für Pferdegespanne.

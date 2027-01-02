@@ -128,7 +128,7 @@ public partial class ManRig
     static ManRig? one; public static ManRig Shared => one ??= new();
     readonly Dictionary<string, Mesh> meshes = new(); readonly Dictionary<string, System.Threading.Tasks.Task<MeshKit>> pre = new();
     /// <summary>Uniformen des Gefechts im Hintergrund vorrechnen, damit das Bild beim ersten Auftauchen nicht stockt</summary>
-    public void Warm(IEnumerable<string> kits) { var l = kits.Distinct().ToList(); foreach (int lod in new[] { 1, 2, 0 }) foreach (var kt in l) { if (lod == 2 && kt.Contains((char)35) && kt[^1] != (char)51) continue; string key = kt + "|" + lod; lock (meshes) if (meshes.ContainsKey(key) || pre.ContainsKey(key)) continue; string a = kt; int b = lod; pre[key] = queue = queue.ContinueWith(_ => BodyKit(a, b), System.Threading.CancellationToken.None, System.Threading.Tasks.TaskContinuationOptions.None, System.Threading.Tasks.TaskScheduler.Default); } }
+    public void Warm(IEnumerable<string> kits) { var l = kits.Distinct().ToList(); foreach (int lod in new[] { 1, 2, 0 }) foreach (var kt in l) { if (lod == 2 && !Outfit.Winter && kt.Contains((char)35) && kt[^1] != (char)51) continue; string key = kt + "|" + lod; lock (meshes) if (meshes.ContainsKey(key) || pre.ContainsKey(key)) continue; string a = kt; int b = lod; pre[key] = queue = queue.ContinueWith(_ => BodyKit(a, b), System.Threading.CancellationToken.None, System.Threading.Tasks.TaskContinuationOptions.None, System.Threading.Tasks.TaskScheduler.Default); } }
     System.Threading.Tasks.Task<MeshKit> queue = System.Threading.Tasks.Task.FromResult<MeshKit>(null!);
     /// <summary>alles vorgerechnet; Anzahl der Netze</summary>
     public (bool done, int n) Stand0 => (queue.IsCompleted, pre.Count);

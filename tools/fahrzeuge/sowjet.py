@@ -287,7 +287,7 @@ def _kom(id, zis30=False):
     if not zis30:
         for s in (-1, 1): [(k.box(x - .24, x + .24, min(s * .20, s * .58), max(s * .20, s * .58), .97, 1.06, LEATHER, .025), k.box(x - .24, x + .24, min(s * .08, s * .155), max(s * .08, s * .155), 1.06, 1.42, LEATHER, .025)) for x in (-.18, -.70, -1.22)]
         for x in (.06, -1.50): k.rod((x, 0, 1.05), (x, 0, 1.98), .016, None, 7); [k.rod((x, 0, 1.70), (x, s * .52, 1.98), .012, None, 6) for s in (-1, 1)]; k.rod((x, -.52, 1.98), (x, .52, 1.98), .012, None, 6)
-        k.skin([[(x, y, 1.99 + .02 * math.cos(y * 9) - .05 * abs(y)) for y in np.linspace(-.12, .12, 7)] for x in (.06, -1.50)], CANVAS_D, False, True); [k.rod((.06, s * .52, 1.98), (-1.50, s * .52, 1.98), .012, None, 6) for s in (-1, 1)]
+        pl = [[(x, y, 2.055 - .045 * (y / .56) ** 2 - .030 * math.sin((x + 1.52) / 1.60 * 3 * math.pi) ** 2 * (1 - abs(y) / .56)) for y in np.linspace(-.56, .56, 11)] for x in np.linspace(.08, -1.52, 13)]; pl = [[(r[0][0], -.565, 1.90)] + r + [(r[0][0], .565, 1.90)] for r in pl]; k.skin(pl, CANVAS_D, False, True); k.skin([[(x, y * .98, z - .015) for x, y, z in r] for r in pl], shade(CANVAS_D, .45), False, True, innen=True); [k.rod((.06, s * .52, 1.98), (-1.50, s * .52, 1.98), .012, None, 6) for s in (-1, 1)]
         f.meta['seats'] = [(x, s * .40, 1.06, 1.571 * -s) for x in (-.18, -.70, -1.22) for s in (-1, 1)]; f.meta['open'] = True; f.meta['kabine'] = True
     else:
         k.box(-1.55, .06, -.70, .70, 1.04, 1.08, WOOD, .008); t = f.turm; f.meta['turret'] = (-.42, 0, 1.08); t.lathe((0, 0, 0), Z, [(.34, 0), (.34, .06), (.24, .10), (.20, .34), (0, .34)], 26); f.meta['gun'] = (0, 0, .52); [t.hull([V(x, s * .16 + d, z) for x, z in ((-.24, .10), (.18, .10), (.10, .60), (-.12, .60)) for d in (-.02, .02)], None, .008) for s in (-1, 1)]
@@ -330,9 +330,8 @@ def su_ba20():
 def _plane(k, x0, x1, hw, zb, zh, col=CANVAS_P):
     """Plane über Spriegeln"""
     rs = []
-    for x in np.linspace(x1, x0, 9): e = .020 * math.cos((x - x1) * 8.4); rs.append([(x, y * hw, z + e * (z > zh - .5)) for y, z in ((1.0, zb), (1.0, zh - .42), (.93, zh - .18), (.50, zh - .03), (0, zh), (-.50, zh - .03), (-.93, zh - .18), (-1.0, zh - .42), (-1.0, zb))])
-    k.skin(rs, col, False); k.skin([[(x, y * .985, z - .02) for x, y, z in r] for r in rs], shade(col, .3), False)
-    for x, n in ((x0 + .01, -X), (x1 - .01, X)): k.quad((x, -hw * .98, zb), (x, hw * .98, zb), (x, hw * .93, zh - .18), (x, -hw * .93, zh - .18), n, shade(col, .8)); k.quad((x, -hw * .93, zh - .18), (x, hw * .93, zh - .18), (x, hw * .45, zh - .03), (x, -hw * .45, zh - .03), n, shade(col, .8))
+    for x in np.linspace(x1, x0, 17): e = -.022 * math.sin((x - x0) / (x1 - x0) * 4 * math.pi) ** 2; rs.append([(x, y * hw, z + e * (z > zh - .5)) for y, z in ((1.0, zb), (1.0, zh - .42), (.93, zh - .18), (.50, zh - .03), (0, zh), (-.50, zh - .03), (-.93, zh - .18), (-1.0, zh - .42), (-1.0, zb))])
+    k.skin(rs, col, False); k.skin([[(x, y * .985, z - .02) for x, y, z in r] for r in rs], shade(col, .45), False, innen=True); k.stirn(rs[0], X, shade(col, .85)); k.stirn(rs[-1], -X, shade(col, .85))
 def _pritsche(k, f, x0, x1, hw, zf, zb, col, baenke=True, n=6):
     """hölzerne Ladefläche mit klappbaren Bordwänden, Bänken und Sitzplätzen"""
     k.box(x0, x1, -hw, hw, zf - .05, zf, WOOD, .006); [k.box(x, x + .08, -hw + .02, hw - .02, zf - .13, zf - .05, shade(WOOD, .6), 0) for x in np.linspace(x0 + .2, x1 - .3, 5)]

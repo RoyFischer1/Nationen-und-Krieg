@@ -146,10 +146,17 @@ def de_sdkfz7():
     f, k = _zgkw('de_sdkfz7', 6.85, 2.35, 2.42, .50, 3.08, 1.52, (1.02, .66, .36), [.38, -.14, -.66, -1.18, -1.70, -2.22], .33, (-2.74, .58, .33), .90, .36, 3, haubz=1.76); return f
 def de_sdkfz8():
     f, k = _zgkw('de_sdkfz8', 7.35, 2.50, 2.60, .56, 3.34, 1.62, (1.05, .74, .40), [.34, -.20, -.74, -1.28, -1.82, -2.36], .37, (-2.92, .64, .37), .95, .40, 3, haubz=1.90)
-    # Verdeck aufgespannt wie auf dem Archivfoto
-    rs = []; hw = 1.13
-    for x in np.linspace(1.36, -2.35, 9): e = .03 * math.cos(x * 5.2); rs.append([(x, y, z + e * (z > 2.4)) for y, z in ((hw, 1.95), (hw, 2.40), (hw * .92, 2.62), (hw * .5, 2.73), (0, 2.76), (-hw * .5, 2.73), (-hw * .92, 2.62), (-hw, 2.40), (-hw, 1.95))])
-    k.skin(rs, CANVAS_D, False); k.skin([[(x, y * .99, z - .02) for x, y, z in r] for r in rs], shade(CANVAS_D, .3), False); [k.rod((x, s * hw, 1.40), (x, s * hw, 2.4), .02, None, 6) for x in (.7, -.2, -1.1, -2.2) for s in (-1, 1)]; return f
+    # Verdeck aufgespannt wie auf dem Archivfoto: vorn am Scheibenrahmen, über drei Bügel gespannt, hinten geschlossen, seitlich offen
+    hw = 1.13; bg = [(1.44, 2.43), (.95, 2.69), (.08, 2.73), (-.80, 2.69)]; zu = lambda zt: [(-hw, zt - .44), (-hw, zt - .27), (-hw * .975, zt - .16), (-hw * .90, zt - .075), (-hw * .62, zt - .02), (0, zt)]; voll = lambda zt: zu(zt) + [(-y, z) for y, z in zu(zt)[-2::-1]]; rs = []
+    for (xa, za), (xb, zb) in zip(bg, bg[1:]):
+        for t in np.linspace(0, 1, 7)[(0 if xa == bg[0][0] else 1):]: d = .032 * math.sin(math.pi * t) ** 2; rs.append([(xa + (xb - xa) * t, y * (1 - .010 * math.sin(math.pi * t) ** 2), z - d * (1 if abs(y) < hw * .95 else .35)) for y, z in voll(za + (zb - za) * t)])
+    k.skin(rs, CANVAS_D, False, sharp=60); k.skin([[(x, y * .985, z - .018) for x, y, z in r] for r in rs], shade(CANVAS_D, .45), False, sharp=60, innen=True)
+    for r in (rs[0], rs[-1]): k.tube(r, .014, shade(CANVAS_D, .8), 6)  # Saum vorn und hinten
+    for s in (0, -1): k.tube([r[s] for r in rs], .012, shade(CANVAS_D, .8), 6)
+    hi = rs[-1]; fuss = [(-1.02, y, 1.86) for y in np.linspace(-hw + .02, hw - .02, len(hi))]; rw = [[tuple(np.asarray(a, float) * (1 - t) + np.asarray(b, float) * t) for a, b in zip(hi, fuss)] for t in (0, .5, 1)]; k.skin(rw, shade(CANVAS_D, .9), False, sharp=60); k.skin([[(x + .015, y * .985, z) for x, y, z in r] for r in rw], shade(CANVAS_D, .45), False, sharp=60, innen=True)
+    k.quad((-.935, -.34, 2.18), (-.935, .34, 2.18), (-.895, .34, 2.42), (-.895, -.34, 2.42), -X, GLASS)
+    for x, zt in bg[1:]: k.tube([(x, -hw + .05, 1.46)] + [(x, y * .955, z - .035) for y, z in voll(zt)] + [(x, hw - .05, 1.46)], .016, None, 7)
+    return f
 def de_sdkfz2():
     """Kettenkrad: Vorderradgabel, Wanne, zwei kurze Ketten mit Schachtellaufwerk"""
     f = Fahrzeug('de_sdkfz2', DE); p = f.paint; k = f.rumpf; tc = .41; r = .29; f.rad(rad_reifen(r, .10, p, 6, .72), (1.12, 0, r), r, 0, True); halbkette(f, tc, .17, [-.02, -.36, -.70], .17, (.34, .36, .18), (-1.04, .28, .17), .10, zaehne=10)

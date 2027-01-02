@@ -118,8 +118,8 @@ class Kit:
             if b > 0:
                 for ya, yb, sg in ((y0, yb0, -1), (y1, yb1, 1)): s.quad(V(qi[i][0], Y(ya, qi[i][1]), qi[i][1]), V(qi[j][0], Y(ya, qi[j][1]), qi[j][1]), V(q[j][0], Y(yb, q[j][1]), q[j][1]), V(q[i][0], Y(yb, q[i][1]), q[i][1]), norm(o) + V(0, sg, 0), col)
         return s
-    def skin(s, rings, col=None, closed=True, smooth=True, caps=(False, False), sharp=38):
-        """Haut über Ringe gleicher Punktzahl; smooth mittelt Normalen, ausser an Knicken über 'sharp' Grad"""
+    def skin(s, rings, col=None, closed=True, smooth=True, caps=(False, False), sharp=38, innen=False):
+        """Haut über Ringe gleicher Punktzahl; smooth mittelt Normalen, ausser an Knicken über 'sharp' Grad; innen=True zeigt die Fläche nach innen (Unterseite einer Plane)"""
         col = col or s.paint; R = np.asarray(rings, float); m = R.shape[1]; ctr = R.reshape(-1, 3).mean(0); F = []; vol = 0
         for i in range(len(R) - 1):
             for j in range(m if closed else m - 1):
@@ -128,7 +128,7 @@ class Kit:
                     a, b, c = (R[k] for k in t); n = np.cross(b - a, c - a); ln = np.linalg.norm(n)
                     if ln < 1e-11: continue
                     F.append((t, n / ln, ln)); vol += n @ ((a + b + c) / 3 - ctr)
-        sg = 1 if vol > 0 else -1; key = {}
+        sg = (1 if vol > 0 else -1) * (-1 if innen else 1); key = {}
         for t, n, w in F:
             for k in t: key.setdefault(tuple(np.round(R[k], 4)), []).append((n * sg, w))
         cs = math.cos(math.radians(sharp))
@@ -157,6 +157,11 @@ class Kit:
         """Drehkörper: prof = [(Radius, Höhe längs Achse)…]"""
         c = np.asarray(c, float); a = norm(axis); u = norm(np.cross(a, V(0, 0, 1) if abs(a[2]) < .9 else V(1, 0, 0))); w = np.cross(a, u); col = col or s.paint
         R = [[c + a * h + (u * math.cos(2 * math.pi * i / n) + w * math.sin(2 * math.pi * i / n)) * max(r, 1e-6) for i in range(n)] for r, h in prof]; return s.skin(R, col, True, smooth, sharp=sharp)
+    def stirn(s, ring, n, col):
+        """schliesst das Ende einer Plane genau an ihrem Rand: Fächer über den letzten Ring, von beiden Seiten sichtbar"""
+        R = [np.asarray(p, float) for p in ring]; m = (R[0] + R[-1]) / 2; n = np.asarray(n, float)
+        for a, b in zip(R, R[1:]): s.tri(m, a, b, n, col); s.tri(m - n * .012, a - n * .012, b - n * .012, -n, shade(col, .45))
+        return s
     def rod(s, a, b, r, col=None, n=10, r2=None, cap=True):
         a = np.asarray(a, float); b = np.asarray(b, float); L = np.linalg.norm(b - a); r2 = r if r2 is None else r2; return s.lathe(a, b - a, ([(0, 0)] if cap else []) + [(r, 0), (r2, L)] + ([(0, L)] if cap else []), n, col)
     def tube(s, path, r, col=None, n=8, closed=False):

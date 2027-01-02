@@ -114,8 +114,8 @@ def pl_c7p():
     k.hull(spiegel([(1.10, .92, .94), (1.10, .92, 1.52), (.92, .88, 2.20), (.18, .88, 2.24), (.18, .92, .94)]), None, .03); W = platte_f(k, (1.10, -.90, 1.52), (1.10, .90, 1.52), (.92, 0, 2.20)); W.haft = False
     for s in (-1, 1): W.box(s * .44 - .36, s * .44 + .36, .10, .52, 0, .006, GLASS, 0); W.rahmen(s * .44 - .38, s * .44 + .38, .08, .54); S = quer(k.frame((.62, s * .91, 1.30), X * -s, Z), s); S.rahmen(-.34, .34, -.34, .80, .015, .008); S.box(-.26, .26, .32, .70, -.02, .006, GLASS, 0); S.box(-s * .22 - .05, -s * .22 + .05, .10, .13, 0, .03, STEEL); k.lampe((1.88, s * .80, 1.18), .10, None, .20, False); k.box(-2.12, .16, s * .92 - .02, s * .92 + .02, .96, 1.46, None, .008); k.box(-2.14, -2.10, s * .46 - .44, s * .46 + .44, .96, 1.46, None, .008); schaekel(k, 2.13, s * .60, .66, .042)
     rs = []
-    for x in np.linspace(.14, -2.12, 9): e = .022 * math.cos((x - .14) * 8.4); rs.append([(x, y, z + e * (z > 2)) for y, z in ((.94, 1.40), (.94, 1.98), (.86, 2.20), (.45, 2.33), (0, 2.37), (-.45, 2.33), (-.86, 2.20), (-.94, 1.98), (-.94, 1.40))])
-    k.skin(rs, CANVAS_P, False); k.quad((-2.11, -.93, 1.42), (-2.11, .93, 1.42), (-2.11, .86, 2.20), (-2.11, -.86, 2.20), -X, shade(CANVAS_P, .8)); k.skin([[(x, y * .985, z - .02) for x, y, z in r] for r in rs], shade(CANVAS_P, .3), False); k.rod((-2.2, 0, .60), (-2.40, 0, .60), .04, STEEL); f.meta['hook'] = [-2.38, .60]; return f
+    for x in np.linspace(.14, -2.12, 17): e = -.024 * math.sin((x + 2.12) / 2.26 * 4 * math.pi) ** 2; rs.append([(x, y, z + e * (z > 2)) for y, z in ((.94, 1.40), (.94, 1.98), (.86, 2.20), (.45, 2.33), (0, 2.37), (-.45, 2.33), (-.86, 2.20), (-.94, 1.98), (-.94, 1.40))])
+    k.skin(rs, CANVAS_P, False); k.stirn(rs[-1], -X, shade(CANVAS_P, .85)); k.stirn(rs[0], X, shade(CANVAS_P, .85)); k.skin([[(x, y * .985, z - .02) for x, y, z in r] for r in rs], shade(CANVAS_P, .45), False, innen=True); k.rod((-2.2, 0, .60), (-2.40, 0, .60), .04, STEEL); f.meta['hook'] = [-2.38, .60]; return f
 
 def _lkwfront(f, k, vx, r, nase, haube, cab0, hw, dach=2.18, spur=1.52):
     """Vorderbau des Polski Fiat 621: Haube, Kühler, Kotflügel, Fahrerhaus"""

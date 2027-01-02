@@ -182,6 +182,8 @@ public class MeshKit
     ArrayMesh Zweite(ArrayMesh m) { if (Sub is not { } s || s.v.Count == 0) return m; var arr = new Godot.Collections.Array(); arr.Resize((int)Mesh.ArrayType.Max); arr[(int)Mesh.ArrayType.Vertex] = s.v.ToArray(); arr[(int)Mesh.ArrayType.Normal] = s.n.ToArray(); arr[(int)Mesh.ArrayType.Color] = s.c.ToArray(); arr[(int)Mesh.ArrayType.TexUV] = s.uv.ToArray(); m.Flaeche(arr); m.SurfaceSetMaterial(m.GetSurfaceCount() - 1, SubMat); return m; }
     /// <summary>Maserung mitschreiben: UV.x läuft in m längs des Bauteils, UV.y quer; jedes Teil bekommt einen eigenen Versatz</summary>
     public bool Grain; int part; /** Werkstoff für ding.gdshader, überschreibt die Deckkraft */ public float Werk;
+    /// <summary>Holzmaserung längs der Achse für selbst gesetzte Flächen</summary>
+    public void Maserung(int from, Vector3 o, Vector3 axis) => Maser(from, o, axis);
     void Maser(int from, Vector3 o, Vector3 axis) { if (!Grain) return; axis = axis.Normalized(); var u = Math.Abs(axis.Y) < 0.9f ? axis.Cross(Vector3.Up).Normalized() : axis.Cross(Vector3.Right).Normalized(); var w = axis.Cross(u); part++; var off = new Vector2(part * 1.371f % 17, part * 0.713f % 11); for (int i = from; i < v.Count; i++) { var d = v[i] - o; uv[i] = new Vector2(d.Dot(axis), d.Dot(u) + d.Dot(w) * 0.77f) + off; } }
     public int Count => v.Count;
     /// <summary>alles ab Ecke "from" verschieben bzw. umsetzen</summary>
