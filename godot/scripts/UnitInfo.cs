@@ -17,7 +17,7 @@ public partial class UnitInfo : PanelContainer
         h.AddChild(B("‹", () => Step(-1), "vorheriger Typ")); h.AddChild(B("›", () => Step(1), "nächster Typ")); h.AddChild(B("Auswahl", () => { browse = -1; Update(); }, "zurück zur gewählten Einheit")); h.AddChild(B("Schliessen  I", Toggle)); v.AddChild(new HSeparator()); v.AddChild(sheet);
     }
     List<UnitDef> All => World.Both.SelectMany(n => Sim.Data.All.Where(d => d.Country == g.W.Army(n))).Where(d => d.Category != "log" || d.Look.Kind == "truck").OrderBy(d => d.Nation).ThenBy(d => { int i = Array.IndexOf(Cats, d.Category); return i < 0 ? 99 : i; }).ThenBy(d => d.From).ToList();
-    Unit? Unit { get { if (g.View.Hover >= 0 && g.Sel.Count == 0) return g.W.Get(g.View.Hover); return g.Selected().FirstOrDefault(); } }
+    Unit? Unit { get { if (g.View.Hover >= 0 && g.Sel.Count == 0) return g.W.Get(g.View.Hover) is { } hv && !World.IstWagen(hv) ? hv : null; return g.Selected().FirstOrDefault(u => !World.IstWagen(u)); } }
     void Step(int d) { var l = All; int i = browse >= 0 ? browse : Unit is { } u ? l.FindIndex(x => x.Id == u.Def.Id) : -1; browse = ((i + d) % l.Count + l.Count) % l.Count; Update(); }
     public void Toggle() { if (Visible) { Visible = false; return; } browse = Unit == null ? 0 : -1; Visible = true; Update(); }
     public void Select() { if (Visible) { browse = -1; Update(); } }

@@ -45,7 +45,7 @@ public partial class World
     void Stow(Unit u, Unit c)
     {
         foreach (var s in u.Men) if (Men.Able(s) && s.Wagen != c.Id) { s.Platz = FreierPlatz(c); s.Wagen = c.Id; }
-        foreach (var s in u.Men) { s.Riding = Men.Able(s); s.ClimbDur = 0; } u.Einsteigt = false; u.MountId = 0; u.Path = new(); u.Moving = false; u.V = 0; u.FollowId = 0; u.Limbered = u.Limbering = u.Pushing = false; foreach (var s in u.Men) { Men.Free(this, s); s.Moving = false; } Units.Remove(u); byId.Remove(u.Id); c.Load.Add(u); if (u.Tow is { Dead: false } alt) { /* das eigene Zugmittel wird nicht gebraucht und fährt ab */ Huelle(u, alt); u.Tow = null; InitTransport(u); }
+        foreach (var s in u.Men) { s.Riding = Men.Able(s); s.ClimbDur = 0; } u.Einsteigt = false; u.MountId = 0; u.Path = new(); u.Moving = false; u.V = 0; u.FollowId = 0; u.Limbered = u.Limbering = u.Pushing = false; foreach (var s in u.Men) { Men.Free(this, s); s.Moving = false; } Units.Remove(u); byId.Remove(u.Id); c.Load.Add(u); if (u.Tow is { Dead: false } alt) { /* das eigene Zugmittel wird nicht gebraucht und fährt ab */ Huelle(u, alt); u.Tow = null; if (!VonHand(u) || S(u.Side).Ai) InitTransport(u); }
         if (c.Side == Player) Log(u.Def.Mobility == "towed" ? $"{u.Def.Short} hängt an: {c.Def.Short}" : $"{u.Def.Short} aufgesessen: {c.Def.Short}", c.Side);
     }
     /// <summary>absitzen hinter dem Fahrzeug, bei Beschuss von vorn also gedeckt</summary>

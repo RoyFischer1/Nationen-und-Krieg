@@ -87,7 +87,7 @@ public partial class World
     {
         var u = new Unit(nextId++, def, side, x, y) { Kdr = Handelt(side), SetupLeft = Phase == "setup" ? 0 : def.Setup }; if (!Realistic) u.Weapons = u.Weapons.Where(q => !q.W.New).ToArray(); foreach (var ws in u.Weapons) { ws.Cooldown = Rng.Range(0, 2); ws.Aim = u.Heading; } Men.Init(this, u); if (def.Mobility == "foot" && def.Category != "art" && !u.Armored) u.Smoke = 2; u.Real = Realistic; if (Realistic && Men.IsCrew(u)) Men.Place(this, u); Units.Add(u); byId[u.Id] = u; InitTransport(u); return u;
     }
-    public bool Sell(int id) { var u = Get(id); if (u == null || Phase != "setup") return false; S(u.Side).Pay(u.Def.Category, -u.Def.Cost); S(u.Side).Bought--; S(u.Side).Men += u.Def.MenCost; Units.Remove(u); byId.Remove(id); return true; }
+    public bool Sell(int id) { var u = Get(id); if (u == null || Phase != "setup" || IstWagen(u)) return false; if (u.Tow?.Huelle is { } zw) WagenWeg(zw); S(u.Side).Pay(u.Def.Category, -u.Def.Cost); S(u.Side).Bought--; S(u.Side).Men += u.Def.MenCost; Units.Remove(u); byId.Remove(id); return true; }
     public void StartBattle() { if (Phase != "setup") return; Phase = "battle"; Log("Das Gefecht beginnt. " + Map.Opt.Match() + "."); foreach (var z in Map.Zones) RefreshOwner(z); }
 
     // ------------------------------------------------------------ Gebäude
@@ -143,7 +143,7 @@ public partial class World
     {
         int cols = (int)Math.Ceiling(Math.Sqrt(n)), r = i / cols, c = i % cols; double off = (c - (cols - 1) / 2.0) * 35, back = r * 35.0, l = Or(Hyp(dirX, dirY), 1), fx = dirX / l, fy = dirY / l; return (-fy * off - fx * back, fx * off - fy * back);
     }
-    static void ClearExtras(Unit u) { u.FollowId = 0; u.MountId = 0; u.Face = null; u.Files = 0; u.Queue.Clear(); }
+    static void ClearExtras(Unit u) { u.BleibtAn = false; u.FollowId = 0; u.MountId = 0; u.Face = null; u.Files = 0; u.Queue.Clear(); }
     public void OrderMove(IEnumerable<Unit> units, double x, double y)
     {
         var own = units.Where(u => !u.Dead && u.State != US.Routed).ToList(); if (own.Count == 0) return; double cx = own.Aggregate(0.0, (s, u) => s + u.X) / own.Count, cy = own.Aggregate(0.0, (s, u) => s + u.Y) / own.Count; int i = 0;
@@ -256,7 +256,7 @@ public partial class World
         for (int i = 0; i < Units.Count; i++) { var u = Units[i]; if (u.Dead) continue; UpdateMorale(u, dt); UpdateOrder(u); Move(u, dt); UpdateAim(u, dt); if (Realistic) UpdateBurn(u, dt); if (u.Armored) FireVehicle(u, dt); else { UpdateThreat(u); Men.Update(this, u, dt); Men.Fire(this, u, dt); } }
         if (Realistic) UpdateShots(dt); if (Realistic) UpdateLuft(dt);
         if (Realistic && Time - statAt >= 10) { statAt = Time; var sp = new StatPoint { T = Time }; foreach (var n in Both) { int i = (int)n; sp.Morale[i] = S(n).Morale; for (int kk = 0; kk < 2; kk++) { sp.Earned[i + 2 * kk] = S(n).Von[kk].Earned; sp.Lost[i + 2 * kk] = S(n).Von[kk].Lost; } } foreach (var u in Units) if (!u.Dead && u.Def.Category != "log") sp.Field[(int)u.Side + 2 * (Zwei ? u.Kdr : 0)] += u.Def.Cost * (u.Men.Count > 0 ? u.Men.Count(Men.Able) / (double)u.Men.Count : 1); Stats.Add(sp); }
-        collAcc += dt; bool menNow = collAcc >= 0.099; if (Realistic) { Faellig(); Ausweichen(dt); } Collide.Resolve(Units, Map, dt, Cover, menNow, collAcc, Realistic, Time); if (Realistic) Angefahren(); if (Realistic) { ApartTows(dt); UpdateAbzug(dt); } if (menNow) collAcc = 0;
+        collAcc += dt; bool menNow = collAcc >= 0.099; if (Realistic) { Faellig(); Ausweichen(dt); } Collide.Resolve(Units, Map, dt, Cover, menNow, collAcc, Realistic, Time); if (Realistic) Angefahren(); if (Realistic) { ApartTows(dt); UpdateAbzug(dt); UpdateWagen(); } if (menNow) collAcc = 0;
         if (Map.Flow is { } fl) foreach (var u in Units) { bool veh = u.Men.Count == 0 || Collide.IsVehicle(u); if (veh || u.Def.Mobility == "towed") fl.Keep(ref u.X, ref u.Y, 1.6); foreach (var s in u.Men) { if (Realistic && Steigt(s)) continue; fl.Keep(ref s.X, ref s.Y, 0.5); if (Realistic && !s.Riding) fl.RailMan(ref s.X, ref s.Y); } }
         if (Realistic) foreach (var u in Units) foreach (var s in u.Men) if (s.State == SS.Ok && !s.Riding && !s.Climbing && !s.HasFly && s.PX != 0 && (s.X != s.PX || s.Y != s.PY) && Math.Abs(s.X - s.PX) + Math.Abs(s.Y - s.PY) < 1.5 && BarrierAcross(s.PX, s.PY, s.X, s.Y, out _, out _) != null) { s.X = s.PX; s.Y = s.PY; }
         zoneTimer -= dt; if (zoneTimer <= 0) { zoneTimer = 1; Crews(); TankFear(); UpdateMoraleSides(); Refill(); }

@@ -12,7 +12,7 @@ public class Luftmuster
     public bool Jaeger => Art == LuftArt.Jagd; public bool Bomber => Art == LuftArt.Teppich; /** Länge des Bombenteppichs in m */ public double Lang => System.Math.Clamp(Bomben.Sum(b => b.n) * 14.0, 100, 165); UnitDef? def;
     /// <summary>Hülle für Kaufmenü und Abschusszählung; steht nicht in Data.All, damit die Bodentruppen nichts davon merken</summary>
     public UnitDef Def => def ??= new UnitDef { Id = Id, Name = Name, Short = Kurz, Category = "luft", Country = Land, Cost = Preis, Strength = Mann, Crew = Mann, From = Von, To = Bis, Model = Modell, Note = Note, Look = new Look { Kind = "luft" }, Speed = V, Vision = 400 };
-    public string Waffen => string.Join(", ", Bomben.Select(b => $"{b.n}× {b.kg} kg").Concat(Kanone > 0 ? new[] { "Bordkanonen" } : new[] { "MG" }));
+    public string Waffen => string.Join(", ", Bomben.Select(b => $"{b.n}× {b.kg} kg").Concat(Bomber ? new[] { "Abwehr-MG" } : Art == LuftArt.Sturz ? new[] { "Heck-MG" } : new[] { Kanone > 0 ? "Bordkanonen, MG" : "MG" }.Concat(Heck ? new[] { "Heck-MG" } : System.Array.Empty<string>())));
     static Luftmuster L(string id, string name, string kurz, Country land, string modell, LuftArt art, double preis, int von, int bis, string note) => new() { Id = id, Name = name, Kurz = kurz, Land = land, Modell = modell, Art = art, Preis = preis, Von = von, Bis = bis, Note = note, V = art == LuftArt.Jagd ? 118 : 86, Wende = art == LuftArt.Jagd ? 0.85 : 0.5, Hp = art == LuftArt.Jagd ? 62 : 85, Pause = art == LuftArt.Jagd ? 100 : 150, Anfluege = art == LuftArt.Jagd ? 2 : 1 };
     static Luftmuster B(Luftmuster m, double streu, int mann, bool heck, params (int, int)[] bomben) { m.Streu = streu; m.Mann = mann; m.Heck = heck; m.Bomben = bomben; return m; }
     static Luftmuster T(Luftmuster m, double v, double hp, double streu, int mann, params (int, int)[] bomben) { m.V = v; m.Hp = hp; m.Streu = streu; m.Mann = mann; m.Heck = true; m.Wende = 0.24; m.Pause = 240; m.Bomben = bomben; return m; }
@@ -54,7 +54,7 @@ public class Luftmuster
             T(L("us_b25", "North American B-25 Mitchell", "B-25", Country.US, "b25", LuftArt.Teppich, 215, 1939, 1942, "Stark bewaffneter mittlerer Bomber, ab Sommer 1942 über Nordafrika."), 94, 140, 6.5, 5, (225, 6)),
         };
         foreach (var m in l) if (m.Id == "su_il2") { m.Hp = 250; m.V = 92; m.Kanone = 34; m.Anfluege = 2; m.Mg = 16; } else if (m.Id == "fr_br693") { m.V = 96; m.Kanone = 20; m.Hp = 95; } else if (m.Art == LuftArt.Tief && m.Mann == 1) { m.V = 106; m.Wende = 0.68; m.MgSchaden = 8; m.Hp = 70; } else if (m.Id == "pl_karas") m.V = 78; else if (m.Id == "uk_battle") m.V = 82;
-        var cr = l.First(m => m.Id == "it_cr42"); cr.V = 96; cr.Wende = 0.85; cr.Hp = 62; cr.Pause = 125; l.First(m => m.Id == "fr_leo451").Kanone = 0; return l;
+        var cr = l.First(m => m.Id == "it_cr42"); cr.V = 104; l.First(m => m.Id == "it_ba65").V = 104; cr.Wende = 0.85; cr.Hp = 62; cr.Pause = 125; l.First(m => m.Id == "fr_leo451").Kanone = 0; return l;
     }
     public static Luftmuster? Von_(string id) => Alle.Find(m => m.Id == id);
 }

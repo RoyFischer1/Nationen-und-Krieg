@@ -589,7 +589,16 @@ Grafikfehler auf der Karte «Vor Moskau», von Roy gemeldet.
 - KI kauft Bomber ab 10 min, sucht die lohnendste von acht Richtungen und hält Abstand zu eigenen Truppen.
 - Prüfungen: `BOMBTEST=n`, `LAGETEST=1`, `FOLGTEST=1`, `ABWURF=1` in tools/simtest; Bilder `--teil=bomber`.
 
-### Offen: Zugmittel als eigene Einheiten (Idee von Roy, 2.1.2027, noch nicht begonnen)
+## 0.61: Zugwagen als eigene Einheit
+
+- Jedes gezogene Geschütz des Spielers kommt mit einem eigenen Zugwagen oder Gespann, den man anklicken und fahren kann (`Sim/Wagen.cs`). Preis und Armeelimit bleiben gleich, der Wagen zählt nicht mit. Umsetzung als Hülle über dem vorhandenen `Tow`, nicht über `OrderMount`: so bleiben Aufprotzen, Deichsel und Pferde unverändert.
+- Rechtsklick mit dem Wagen auf ein Geschütz hängt an, `U` hängt an oder ab. Fährt der Wagen, bleibt das Geschütz am Haken (`Unit.BleibtAn`); ein Marschbefehl ans Geschütz selbst holt den Wagen wie bisher und protzt am Ziel ab.
+- Verliert der Spieler das Geschütz, bleibt der Wagen stehen und kann ein Geschütz ohne Wagen übernehmen, bis zur zulässigen Last (`Tow.Kann`). Wird ein Geschütz an ein anderes Fahrzeug gehängt, bleibt sein Wagen frei zurück.
+- KI: unverändert automatisch; ein Geschütz ohne Zugmittel übernimmt neu einen herrenlosen Wagen im Umkreis von 220 m.
+- Wagen sehen nichts, besetzen keine Orte und werden von Gegnern nicht gezielt beschossen, können aber getroffen werden.
+- Flugzeuge: CR.42 und Ba.65 gleich schnell; Waffenangaben «Heck-MG» und «Abwehr-MG». Prüfung: `WAGENTEST=1`, Bilder `--teil=wagen`.
+
+### Erledigt in 0.61: Zugmittel als eigene Einheiten (ursprünglicher Plan)
 
 - Geschütz und Zugwagen kommen zusammen und angehängt; der Wagen ist danach frei steuerbar. Ersetzt `Unit.Tow` durch das vorhandene Transportsystem (`OrderMount`, `Stow`), auch für Pferdegespanne.
 - Vorschlag Claude, von Roy noch nicht entschieden: Gesamtpreis bleibt gleich, Wagen zählt nicht zum Armeelimit; ein weiter Marschbefehl ans Geschütz holt den Wagen weiterhin automatisch; nach Verlust des Geschützes bleibt der Wagen beim Spieler (`Abzug.cs` entfällt dann).
