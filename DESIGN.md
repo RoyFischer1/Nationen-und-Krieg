@@ -595,8 +595,20 @@ Grafikfehler auf der Karte «Vor Moskau», von Roy gemeldet.
 - Rechtsklick mit dem Wagen auf ein Geschütz hängt an, `U` hängt an oder ab. Fährt der Wagen, bleibt das Geschütz am Haken (`Unit.BleibtAn`); ein Marschbefehl ans Geschütz selbst holt den Wagen wie bisher und protzt am Ziel ab.
 - Verliert der Spieler das Geschütz, bleibt der Wagen stehen und kann ein Geschütz ohne Wagen übernehmen, bis zur zulässigen Last (`Tow.Kann`). Wird ein Geschütz an ein anderes Fahrzeug gehängt, bleibt sein Wagen frei zurück.
 - KI: unverändert automatisch; ein Geschütz ohne Zugmittel übernimmt neu einen herrenlosen Wagen im Umkreis von 220 m.
-- Wagen sehen nichts, besetzen keine Orte und werden von Gegnern nicht gezielt beschossen, können aber getroffen werden.
+- Wagen besetzen keine Orte. Sicht und gezielter Beschuss kamen mit 0.62 dazu (siehe unten).
 - Flugzeuge: CR.42 und Ba.65 gleich schnell; Waffenangaben «Heck-MG» und «Abwehr-MG». Prüfung: `WAGENTEST=1`, Bilder `--teil=wagen`.
+
+## 0.62: Zugwagen sehen begrenzt und sind Ziele
+
+Auf Roys Wunsch sind Zugwagen und Gespanne auf beiden Seiten gewöhnliche Einheiten.
+
+- **Sicht:** Lastwagen 220, Gespann 180 (Nennwert). Gemessen: Schützengruppe auf 60 m sicher, auf 90 m meist, auf 120 m selten, ab 150 m nicht.
+- **Aufklärung:** Wagen werden gesehen wie andere Fahrzeuge. Hängt der Wagen am Geschütz, sind beide gemeinsam sichtbar.
+- **Beschuss:** von selbst und per Rechtsklick. Infanterie und Geschütze gehen vor; ein abgestellter Wagen ist wenig wert, ein ziehender mehr (`WagenWert`). Panzerabwehr nimmt Wagen nur ohne besseres Ziel.
+- **Reaktion:** KI-Wagen fahren rund 85 m vom Schützen weg. Beim Spieler kommt höchstens alle 20 s «… wird beschossen».
+- **Haltbarkeit:** Kugel 2,2, Granate 45 von 100.
+- **Behobener Fehler aus 0.61:** Geschosse prüften den Wagen nur, wenn sein Geschütz nahe an der Flugbahn stand. Ein weggefahrener Wagen war dadurch unverwundbar (`Trace` in Ballistics.cs).
+- **Tests:** `ZIELTEST=1`, `FLUCHT=1`, `WAGENTEST=1` mit `play 1 1`; Bilder mit SelfTest `wagenziel` und `wagen`.
 
 ### Erledigt in 0.61: Zugmittel als eigene Einheiten (ursprünglicher Plan)
 

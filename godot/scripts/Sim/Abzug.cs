@@ -7,7 +7,7 @@ namespace NationenUndKrieg.Sim;
 
 /// <summary>
 /// Zugwagen, Gespanne und Begleitwagen, die kein Geschütz mehr haben: Die Fahrer warten einen Moment, wenden und fahren zum eigenen Kartenrand ab.
-/// Jeder Wagen steckt in einer Hülle (Unit), die nicht in Units steht: er zählt nicht zur Armee, ist nicht wählbar und kein Ziel, kann aber getroffen werden.
+/// Jeder Wagen steckt in einer Hülle (Unit), die nicht in Units steht: er zählt nicht zur Armee, wird aber gesehen und beschossen wie jede Einheit (siehe Wagen.cs).
 /// </summary>
 public partial class World
 {
@@ -17,8 +17,9 @@ public partial class World
 
     Unit Huelle(Unit u, Tow t)
     {
-        if (t.Huelle is { } h && !S(u.Side).Ai) { h.Zu = null; h.Tow = t; h.X = t.X; h.Y = t.Y; h.Heading = t.H; t.VonId = u.Id; t.Path = new(); t.Back = false; t.State = TS.Parked; t.StuckT = t.Slip = t.BlockT = t.Jam = 0; t.LosAt = 1e9; Abzug.Add(h); if (Phase == "battle") Log($"{h.Def.Short} ist frei: an ein anderes Geschütz hängen oder selbst fahren", h.Side); return h; }
-        if (t.Huelle is { } weg) WagenWeg(weg); var a = new Unit(++abzugNr, u.Def, u.Side, t.X, t.Y) { Kdr = u.Kdr, Heading = t.H, Tow = t }; a.Visible[0] = u.Visible[0]; a.Visible[1] = u.Visible[1]; t.VonId = u.Id; t.Path = new(); t.Back = false; t.State = TS.Leaving; t.StuckT = t.Slip = t.BlockT = t.Jam = 0; t.LosAt = Time + Rng.Range(2, 5); Abzug.Add(a); return a;
+        if (t.Huelle == null) NeuerWagen(u, t); var h = t.Huelle!; h.Zu = null; h.Tow = t; h.X = t.X; h.Y = t.Y; h.Heading = t.H; t.VonId = u.Id; t.Path = new(); t.Back = false; t.StuckT = t.Slip = t.BlockT = t.Jam = 0; Abzug.Add(h);
+        // der Spieler behält seinen Wagen, die KI zieht ihn ab, falls ihn kein Geschütz in der Nähe braucht
+        if (VonHand(u) && !S(u.Side).Ai) { t.State = TS.Parked; t.LosAt = 1e9; if (Phase == "battle") Log($"{h.Def.Short} ist frei: an ein anderes Geschütz hängen oder selbst fahren", h.Side); } else { t.State = TS.Leaving; t.LosAt = Time + Rng.Range(2, 5); } return h;
     }
     /// <summary>das Geschütz ist verloren: sein Zugmittel fährt ab, samt Begleitwagen</summary>
     void ZugFaehrtAb(Unit u) { if (!Realistic || u.Tow is not { } t) return; if (t.Dead) BegleiterFaehrtAb(u); else Huelle(u, t); u.Tow = null; }
@@ -45,11 +46,11 @@ public partial class World
         if (Abzug.Count == 0) return;
         for (int i = Abzug.Count - 1; i >= 0; i--)
         {
-            var a = Abzug[i]; var t = a.Tow!; if (t.Dead || t.X < -Hinaus + 2 || t.X > Map.Width + Hinaus - 2) { Abzug.RemoveAt(i); if (!t.Dead && t.Huelle != null) WagenWeg(a); continue; }
-            if (Time >= t.LosAt - 1.5 && t.Path.Count == 0 && a.LookAt < Time && NeuesGeschuetz(a, t)) continue; if (Time >= t.LosAt && t.Path.Count == 0) { t.Path = WegHinaus(a, t); if (t.Path.Count == 0) { t.LosAt = Time + 15; if (++t.Versuche > 12) { Abzug.RemoveAt(i); continue; } } }
+            var a = Abzug[i]; var t = a.Tow!; if (t.Dead || t.X < -Hinaus + 2 || t.X > Map.Width + Hinaus - 2) { Abzug.RemoveAt(i); if (!t.Dead) WagenWeg(a); continue; }
+            if (Time >= t.LosAt - 1.5 && t.Path.Count == 0 && a.LookAt < Time && NeuesGeschuetz(a, t)) continue; if (Time >= t.LosAt && t.Path.Count == 0) { t.Path = WegHinaus(a, t); if (t.Path.Count == 0) { t.LosAt = Time + 15; if (++t.Versuche > 12) { Abzug.RemoveAt(i); WagenWeg(a); continue; } } }
             int mob = t.Truck ? 2 : 4, terr = Map.TerrainAt(t.X, t.Y); double tempo = (t.Truck ? 7 : 3.4) * Math.Max(0.25, GameMap.Speed[mob][terr] * Map.Schnee(t.X, t.Y, 2, terr));
             DriveTow(a, t, t.Path, tempo, dt); a.X = t.X; a.Y = t.Y; a.Heading = t.H; a.V = t.V;
-            if (Time >= a.LookAt) { a.LookAt = Time + 1; foreach (var n in Both) if (n != a.Side) a.Visible[(int)n] = Units.Any(o => o.Side == n && !o.Dead && Hyp(o.X - t.X, o.Y - t.Y) < o.Def.Vision && Clear(o.X, o.Y, t.X, t.Y, -1, -1, Eye(o), 1.8)); else a.Visible[(int)n] = true; }
+            if (Time >= a.LookAt) a.LookAt = Time + 1;
         }
     }
 }

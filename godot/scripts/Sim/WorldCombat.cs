@@ -144,7 +144,7 @@ public partial class World
     // ------------------------------------------------------------ Sicht und Ziele
 
     public bool LosFree(Unit a, Unit b) => Los(a, b);
-    public bool Los(Unit a, Unit b) { long key = a.Id < b.Id ? a.Id * 100000L + b.Id : b.Id * 100000L + a.Id; if (!losCache.TryGetValue(key, out bool v)) losCache[key] = v = (Realistic ? Clear(a.X, a.Y, b.X, b.Y, UnitHouse(a), UnitHouse(b), Eye(a), Eye(b)) : Map.LineOfSight(a.X, a.Y, b.X, b.Y)) && !(Smokes.Count > 0 && SmokeBlocks(a.X, a.Y, b.X, b.Y)); return v; }
+    public bool Los(Unit a, Unit b) { long key = a.Id < b.Id ? a.Id * 10000000L + b.Id : b.Id * 10000000L + a.Id; if (!losCache.TryGetValue(key, out bool v)) losCache[key] = v = (Realistic ? Clear(a.X, a.Y, b.X, b.Y, UnitHouse(a), UnitHouse(b), Eye(a), Eye(b)) : Map.LineOfSight(a.X, a.Y, b.X, b.Y)) && !(Smokes.Count > 0 && SmokeBlocks(a.X, a.Y, b.X, b.Y)); return v; }
     /// <summary>freie Schusslinie: Gelände, Wald und in der 3D-Fassung auch Häuser (ausser dem eigenen und dem des Ziels; dicht an der Ecke zählt nicht)</summary>
     public bool Clear(double ax, double ay, double bx, double by, int ha = -1, int hb = -1, double za = 1.6, double zb = 1.3)
     {
@@ -155,7 +155,7 @@ public partial class World
         return true;
     }
     /// <summary>Augenhöhe bzw. sichtbare Höhe einer Einheit</summary>
-    double Eye(Unit u) { if (u.Armored) return u.Def.New ? Clamp(HullOf(u.Def).H2, 1.2, 2.4) : u.Def.Id.StartsWith("pl_tk") ? 1.35 : 2.0; if (UnitHouse(u) >= 0) return 1.9; if (u.Mounted && u.Def.Mobility == "horse") return 2.3; double h = 0; int n = 0; foreach (var s in u.Men) if (s.State == SS.Ok) { h = Math.Max(h, s.Prone ? 0.75 : s.Kneel ? 1.15 : 1.6); n++; } /* am Geschütz zählt die Höhe von Visier und Rohr, nicht der Kopf des gerade knienden oder liegenden Richtschützen: sonst verdecken ihm Mauerreste und Trümmer ein Ziel, über die das Rohr längst hinwegreicht */ if (Realistic && GunLaid(u) && u.Def.Mobility == "towed") h = Math.Max(h, Math.Max(1.45, u.Def.GunH + 0.2)); return n == 0 ? 1.3 : h; }
+    double Eye(Unit u) { if (IstWagen(u)) return u.Def.Mobility == "horse" ? 2.2 : 1.9; if (u.Armored) return u.Def.New ? Clamp(HullOf(u.Def).H2, 1.2, 2.4) : u.Def.Id.StartsWith("pl_tk") ? 1.35 : 2.0; if (UnitHouse(u) >= 0) return 1.9; if (u.Mounted && u.Def.Mobility == "horse") return 2.3; double h = 0; int n = 0; foreach (var s in u.Men) if (s.State == SS.Ok) { h = Math.Max(h, s.Prone ? 0.75 : s.Kneel ? 1.15 : 1.6); n++; } /* am Geschütz zählt die Höhe von Visier und Rohr, nicht der Kopf des gerade knienden oder liegenden Richtschützen: sonst verdecken ihm Mauerreste und Trümmer ein Ziel, über die das Rohr längst hinwegreicht */ if (Realistic && GunLaid(u) && u.Def.Mobility == "towed") h = Math.Max(h, Math.Max(1.45, u.Def.GunH + 0.2)); return n == 0 ? 1.3 : h; }
     readonly Dictionary<int, List<int>> houseGrid = new(); readonly List<(House, int)> onLine = new(); int[] houseSeen = Array.Empty<int>(); int houseRun;
     List<(House h, int i)> HousesOn(double ax, double ay, double bx, double by)
     {
@@ -169,12 +169,14 @@ public partial class World
     void UpdateSpotting()
     {
         foreach (var b in Buildings) { var en = Enemy(b.Side); if (!b.Seen[(int)en] && Units.Any(u => u.Side == en && Hyp(u.X - b.X, u.Y - b.Y) < 250)) b.Seen[(int)en] = true; }
-        foreach (var side in Both) foreach (var t in Units)
+        var alle = MitWagen(); foreach (var side in Both) foreach (var t in alle)
         {
             if (t.Side == side) continue; bool seen = Realistic && Time - t.NahSeen[(int)side] < 1.5, was = t.Visible[(int)side];
-            if (!seen) foreach (var o in Units) { if (o.Side != side) continue; double d = Hyp(o.X - t.X, o.Y - t.Y); if (d > o.Def.Vision * 1.4) continue; if (d <= DetectRange(o, t) && Los(o, t)) { seen = true; if (!was && Phase == "battle") Shout(o, t.Armored ? "tank" : "contact"); break; } }
+            if (!seen) foreach (var o in alle) { if (o.Side != side) continue; double d = Hyp(o.X - t.X, o.Y - t.Y); if (d > o.Def.Vision * 1.4) continue; if (d <= DetectRange(o, t) && Los(o, t)) { seen = true; if (!was && Phase == "battle" && !IstWagen(o) && !IstWagen(t)) Shout(o, t.Armored ? "tank" : "contact"); break; } }
             t.Visible[(int)side] = seen; if (seen) { t.LastSeen[(int)side] = new Pt(t.X, t.Y); t.SeenAt[(int)side] = Time; }
         }
+        // ein Zug ist ein Ganzes: wer das Geschütz sieht, sieht auch den Wagen davor
+        foreach (var h in Wagen) if (h.Zu is { Limbered: true } g) { int e = 1 - (int)h.Side; if (g.Visible[e] != h.Visible[e]) { var q = g.Visible[e] ? h : g; q.Visible[e] = true; q.LastSeen[e] = new Pt(q.X, q.Y); q.SeenAt[e] = Time; } }
     }
     double Effectiveness(Weapon w, Unit s, Unit t, double d) { if (t.Armored) return (w.Heat ? w.Ap : ApOf(w, t.Side, d) * (1 - 0.35 * d / w.Range)) >= FacingArmor(s.X, s.Y, t) ? w.Dmg / t.Def.Strength : 0; return w.He * (w.Squad ? s.Ratio : 1) + w.Supp * 0.02; }
     /// <summary>Lohnt der Schuss? Wie Effectiveness, aber Geschütze und Panzer schiessen auch auf einen Panzer, dessen Front hält, solange seine Seite nachgäbe: er dreht sich, verliert Ketten und Nerven. Eine unentdeckte Pak wartet damit, bis er näher ist</summary>
@@ -184,7 +186,7 @@ public partial class World
         return s.Def.Mobility == "towed" && !s.Visible[1 - (int)s.Side] && d > w.Range * 0.45 ? 0 : 0.3 * w.Dmg / t.Def.Strength;
     }
     /// <summary>Pak und Panzerjäger nehmen zuerst Fahrzeuge aufs Korn, ausser Infanterie steht schon vor dem Rohr</summary>
-    static double Vorrang(Unit u, Weapon w, Unit t, double d) => u.Def.Category != "at" || w.Ap < 14 || w.Squad ? 1 : Collide.IsVehicle(t) ? 12 : d < 55 ? 40 : 1;
+    static double Vorrang(Unit u, Weapon w, Unit t, double d) => u.Def.Category != "at" || w.Ap < 14 || w.Squad ? 1 : Collide.IsVehicle(t) ? 12 : IstWagen(t) ? 5 : d < 55 ? 40 : 1;
     static double FacingArmor(double sx, double sy, Unit t) => Math.Abs(AngleDiff(Math.Atan2(sy - t.Y, sx - t.X), t.Heading)) < Math.PI / 4 ? t.Def.ArmorFront : t.Def.ArmorSide;
     /// <summary>Waffen, um die es bei einem Angriffsbefehl geht: Geschütz, Bordkanone, MG der Bedienung; Gewehre gegen einen Panzer gehören nicht dazu</summary>
     static bool Hauptwaffe(Unit u, Weapon w) => Men.IsCrew(u) && !w.Squad || u.Armored && (w.Ap >= 8 || w == u.Def.Weapons[0]);
@@ -196,7 +198,7 @@ public partial class World
     public void OrderFree(IEnumerable<Unit> units) { foreach (var u in units) { u.HoldFire = false; if (u.Order is OT.Attack or OT.Fire) { u.Order = OT.None; u.Path = new(); u.AimPt = null; } } }
     void UpdateTargets()
     {
-        foreach (var u in Units) { var forced = u.Order == OT.Attack ? Get(u.OrderTarget) : null; foreach (var ws in u.Weapons) { ws.Target = -1; if (ws.W.Indirect || !Bemannt(u, ws.W)) continue; if (Realistic && forced is { Dead: false } && Hauptwaffe(u, ws.W)) { if (Befohlen(u, forced) && Hyp(forced.X - u.X, forced.Y - u.Y) <= ws.W.Range && !(ws.W.Own && !InArc(u, ws, forced.X, forced.Y)) && Los(u, forced)) { ws.Target = forced.Id; continue; } if (Men.IsCrew(u) || ws.W == u.Def.Weapons[0]) continue; } int best = -1; double bs = 0; foreach (var t in Units) { if (t.Side == u.Side || !t.Visible[(int)u.Side]) continue; double d = Hyp(t.X - u.X, t.Y - u.Y); if (d > ws.W.Range) continue; double eff = Lohnt(ws.W, u, t, d); if (Realistic && ws.W.Own && !InArc(u, ws, t.X, t.Y)) continue; if (eff <= 0 || !Los(u, t)) continue; double sc = eff / (0.3 + d / ws.W.Range); if (Realistic) sc *= Vorrang(u, ws.W, t, d); if (forced == t) sc *= 100; if (sc > bs) { bs = sc; best = t.Id; } } ws.Target = best; } }
+        var alle = MitWagen(); foreach (var u in Units) { var forced = u.Order == OT.Attack ? Get(u.OrderTarget) : null; foreach (var ws in u.Weapons) { ws.Target = -1; if (ws.W.Indirect || !Bemannt(u, ws.W)) continue; if (Realistic && forced is { Dead: false } && Hauptwaffe(u, ws.W)) { if (Befohlen(u, forced) && Hyp(forced.X - u.X, forced.Y - u.Y) <= ws.W.Range && !(ws.W.Own && !InArc(u, ws, forced.X, forced.Y)) && Los(u, forced)) { ws.Target = forced.Id; continue; } if (Men.IsCrew(u) || ws.W == u.Def.Weapons[0]) continue; } int best = -1; double bs = 0; foreach (var t in alle) { if (t.Side == u.Side || !t.Visible[(int)u.Side]) continue; double d = Hyp(t.X - u.X, t.Y - u.Y); if (d > ws.W.Range) continue; double eff = Lohnt(ws.W, u, t, d); if (IstWagen(t)) eff = WagenWert(ws.W, t, eff); if (Realistic && ws.W.Own && !InArc(u, ws, t.X, t.Y)) continue; if (eff <= 0 || !Los(u, t)) continue; double sc = eff / (0.3 + d / ws.W.Range); if (Realistic) sc *= Vorrang(u, ws.W, t, d); if (forced == t) sc *= 100; if (sc > bs) { bs = sc; best = t.Id; } } ws.Target = best; } }
     }
     void UpdateMorale(Unit u, double dt) { Moral(u, dt); u.SuppAlt = u.Supp; }
     /// <summary>Infanterie «in Deckung», wie es auch die Einheitenkarte anzeigt: die Mehrheit liegt in Graben, Haus, Trichter, hinter Mauer oder Fahrzeug, und mehr als ein Drittel der Leute steht noch</summary>
@@ -466,7 +468,7 @@ public partial class World
         if (u.Order == OT.Fire) { double d = Hyp(u.OrderX - u.X, u.OrderY - u.Y); return d <= w.Range && d >= w.MinRange ? new Pt(u.OrderX, u.OrderY) : null; } if (u.HoldFire && u.Order != OT.Attack) return null; Unit? best = null; double bs = 0;
         // Angriffsbefehl: nur das befohlene Ziel, auch an der zuletzt gesehenen Stelle
         if (Realistic && u.Order == OT.Attack && Get(u.OrderTarget) is { Dead: false } bz) { var q = bz.Visible[(int)u.Side] ? new Pt(bz.X, bz.Y) : Befohlen(u, bz) ? bz.LastSeen[(int)u.Side] : null; if (q == null) return null; double d = Hyp(q.X - u.X, q.Y - u.Y); return d <= w.Range && d >= w.MinRange ? q : null; }
-        foreach (var t in Units) { if (t.Side == u.Side || !t.Visible[(int)u.Side]) continue; double d = Hyp(t.X - u.X, t.Y - u.Y); if (d > w.Range || d < w.MinRange) continue; double sc = t.Armored ? 0.2 : 1; if (!t.Moving) sc *= 1.5; if (u.Order == OT.Attack && u.OrderTarget == t.Id) sc *= 100; sc /= 0.5 + d / w.Range; if (sc > bs) { bs = sc; best = t; } }
+        foreach (var t in MitWagen()) { if (t.Side == u.Side || t.Dead || !t.Visible[(int)u.Side]) continue; double d = Hyp(t.X - u.X, t.Y - u.Y); if (d > w.Range || d < w.MinRange) continue; double sc = t.Armored ? 0.2 : IstWagen(t) ? 0.5 : 1; if (!t.Moving) sc *= 1.5; if (u.Order == OT.Attack && u.OrderTarget == t.Id) sc *= 100; sc /= 0.5 + d / w.Range; if (sc > bs) { bs = sc; best = t; } }
         return best != null ? new Pt(best.X, best.Y) : null;
     }
     public void ShootDirect(Unit u, WeaponState ws, Unit t, double ox, double oy, double share, bool moving)
@@ -481,6 +483,7 @@ public partial class World
             if (big && t.Strength > 0.01 && Time >= t.ImmobUntil && Rng.Next() < (through ? 0.22 : 0.07)) { t.ImmobUntil = Time + Rng.Range(40, 75); t.Path = new(); if (t.Side == Player) Log($"{t.Def.Short}: {(t.Def.Mobility == "track" ? "Kette getroffen" : "Fahrwerk beschädigt")}, Reparatur läuft.", t.Side); }
             if (!big && t.Unbuttoned && !t.CmdrLost && Rng.Next() < 0.05) { t.CmdrLost = true; t.Unbuttoned = false; if (t.Side == Player) Log($"{t.Def.Short}: Kommandant ausgefallen.", t.Side); } if (t.Strength <= 0.01 && !t.Dead) u.Kills++; return;
         }
+        if (IstWagen(t)) { if (Rng.Next() < acc * 1.5) HurtTow(t, big ? 60 : 18); return; } // Flammen und geworfene Ladungen
         var r = Men.ShootSoft(this, ox, oy, u.Side, t, w, acc, share); AddFx(new Fx { Kind = "tracer", X0 = ox, Y0 = oy, X1 = r.x + Rng.Range(-2, 2), Y1 = r.y + Rng.Range(-2, 2), T0 = Time, Dur = big ? 0.25 : 0.12, R = big ? 2 : 1, Hit = r.hit, Side = u.Side, UnitId = u.Id });
         if (w.Aoe > 0) AddFx(new Fx { Kind = "boom", X0 = r.x, Y0 = r.y, X1 = r.x, Y1 = r.y, T0 = Time, Dur = 0.4, R = w.Aoe, Hit = true, Side = u.Side }); if (w.Aoe >= 10) { AddCrater(r.x, r.y, 0.8 + w.Aoe * 0.08, Time); AddSmoke(r.x, r.y, "dust", w.Aoe * 0.4); DamageHouses(r.x, r.y, w.Aoe); } else if (big && !w.Squad) DamageHouses(r.x, r.y, Math.Max(w.Aoe, 5)); if (t.Strength <= 0 && !t.Dead) u.Kills++;
     }

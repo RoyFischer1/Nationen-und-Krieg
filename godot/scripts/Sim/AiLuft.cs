@@ -19,7 +19,7 @@ public partial class Ai
         }
         foreach (var f in mein)
         {
-            if (f.M.Jaeger || w.EinsatzNein(f) != null) continue; double best = f.M.Bomber ? 95 : 40, kurs = 0; Pt? z = null; Unit? fest = null; var sicht = w.Units.Where(e => e.Side == En && !e.Dead && e.Lorry == null && e.Visible[(int)Side]).ToList();
+            if (f.M.Jaeger || w.EinsatzNein(f) != null) continue; double best = f.M.Bomber ? 95 : 40, kurs = 0; Pt? z = null; Unit? fest = null; var sicht = w.Units.Concat(w.Wagen).Where(e => e.Side == En && !e.Dead && e.Lorry == null && e.Visible[(int)Side]).ToList();
             foreach (var e in sicht)
             {
                 if (f.M.Bomber)
