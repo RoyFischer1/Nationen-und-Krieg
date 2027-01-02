@@ -81,7 +81,7 @@ public partial class BuyRow : Control
     readonly UnitDef d; public int Have, Queue; public Schauplatz Ort; public BuyRow(UnitDef def) { d = def; }
     static string Facts(UnitDef d)
     {
-        if (Luftmuster.Von_(d.Id) is { } m) return m.Jaeger ? $"{m.V * 3.6:0} km/h  ·  fängt Flugzeuge ab" : $"{m.V * 3.6:0} km/h  ·  alle {m.Pause / 60:0.#} Min. ein Einsatz".Replace(".", ",").Replace("Min,", "Min.");
+        if (Luftmuster.Von_(d.Id) is { } m) return m.Bomber ? $"Teppich {m.Lang:0} m  ·  alle {m.Pause / 60:0.#} Min.".Replace(".", ",").Replace("Min,", "Min.") : m.Jaeger ? $"{m.V * 3.6:0} km/h  ·  fängt Flugzeuge ab" : $"{m.V * 3.6:0} km/h  ·  alle {m.Pause / 60:0.#} Min. ein Einsatz".Replace(".", ",").Replace("Min,", "Min.");
         if (d.Category == "trans") return string.Join("  ·  ", new[] { d.Seats > 0 ? $"{d.Seats} Plätze" : "", d.Hitch > 0 ? $"zieht {d.Hitch:0.#} t".Replace(".", ",") : "", d.Armored && d.ArmorFront > 2 ? $"{d.ArmorFront:0} mm" : "" }.Where(s => s != "")); var w = d.Weapons.Where(q => q.Range > 30).DefaultIfEmpty(d.Weapons[0]).OrderByDescending(q => q.Ap >= 20 ? 1000 + q.Ap : q.Squad ? 0 : q.Range).First();
         return d.Armored ? $"Panzer {d.ArmorFront:0}/{d.ArmorSide:0} mm  ·  " + (w.Ap >= 15 ? $"durchschlägt {w.Ap:0} mm" : "nur MG") : w.Indirect ? $"Reichweite {w.Range:0} m  ·  Splitter {w.Aoe:0} m" : w.Ap >= 20 && d.Category != "inf" ? $"durchschlägt {w.Ap:0} mm  ·  {w.Range:0} m" : d.Charges > 0 ? $"{d.Charges} geballte Ladung{(d.Charges > 1 ? "en" : "")}  ·  {w.Range:0} m" : $"Reichweite {w.Range:0} m";
     }

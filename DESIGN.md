@@ -580,6 +580,15 @@ Grafikfehler auf der Karte «Vor Moskau», von Roy gemeldet.
 - Stichprobe (8 KI-Gefechte je mit und ohne Flugzeuge, gleiche Karten): gleiche Sieger in 6 von 8 Fällen, in 2 Fällen ging das Gefecht mit Flugzeugen über die volle Zeit statt vorzeitig verloren. Ein Erdkämpfer bringt je Einsatz auf ein gutes Ziel rund 20 bis 35 Punkte.
 - Nebenbei behoben: Zielmarken (Feuerauftrag, Bauplatz, Stützpunkt, Aufstellungskreis) wurden nach dem Zeichnen gesetzt und erschienen nie; Absturz des Bildaufbaus, wenn ein Munitionsschütze seinen Posten verlor.
 
+## 0.60: schwere Bomber, CR.42, Ziele verfolgen
+
+- Jede Armee hat in jedem Jahr einen Jäger, ein Schlachtflugzeug und einen Bomber (`LuftArt.Teppich`): He 111, SM.79, Łoś (1939), Wellington (Polen ab 1940, Grossbritannien), LeO 451, SB-2 (bis 1940), Il-4 (ab 1941), B-25. Die B-25 steht auch vor 1941 bereit, obwohl sie da noch nicht im Dienst war.
+- Teppich (`World.Teppich`): gerader Anflug in 620 m Höhe auf einer Linie von der eigenen Seite her, Bomben in gleichen Abständen, 100 bis 165 m lang. Richtung mit der Maus ziehen. Vom Befehl bis zum ersten Abwurf 10 bis 12 s, letzter Einschlag nach 22 bis 24 s, danach 4 min Pause.
+- Schlachtflieger, Stukas und Jäger verfolgen eine angeklickte feindliche Einheit mit Vorhalt, solange sie gesehen wird (`World.Nachfuehren`). Gegen einen fahrenden Panzer sinkt der Abstand des nächsten Einschlags von rund 50 auf 6 bis 9 m.
+- Italien ab 1941 zusätzlich Fiat CR.42 AS. Preise: Ba.65 70, Hurricane B 95, P-40 B 105, CR.42 80.
+- KI kauft Bomber ab 10 min, sucht die lohnendste von acht Richtungen und hält Abstand zu eigenen Truppen.
+- Prüfungen: `BOMBTEST=n`, `LAGETEST=1`, `FOLGTEST=1`, `ABWURF=1` in tools/simtest; Bilder `--teil=bomber`.
+
 ### Offen: Zugmittel als eigene Einheiten (Idee von Roy, 2.1.2027, noch nicht begonnen)
 
 - Geschütz und Zugwagen kommen zusammen und angehängt; der Wagen ist danach frei steuerbar. Ersetzt `Unit.Tow` durch das vorhandene Transportsystem (`OrderMount`, `Stow`), auch für Pferdegespanne.

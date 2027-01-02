@@ -60,6 +60,7 @@ public partial class Game : Node3D
             if (Mode == Mode.Build) { var s = World.Buildable[BuildKind]; var hq = W.Hq(W.Player ?? Nation.DE); View.MarkAt(p.X, p.Z, (float)s.W / 2, 4, W.CannotPlace(W.Player ?? Nation.DE, BuildKind, p.X, p.Z) == null ? new Color(0.4f, 1, 0.4f, 0.9f) : new Color(1, 0.25f, 0.2f, 0.9f), MathF.Atan2(p.Z - (float)hq.Y, p.X - (float)hq.X) + 1.571f, (float)s.H / 2); }
             if (Mode == Mode.Base) { var z = ZoneAt(p); View.MarkAt(p.X, p.Z, 4, 0, z != null && W.CannotPlaceBase(W.Player ?? Nation.DE, z, p.X, p.Z) == null ? new Color(0.4f, 1, 0.4f, 0.9f) : new Color(1, 0.25f, 0.2f, 0.9f)); }
         }
+        if (W.Player is Nation ich) foreach (var f in W.Flieger) if (f.Side == ich && f.Kdr == 0 && f.Ziel is { } z && f.Gegner == null && f.Phase < 2 && f.Z is LZ.Anflug or LZ.Angriff && f.Ziel != null && f.Side == ich && f.Phase < 2) for (int i = 0; i < 20; i++) { float w = Mathf.Tau * i / 20, rr = f.Folgt != null ? 6 : 8; View.MarkAt((float)f.Ziel.X + MathF.Cos(w) * rr, (float)f.Ziel.Y + MathF.Sin(w) * rr, 0.4f, 2, f.Folgt != null ? new Color(1, 0.28f, 0.18f, 0.8f) : new Color(1, 0.55f, 0.15f, 0.8f)); }
         Range.Show(rg.OrderByDescending(q => RangeView.Main(q.Item1)?.Range ?? 0).ToList());
         if (W.Phase == "setup" && W.Player is Nation me) { var h = W.Hq(me); for (int i = 0; i < 120; i++) { float a = Mathf.Tau * i / 120, x = (float)h.X + MathF.Cos(a) * 180, z = (float)h.Y + MathF.Sin(a) * 180; if (x > 2 && z > 2 && x < W.Map.Width && z < W.Map.Height) View.MarkAt(x, z, 1.3f, 2, new Color(0.5f, 0.85f, 1, 0.6f)); } }
         if (Mode == Mode.Base) foreach (var z in W.Map.Zones) if (z.Base == null || z.Base.Side == W.Player && z.Base.Built < 1) for (int i = 0; i < 70; i++) { float a = Mathf.Tau * i / 70; View.MarkAt((float)(z.X + Math.Cos(a) * z.R * 0.9), (float)(z.Y + Math.Sin(a) * z.R * 0.9), 1.1f, 2, new Color(0.5f, 1, 0.5f, 0.7f)); }
@@ -74,6 +75,7 @@ public partial class Game : Node3D
             if (b.ButtonIndex == MouseButton.Left)
             {
                 if (b.Pressed) { boxFrom = m; lWorld = Pick(m); return; } if (boxFrom is not Vector2 f) return; boxFrom = null; var bx = Box; Box = null; var p = Pick(m);
+                if (Mode == Mode.Luft && LuftWahl is { M.Bomber: true } bo) { if (lWorld is Vector3 z0) { if (W.EinsatzNein(bo) is { } nein) Ui.Say($"{bo.M.Kurz}: {nein}"); else W.OrderEinsatz(bo, z0.X, z0.Z, null, p is Vector3 z1 && z1.DistanceTo(z0) > 8 ? Math.Atan2(z1.Z - z0.Z, z1.X - z0.X) : null); } Mode = Mode.None; LuftWahl = null; lWorld = null; Snd.Click(); return; }
                 if (Mode == Mode.Trench) { if (lWorld is Vector3 a && p is Vector3 q) W.OrderTrench(Selected(), a.X, a.Z, q.X, q.Z); Mode = Mode.None; lWorld = null; return; } if (Mode == Mode.System) { if (lWorld is Vector3 a2 && p is Vector3 q2) { if (W.OrderTrenchSystem(Orderable(), a2.X, a2.Z, q2.X, q2.Z)) Ui.Say("Grabensystem abgesteckt"); else Ui.Say("Linie länger ziehen, mindestens 8 m auf freiem Boden"); } Mode = Mode.None; lWorld = null; return; } lWorld = null; if (Mode != Mode.None && p is Vector3 w) { ModeClick(w, shift); return; }
                 if (bx is Rect2 r) { if (!shift && !ctrl) Sel.Clear(); foreach (var u in W.Units) if (Own(u) && View.Visible_(u) && InRect(u, r)) Sel.Add(u.Id); return; }
                 var hit = UnitAt(m, Own); bool dbl = Time.GetTicksMsec() - lastClick < 330; lastClick = Time.GetTicksMsec(); if (hit == null) { if (!shift && !ctrl) Sel.Clear(); return; } if (dbl) { var full = GetViewport().GetVisibleRect(); foreach (var u in W.Units) if (Own(u) && u.Side == hit.Side && u.Def.Id == hit.Def.Id && InRect(u, full)) Sel.Add(u.Id); return; } if (!shift && !ctrl) Sel.Clear(); if ((shift || ctrl) && Sel.Contains(hit.Id)) Sel.Remove(hit.Id); else Sel.Add(hit.Id); Snd.Click();
@@ -84,7 +86,7 @@ public partial class Game : Node3D
                 if (f.DistanceTo(m) > 9 && a.DistanceTo(q) > 4) { W.OrderFormation(l, a.X, a.Z, q.X, q.Z, shift); return; } bool dbl = Time.GetTicksMsec() - lastR < 380; lastR = Time.GetTicksMsec(); Command(l, m, q, shift, dbl);
             }
         }
-        if (e is InputEventMouseMotion mm && boxFrom is Vector2 s && Mode != Mode.Trench && Mode != Mode.System && s.DistanceTo(mm.Position) > 6) Box = new Rect2(s, mm.Position - s).Abs();
+        if (e is InputEventMouseMotion mm && boxFrom is Vector2 s && Mode != Mode.Trench && Mode != Mode.System && Mode != Mode.Luft && s.DistanceTo(mm.Position) > 6) Box = new Rect2(s, mm.Position - s).Abs();
         if (e is InputEventKey { Pressed: true, Echo: false } k) KeyDown(k);
     }
     bool InRect(Unit u, Rect2 r) { bool T(double x, double y) { var p = new Vector3((float)x, G.H((float)x, (float)y) + 0.8f, (float)y); return !Cam.IsPositionBehind(p) && r.HasPoint(Cam.UnprojectPosition(p)); } return T(u.X, u.Y) || u.Men.Any(s => s.State == SS.Ok && T(s.X, s.Y)); }
@@ -92,7 +94,7 @@ public partial class Game : Node3D
     List<Unit> Orderable() => Selected().Where(u => u.Side == W.Player && u.Kdr == 0 || W.Player == null && !IsAuto(u.Side)).ToList();
     void ModeClick(Vector3 p, bool keep)
     {
-        if (Mode == Mode.Luft) { if (LuftWahl is { } lw) { var nein = W.EinsatzNein(lw); if (nein != null) Ui.Say($"{lw.M.Kurz}: {nein}"); else W.OrderEinsatz(lw, p.X, p.Z); } Mode = Mode.None; LuftWahl = null; Snd.Click(); return; }
+        if (Mode == Mode.Luft) { if (LuftWahl is { } lw) { var nein = W.EinsatzNein(lw); if (nein != null) Ui.Say($"{lw.M.Kurz}: {nein}"); else { var m = GetViewport().GetMousePosition(); W.OrderEinsatz(lw, p.X, p.Z, UnitAt(m, u => u.Side != lw.Side && View.Visible_(u))); } } Mode = Mode.None; LuftWahl = null; Snd.Click(); return; }
         var l = Orderable(); bool ok = true; if (Mode == Mode.Fire) W.OrderFire(l, p.X, p.Z); if (Mode == Mode.Base) { var z = ZoneAt(p); var why = z == null ? "nur innerhalb eines Orts" : W.CannotPlaceBase(l.FirstOrDefault()?.Side ?? Nation.DE, z, p.X, p.Z); ok = z != null && W.OrderBuildBase(l, z, new Pt(p.X, p.Z)); if (!ok) Ui.Say(why ?? "hier nicht möglich"); }
         if (Mode == Mode.Build) { ok = W.OrderBuilding(l, BuildKind, p.X, p.Z); if (!ok) Ui.Say(W.CannotPlace(l.FirstOrDefault()?.Side ?? Nation.DE, BuildKind, p.X, p.Z) ?? "braucht Pioniere"); } if (ok && !keep) Mode = Mode.None; Snd.Click();
     }
@@ -117,8 +119,18 @@ public partial class Game : Node3D
     public void LuftWahlen(Flieger f) { if (Mode == Mode.Luft && LuftWahl == f) { Mode = Mode.None; LuftWahl = null; return; } if (W.EinsatzNein(f) is { } nein) { Ui.Say($"{f.M.Kurz}: {nein}"); return; } Mode = Mode.Luft; LuftWahl = f; }
     /// <summary>Kamera fliegt mit, bis man sie verschiebt oder noch einmal klickt</summary>
     public void Mitflug(Flieger f) { if (Cam.Frei != null) { Cam.Frei = null; return; } Follow = Direct = false; Cam.WantDist = Math.Min(Cam.WantDist, 32); Cam.Frei = () => f.Oben && W.Flieger.Contains(f) ? LuftBild.Ort(f, W.Phase == "battle" ? (float)(acc / Tick) : 1) : null; }
-    /// <summary>Zielkreis und Anflugpfeil am Boden</summary>
-    void LuftMarke(Vector3 p, Flieger f) { var c = new Color(1, 0.55f, 0.15f, 0.95f); float rr = f.M.Art == LuftArt.Sturz ? 16 : f.M.Jaeger ? 10 : 20; for (int i = 0; i < 56; i++) { float w = Mathf.Tau * i / 56; View.MarkAt(p.X + MathF.Cos(w) * rr, p.Z + MathF.Sin(w) * rr, 0.55f, 2, c); } View.MarkAt(p.X, p.Z, 1.2f, 2, c); float s = W.Hq(f.Side).X < W.Map.Width / 2 ? -1 : 1; for (int i = 0; i < 9; i++) View.MarkAt(p.X + s * (rr + 5 + i * 7), p.Z, 1.5f - i * 0.1f, 2, new Color(c, 0.9f - i * 0.085f)); }
+    /// <summary>Zielmarke am Boden: Kreis mit Anflugpfeil, beim Bomber der ganze Teppich in gezogener Richtung; eine feindliche Einheit unter der Maus wird umringt und verfolgt</summary>
+    void LuftMarke(Vector3 p, Flieger f)
+    {
+        var c = new Color(1, 0.55f, 0.15f, 0.95f); float vorn = W.Hq(f.Side).X < W.Map.Width / 2 ? 0 : Mathf.Pi; void Punkt(float x, float z, float s, float al = 1) { if (x > 1 && z > 1 && x < W.Map.Width - 1 && z < W.Map.Height - 1) View.MarkAt(x, z, s, 2, new Color(c, 0.95f * al)); }
+        if (f.M.Bomber)
+        {
+            var m = lWorld ?? p; float k = lWorld is Vector3 a && a.DistanceTo(p) > 8 ? MathF.Atan2(p.Z - a.Z, p.X - a.X) : vorn; if (MathF.Cos(k - vorn) < 0) k += Mathf.Pi; var d = new Vector2(MathF.Cos(k), MathF.Sin(k)); var q = new Vector2(-d.Y, d.X); float L = (float)f.M.Lang / 2 + 8, B = 20; void Lage(float u, float v, float s, float al = 1) => Punkt(m.X + d.X * u + q.X * v, m.Z + d.Y * u + q.Y * v, s, al);
+            for (float u = -L; u <= L; u += 3.2f) { Lage(u, -B, 0.55f); Lage(u, B, 0.55f); } for (float v = -B; v <= B; v += 3.2f) { Lage(-L, v, 0.55f); Lage(L, v, 0.55f); } int n = f.M.Bomben.Sum(b => b.n); for (int i = 0; i < n; i++) Lage(-(L - 8) + 2 * (L - 8) * i / (n - 1), 0, 1.3f, 0.75f); for (int i = 0; i < 9; i++) Lage(-L - 7 - i * 8, 0, 1.7f - i * 0.12f, 1 - i * 0.09f); return;
+        }
+        if (UnitAt(GetViewport().GetMousePosition(), u => u.Side != f.Side && View.Visible_(u)) is { } ziel) { p = new Vector3((float)ziel.X, 0, (float)ziel.Y); c = new Color(1, 0.28f, 0.18f, 0.95f); }
+        float rr = f.M.Art == LuftArt.Sturz ? 16 : f.M.Jaeger ? 10 : 20; for (int i = 0; i < 56; i++) { float w = Mathf.Tau * i / 56; Punkt(p.X + MathF.Cos(w) * rr, p.Z + MathF.Sin(w) * rr, 0.55f); } Punkt(p.X, p.Z, 1.2f); for (int i = 0; i < 9; i++) Punkt(p.X - MathF.Cos(vorn) * (rr + 5 + i * 7), p.Z, 1.5f - i * 0.1f, 0.95f - i * 0.09f);
+    }
     static readonly double[] Speeds = { 0.5, 1, 2, 4, 8, 16 }; public void Faster(int d) { int i = Array.IndexOf(Speeds, Speed); Speed = Speeds[Math.Clamp(i + d, 0, Speeds.Length - 1)]; }
     public void Center() { var l = Selected(); if (l.Count == 0) return; Cam.Pivot = new Vector3((float)l.Average(u => u.X), 0, (float)l.Average(u => u.Y)); }
     void Group(int n, bool set, bool add) { var g = groups[n]; if (set) { foreach (var q in groups) if (q != g) q.ExceptWith(Sel); g.Clear(); g.UnionWith(Sel); foreach (var u in W.Units) { if (u.Group == n) u.Group = 0; if (g.Contains(u.Id)) u.Group = n; } return; } if (g.Count == 0) return; if (!add) Sel.Clear(); foreach (int id in g) if (W.Get(id) != null) Sel.Add(id); if (lastGroup == n && Time.GetTicksMsec() - lastGroupT < 400) Center(); lastGroup = n; lastGroupT = Time.GetTicksMsec(); }

@@ -11,7 +11,7 @@ public enum LZ { Boden, Alarm, Anflug, Angriff, Abflug, Absturz }
 public class Flieger
 {
     public int Id, Kdr, Bomben, Anflug, Phase; public Luftmuster M = null!; public Nation Side; public LZ Z = LZ.Boden; /** ab wann einsatzbereit; Beginn der laufenden Wartezeit */ public double Bereit, Wartet; public double X, Y, H0, H, Nick, Roll, V, Hp, PX, PY, PH0, PH, PNick, PRoll; public Pt? Ziel; public Unit Huelle = null!;
-    /** Jäger: steigt bei Alarm selbst auf; jagt gerade dieses Flugzeug */ public bool Abfangen = true; public Flieger? Gegner; public double T0, Feuer, Abwurf, Beschuss = -99, Brennt, Drall, MgBis, Zuletzt; public int Abschuesse, Einsaetze; public readonly Random R = new(); public double Ax, Ay; public bool Sirene, Abgebrochen;
+    /** Jäger: steigt bei Alarm selbst auf; jagt gerade dieses Flugzeug */ public bool Abfangen = true; public Flieger? Gegner; public double T0, Feuer, Abwurf, Beschuss = -99, Brennt, Drall, MgBis, Zuletzt; public int Abschuesse, Einsaetze; public readonly Random R = new(); public double Ax, Ay, /** Bomber: Richtung des Teppichs */ Kurs; /** verfolgte Einheit: das Ziel wandert mit, solange sie gesehen wird */ public Unit? Folgt;  public bool Sirene, Abgebrochen;
     public bool Oben => Z is LZ.Anflug or LZ.Angriff or LZ.Abflug or LZ.Absturz;
 }
 
@@ -48,10 +48,26 @@ public partial class World
     {
         var p = Platz(f, y, weit); f.X = f.PX = p.X; f.Y = f.PY = p.Y; f.H0 = f.PH0 = GH(Clamp(p.X, 0, Map.Width), Clamp(p.Y, 0, Map.Height)) + hoch; f.H = f.PH = p.X < 0 ? 0 : Math.PI; f.Nick = f.PNick = f.Roll = f.PRoll = 0; f.V = f.M.V; f.Z = LZ.Anflug; f.T0 = Time; f.Phase = 0; f.Anflug = 0; f.Abgebrochen = f.Sirene = false; f.Feuer = 0; f.Brennt = 0; f.Bomben = f.M.Bomben.Sum(b => b.n); f.Einsaetze++; f.Huelle.X = f.X; f.Huelle.Y = f.Y;
     }
-    /// <summary>Angriff auf einen Punkt; Jäger greifen dort mit Bordwaffen an</summary>
-    public bool OrderEinsatz(Flieger f, double x, double y)
+    /// <summary>Angriff auf einen Punkt oder eine Einheit, die das Flugzeug verfolgt, solange sie gesehen wird. Bomber legen ihren Teppich längs der Richtung; Jäger greifen mit Bordwaffen an</summary>
+    public bool OrderEinsatz(Flieger f, double x, double y, Unit? ziel = null, double? richtung = null)
     {
-        if (EinsatzNein(f) != null) return false; f.Ziel = new Pt(Clamp(x, 5, Map.Width - 5), Clamp(y, 5, Map.Height - 5)); f.Gegner = null; double hoch = f.M.Art == LuftArt.Sturz ? 560 : 210; Start(f, f.Ziel.Y + f.R.Next(-220, 221), hoch, Draussen); if (f.Side == Player && f.Kdr == 0) Log($"{f.M.Kurz} im Anflug", f.Side); else if (Player is Nation me && f.Side != me) Log($"Feindliches Flugzeug gemeldet: {f.M.Name}", me); return true;
+        if (EinsatzNein(f) != null) return false; f.Ziel = new Pt(Clamp(x, 5, Map.Width - 5), Clamp(y, 5, Map.Height - 5)); f.Gegner = null; f.Folgt = f.M.Bomber ? null : ziel;
+        if (f.M.Bomber)
+        {
+            // gerader Anflug auf der Linie des Teppichs, immer von der eigenen Seite her
+            double vorn = Platz(f, 0, 0).X <= 0 ? 0 : Math.PI, k = richtung ?? vorn; if (Math.Cos(AngleDiff(k, vorn)) < 0) k += Math.PI; f.Kurs = k; double c = Math.Cos(k), s = Math.Sin(k), rand = 1e9; if (Math.Abs(c) > 0.01) rand = Math.Min(rand, c > 0 ? f.Ziel.X / c : (f.Ziel.X - Map.Width) / c); if (Math.Abs(s) > 0.01) rand = Math.Min(rand, s > 0 ? f.Ziel.Y / s : (f.Ziel.Y - Map.Height) / s);
+            Start(f, f.Ziel.Y, Flughoehe, Draussen); double weg = Math.Max(rand + 900, f.M.V * Math.Sqrt(2 * Flughoehe / 9.81) + f.M.Lang / 2 + 950); f.X = f.PX = f.Ziel.X - c * weg; f.Y = f.PY = f.Ziel.Y - s * weg; f.H = f.PH = k; f.H0 = f.PH0 = GH(f.Ziel.X, f.Ziel.Y) + Flughoehe; f.Ax = Rng.Gauss() * 11; f.Ay = Rng.Gauss() * 6;
+        }
+        else Start(f, f.Ziel.Y + f.R.Next(-220, 221), f.M.Art == LuftArt.Sturz ? 560 : 210, Draussen);
+        if (f.Side == Player && f.Kdr == 0) Log(f.Folgt != null ? $"{f.M.Kurz} verfolgt {f.Folgt.Def.Short}" : $"{f.M.Kurz} im Anflug", f.Side); else if (Player is Nation me && f.Side != me) Log($"Feindliches Flugzeug gemeldet: {f.M.Name}", me); return true;
+    }
+    const double Flughoehe = 620;
+    /// <summary>Zielpunkt nachführen: dorthin, wo die gesehene Einheit beim Einschlag sein dürfte</summary>
+    void Nachfuehren(Flieger f)
+    {
+        if (f.Folgt is not { } u || f.Ziel == null || f.Phase > 1 || f.Z is not (LZ.Anflug or LZ.Angriff)) return; if (u.Dead || u.MountId > 0) { f.Folgt = null; return; } if (!u.Visible[(int)f.Side]) return;
+        double d = Hyp(u.X - f.X, u.Y - f.Y); if (f.Phase == 1 && d < (f.M.Art == LuftArt.Sturz ? 110 : 330)) { f.Folgt = null; return; } double eta = Math.Min(14, d / Math.Max(60, f.V) + (f.M.Art == LuftArt.Sturz ? 3 : 1)), v = u.V * (u.Reverse ? -1 : 1), vx = Math.Cos(u.Heading) * v * eta, vy = Math.Sin(u.Heading) * v * eta; if (u.Path.Count > 0) { double g = Hyp(u.Path[^1].X - u.X, u.Path[^1].Y - u.Y), L = Hyp(vx, vy); if (L > g && L > 0) { vx *= g / L; vy *= g / L; } }
+        f.Ziel = new Pt(Clamp(u.X + vx, 5, Map.Width - 5), Clamp(u.Y + vy, 5, Map.Height - 5)); if (f.M.Art == LuftArt.Tief && f.Phase == 1) { f.Ax = f.Ziel.X + Math.Cos(f.Id * 2.4) * 5; f.Ay = f.Ziel.Y + Math.Sin(f.Id * 2.4) * 5; }
     }
     /// <summary>Alarmstart: bereite Jäger steigen gegen jedes feindliche Flugzeug auf, höchstens zwei gegen einen Bomber</summary>
     void Alarm()
@@ -72,7 +88,7 @@ public partial class World
             f.PX = f.X; f.PY = f.Y; f.PH0 = f.H0; f.PH = f.H; f.PNick = f.Nick; f.PRoll = f.Roll;
             if (f.Z == LZ.Alarm && Time >= f.T0) { if (f.Gegner is { Oben: true } g && g.Z != LZ.Absturz) Start(f, g.Y + Rng.Range(-150, 150), 380, 900); else { f.Z = LZ.Boden; f.Gegner = null; } }
             if (!f.Oben) continue; if (f.Z == LZ.Absturz) { Fallen(f, dt); continue; }
-            if (f.Gegner != null) Jagen(f, dt); else if (f.Z == LZ.Abflug) Heim_(f, dt); else if (f.M.Art == LuftArt.Sturz) Stuerzen(f, dt); else Tiefflug(f, dt);
+            Nachfuehren(f); if (f.Gegner != null) Jagen(f, dt); else if (f.Z == LZ.Abflug) Heim_(f, dt); else if (f.M.Bomber) Teppich(f, dt); else if (f.M.Art == LuftArt.Sturz) Stuerzen(f, dt); else Tiefflug(f, dt);
             if (f.M.Heck && f.Z != LZ.Absturz) Heckschuetze(f, dt); f.Huelle.X = f.X; f.Huelle.Y = f.Y; if (f.Brennt > 0) LuftSchaden(f, f.Brennt * dt, null);
         }
         Flak(dt);
@@ -93,8 +109,8 @@ public partial class World
     void Abdrehen(Flieger f, string? warum = null) { f.Z = LZ.Abflug; f.Gegner = null; if (warum != null && f.Side == Player && f.Kdr == 0) Log($"{f.M.Kurz} {warum}", f.Side); }
     void Heim_(Flieger f, double dt)
     {
-        var p = Platz(f, f.Y, 2500); Zu(f, p.X, p.Y, f.M.Jaeger ? 320 : 260, f.M.V * 1.05, f.M.Wende, dt); double aus = Math.Max(Math.Max(-f.X, f.X - Map.Width), Math.Max(-f.Y, f.Y - Map.Height)); if (aus < Heimweg) return;
-        double schaden = 1 - f.Hp / f.M.Hp; f.Z = LZ.Boden; f.Wartet = Time; f.Bereit = Time + f.M.Pause * (1 + 0.7 * schaden); f.Hp = f.M.Hp; f.Brennt = 0; f.Ziel = null; f.Huelle.X = f.Huelle.Y = -9999;
+        var p = Platz(f, f.Y, 2500); Zu(f, p.X, p.Y, f.M.Bomber ? Flughoehe : f.M.Jaeger ? 320 : 260, f.M.V * 1.05, f.M.Wende, dt); double aus = Math.Max(Math.Max(-f.X, f.X - Map.Width), Math.Max(-f.Y, f.Y - Map.Height)); if (aus < Heimweg) return;
+        double schaden = 1 - f.Hp / f.M.Hp; f.Z = LZ.Boden; f.Wartet = Time; f.Bereit = Time + f.M.Pause * (1 + 0.7 * schaden); f.Hp = f.M.Hp; f.Brennt = 0; f.Ziel = null; f.Folgt = null; f.Huelle.X = f.Huelle.Y = -9999;
     }
 
     // ------------------------------------------------------------ Angriff
@@ -122,6 +138,14 @@ public partial class World
         if (f.Phase == 2) { Lenken(f, Math.Cos(f.H), Math.Sin(f.H), Ueber(f) < 130 ? 0.34 : 0.02, v, f.M.Wende * 1.2, dt); if (f.Anflug >= f.M.Anfluege) { if (Ueber(f) > 90) Abdrehen(f); } else if (Time - f.T0 > 5) { f.Phase = 3; f.T0 = Time; } return; }
         // Kehre für den nächsten Anflug: weit genug weg, dann zurück
         if (d < 760 && Time - f.T0 < 14) Lenken(f, -dx, -dy, Clamp((210 - Ueber(f)) / 260, -0.3, 0.4) * d, v, f.M.Wende, dt); else { f.Phase = 0; f.Z = LZ.Anflug; } if (Time - f.T0 > 30) Abdrehen(f);
+    }
+    /// <summary>waagrechter Anflug auf der Linie des Teppichs; die Bomben fallen in gleichen Abständen, lange bevor die Maschine über dem Ziel ist</summary>
+    void Teppich(Flieger f, double dt)
+    {
+        var z = f.Ziel!; double c = Math.Cos(f.Kurs), s = Math.Sin(f.Kurs), dx = z.X - f.X, dy = z.Y - f.Y, vor = dx * c + dy * s, quer = -dx * s + dy * c, h = Math.Max(1, f.H0 - GH(z.X, z.Y)), T = Math.Sqrt(2 * h / 9.81), k = f.Kurs + Clamp(quer / 320, -0.5, 0.5);
+        Lenken(f, Math.Cos(k), Math.Sin(k), Clamp((Flughoehe - h) / 400, -0.2, 0.2), f.M.V, f.M.Wende, dt); int n = f.M.Bomben.Sum(b => b.n), i = n - f.Bomben; if (f.Phase == 2) { if (Time - f.T0 > 4) Abdrehen(f); return; }
+        double wurf = vor - f.V * T, L = f.M.Lang; if (wurf < L * 0.5 + 260) f.Z = LZ.Angriff; if (i >= n) { f.Phase = 2; f.T0 = Time; return; } if (wurf > L * 0.5 - L * i / Math.Max(1, n - 1)) return; f.Phase = 1;
+        double st = f.M.Streu * Ruhe(f), a = -L * 0.5 + L * i / Math.Max(1, n - 1) + f.Ax * Ruhe(f) + Rng.Gauss() * st, q = f.Ay * Ruhe(f) + Rng.Gauss() * st; Werfen(f, f.M.Bomben[0].kg, z.X + c * a - s * q, z.Y + s * a + c * q, i); f.Bomben--;
     }
     /// <summary>Bombe auf ihrer natürlichen Bahn; die Streuung verschiebt den Einschlag ein wenig</summary>
     void Werfen(Flieger f, int kg, double ix, double iy, int nr)
@@ -152,8 +176,8 @@ public partial class World
     void Garbe(Flieger f, Flieger g, double rate, double dt) { f.Feuer -= dt; if (f.Feuer > 0) return; f.Feuer = 1 / rate; f.MgBis = Time + 0.12; int nr = f.Huelle.Kills0++; double q = nr % 2 == 0 ? 1.5 : -1.5; LuftSchuss(f.X + Math.Cos(f.H) * 3 - Math.Sin(f.H) * q, f.Y + Math.Sin(f.H) * 3 + Math.Cos(f.H) * q, f.H0 - 0.4, g, 780, 5, WK.HeavyMg, f.Side, f.Id, nr, 0, null); }
     void Heckschuetze(Flieger f, double dt)
     {
-        Flieger? j = null; double bd = 260; foreach (var q in Flieger) if (q.Side != f.Side && q.Oben && q.Z != LZ.Absturz) { double d = Math.Sqrt(SQ_(q.X - f.X) + SQ_(q.Y - f.Y) + SQ_(q.H0 - f.H0)), a = Math.Abs(AngleDiff(Math.Atan2(q.Y - f.Y, q.X - f.X), f.H)); if (a > 1.5 && d < bd) { bd = d; j = q; } } if (j == null || f.Sirene) return;
-        Garbe(f, j, 5, dt); if (Rng.Next() < dt * 0.33) LuftSchaden(j, Rng.Range(4, 9), f.Huelle);
+        Flieger? j = null; double bd = 260; foreach (var q in Flieger) if (q.Side != f.Side && q.Oben && q.Z != LZ.Absturz) { double d = Math.Sqrt(SQ_(q.X - f.X) + SQ_(q.Y - f.Y) + SQ_(q.H0 - f.H0)), a = Math.Abs(AngleDiff(Math.Atan2(q.Y - f.Y, q.X - f.X), f.H)); if (a > (f.M.Bomber ? 0.8 : 1.5) && d < bd) { bd = d; j = q; } } if (j == null || f.Sirene) return;
+        Garbe(f, j, f.M.Bomber ? 9 : 5, dt); if (Rng.Next() < dt * (f.M.Bomber ? 0.5 : 0.33)) LuftSchaden(j, Rng.Range(4, 9), f.Huelle);
     }
     static double SQ_(double a) => a * a; static double Acos_(double c) => Math.Atan2(Math.Sqrt(Math.Max(0, 1 - c * c)), c);
     /// <summary>Leuchtspur in der Luft: fliegt auf den Vorhaltepunkt zu, trifft nichts am Boden; wolke > 0 zerlegt sich am Ende</summary>
